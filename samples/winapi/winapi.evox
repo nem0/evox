@@ -41,9 +41,12 @@ export fn main() : i32 {
 
 	var event : os.Event = zero;
 	while os.wait_event(&event) {
-		if event.kind == .Paint { paint_window(window.handle); }
-		else if event.kind == .Close or (event.kind == .KeyDown and event.key == .Escape) {
-			os.close_window(window);
+		const data = event.data;
+		match data {
+			case os.Paint: paint_window(window.handle);
+			case os.Close: os.close_window(window);
+			case os.KeyDown: if data.key == .Escape { os.close_window(window); }
+			case: {}
 		}
 	}
 	return 0;

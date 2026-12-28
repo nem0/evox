@@ -153,43 +153,43 @@ fn pop(event : *os.Event) : bool {
 }
 
 // x and y are the two signed halves of lparam
-fn push_at(kind : os.EventKind, window : cptr, button : os.MouseButton, lparam : i64) : void {
-	const bits = lparam as u32;
-	const x = (bits & 0xffff) as u16 as i16 as i32;
-	const y = (bits >> 16) as u16 as i16 as i32;
-	push(os.Event { kind, window, .None, button, x, y });
+fn mouse_x(lparam : i64) : i32 { return (lparam as u32 & 0xffff) as u16 as i16 as i32; }
+fn mouse_y(lparam : i64) : i32 { return (lparam as u32 >> 16) as u16 as i16 as i32; }
+
+fn push_button(T : comptime type, window : cptr, button : os.MouseButton, lparam : i64) : void {
+	push(os.Event { window, T { button, mouse_x(lparam), mouse_y(lparam) } });
 }
 
-fn push_key(kind : os.EventKind, window : cptr, wparam : u64) : void {
+fn push_key(T : comptime type, window : cptr, wparam : u64) : void {
 	var key : os.Key = .None;
 	unroll for e in os.Key::values {
 		if wparam == e.value as u64 { key = e.value; }
 	}
-	push(os.Event { kind, window, key, .Left, 0, 0 });
+	push(os.Event { window, T { key } });
 }
 
 // Called by Windows. `export` gives the function a C symbol whose address can be taken.
 export fn evox_os_window_proc(window : cptr, message : u32, wparam : u64, lparam : i64) : i64 {
 	if message == WM_CLOSE {
-		push(os.Event { .Close, window, .None, .Left, 0, 0 });
+		push(os.Event { window, os.Close {} });
 		return 0;
 	}
 	match message {
 		case WM_DESTROY: if g_windows > 0 { g_windows -= 1; }
 		// DefWindowProcA below clears the window, what is drawn after the event stays
-		case WM_PAINT: push(os.Event { .Paint, window, .None, .Left, 0, 0 });
+		case WM_PAINT: push(os.Event { window, os.Paint {} });
 		case WM_SIZE:
 			const bits = lparam as u32;
-			push(os.Event { .Resize, window, .None, .Left, (bits & 0xffff) as i32, (bits >> 16) as i32 });
-		case WM_KEYDOWN: push_key(.KeyDown, window, wparam);
-		case WM_KEYUP: push_key(.KeyUp, window, wparam);
-		case WM_MOUSEMOVE: push_at(.MouseMove, window, .Left, lparam);
-		case WM_LBUTTONDOWN: push_at(.MouseDown, window, .Left, lparam);
-		case WM_LBUTTONUP: push_at(.MouseUp, window, .Left, lparam);
-		case WM_RBUTTONDOWN: push_at(.MouseDown, window, .Right, lparam);
-		case WM_RBUTTONUP: push_at(.MouseUp, window, .Right, lparam);
-		case WM_MBUTTONDOWN: push_at(.MouseDown, window, .Middle, lparam);
-		case WM_MBUTTONUP: push_at(.MouseUp, window, .Middle, lparam);
+			push(os.Event { window, os.Resize { (bits & 0xffff) as i32, (bits >> 16) as i32 } });
+		case WM_KEYDOWN: push_key(os.KeyDown, window, wparam);
+		case WM_KEYUP: push_key(os.KeyUp, window, wparam);
+		case WM_MOUSEMOVE: push(os.Event { window, os.MouseMove { mouse_x(lparam), mouse_y(lparam) } });
+		case WM_LBUTTONDOWN: push_button(os.MouseDown, window, .Left, lparam);
+		case WM_LBUTTONUP: push_button(os.MouseUp, window, .Left, lparam);
+		case WM_RBUTTONDOWN: push_button(os.MouseDown, window, .Right, lparam);
+		case WM_RBUTTONUP: push_button(os.MouseUp, window, .Right, lparam);
+		case WM_MBUTTONDOWN: push_button(os.MouseDown, window, .Middle, lparam);
+		case WM_MBUTTONUP: push_button(os.MouseUp, window, .Middle, lparam);
 		case: {}
 	}
 	return DefWindowProcA(window, message, wparam, lparam);

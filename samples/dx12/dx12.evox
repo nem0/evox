@@ -298,7 +298,12 @@ fn transition(list : *ID3D12GraphicsCommandList, resource : *ID3D12Resource, bef
 
 // `defer` releases everything in reverse order of creation, also on early returns.
 fn is_quit(event : os.Event) : bool {
-	return event.kind == .Close or (event.kind == .KeyDown and event.key == .Escape);
+	const data = event.data;
+	match data {
+		case os.Close: return true;
+		case os.KeyDown: return data.key == .Escape;
+		case: return false;
+	}
 }
 
 export fn main() : i32 {

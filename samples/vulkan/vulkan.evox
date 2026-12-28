@@ -243,7 +243,12 @@ fn fail(text : cstr) : i32 {
 }
 
 fn is_quit(event : os.Event) : bool {
-	return event.kind == .Close or (event.kind == .KeyDown and event.key == .Escape);
+	const data = event.data;
+	match data {
+		case os.Close: return true;
+		case os.KeyDown: return data.key == .Escape;
+		case: return false;
+	}
 }
 
 // `defer` releases everything in reverse order of creation, also on early returns.

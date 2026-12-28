@@ -6,18 +6,6 @@
 import "std:target" as target
 def platform = target.os == .Linux ? import("std:os/linux") : (target.os == .Wasm ? import("std:os/wasm") : import("std:os/windows"));
 
-pub enum EventKind {
-	None,
-	Close,     // the user asked to close `window`, it stays open until close_window
-	Resize,    // x, y: the new size of the client area
-	Paint,     // the window needs to be drawn again
-	KeyDown,   // key
-	KeyUp,     // key
-	MouseMove, // x, y: position in the client area
-	MouseDown, // button, x, y
-	MouseUp    // button, x, y
-}
-
 pub enum WindowStyle {
 	Resizable,
 	Fixed // the user can't resize or maximize it
@@ -43,13 +31,19 @@ pub enum Key : u32 {
 
 pub enum MouseButton { Left, Right, Middle }
 
+// What happened, one struct for each kind of event.
+pub struct Close {}  // the user asked to close the window, it stays open until close_window
+pub struct Paint {}  // the window needs to be drawn again
+pub struct Resize { width : i32; height : i32; } // the new size of the client area
+pub struct KeyDown { key : Key; }
+pub struct KeyUp { key : Key; }
+pub struct MouseMove { x : i32; y : i32; } // position in the client area
+pub struct MouseDown { button : MouseButton; x : i32; y : i32; }
+pub struct MouseUp { button : MouseButton; x : i32; y : i32; }
+
 pub struct Event {
-	kind : EventKind;
 	window : cptr; // handle of the window the event belongs to
-	key : Key;
-	button : MouseButton;
-	x : i32;
-	y : i32;
+	data : union { Close, Paint, Resize, KeyDown, KeyUp, MouseMove, MouseDown, MouseUp };
 }
 
 // The arguments of the program, without its name, for `for arg in args()`. Each yielded slice

@@ -3131,8 +3131,11 @@ export fn main() : i32 {
 	var window = os.open_window("Hello", 800, 600, .Resizable) else { return 1; };
 	var event : os.Event = zero;
 	while os.wait_event(&event) {
-		if event.kind == .Close or (event.kind == .KeyDown and event.key == .Escape) {
-			os.close_window(window);
+		const data = event.data;
+		match data {
+			case os.Close: os.close_window(window);
+			case os.KeyDown: if data.key == .Escape { os.close_window(window); }
+			case: {}
 		}
 	}
 	return 0;
@@ -3141,8 +3144,8 @@ export fn main() : i32 {
 
 - `open_window(title : cstr, width : i32, height : i32, style : WindowStyle) : ?Window` gives a visible window whose client area has that size. `window.handle` is the `HWND`, to render into. `style` is `.Resizable`, or `.Fixed` for a window that the user can't resize or maximize.
 - `wait_event(event : *Event) : bool` waits for an event, and returns false once no window is open. `poll_event` returns false as soon as nothing is pending, for a loop that renders every frame. `for event in events()` iterates over the pending events the same way.
-- `Event.kind` is `Close`, `Resize`, `Paint`, `KeyDown`, `KeyUp`, `MouseMove`, `MouseDown` or `MouseUp`. A window stays open after `Close` until `close_window` is called.
-- `Event.key` is an `os.Key` (`.Escape`, `.A`, `.Num1`, `.F5`), `.None` for a key it does not list. `Event.button` is an `os.MouseButton`.
+- `Event.window` is the handle of the window the event belongs to. `Event.data` is a [tagged union](#tagged-unions) of `os.Close`, `os.Paint`, `os.Resize` (`width`, `height`), `os.KeyDown` and `os.KeyUp` (`key`), `os.MouseMove` (`x`, `y`), and `os.MouseDown` and `os.MouseUp` (`button`, `x`, `y`). A window stays open after `Close` until `close_window` is called.
+- `key` is an `os.Key` (`.Escape`, `.A`, `.Num1`, `.F5`), `.None` for a key it does not list. `button` is an `os.MouseButton`.
 - While the user drags or resizes a window, Windows does not return from the event call, and the events arrive afterwards.
 - `Fiber` is a stack the program switches to itself. `convert_thread_to_fiber()` makes the calling thread one, `create_fiber(stack_size, data, entry)` makes another that calls `entry(data)`, `switch_to_fiber(fiber)` runs it until something switches back, and `delete_fiber` frees it. `entry` must switch away instead of returning, returning panics.
 - `create_thread(stack_size, data, entry)` runs `entry(data)` on a new thread. `join_thread` waits for it and releases it, `detach_thread` releases it without waiting. `sleep(milliseconds)` suspends the calling thread. `Mutex`, `lock` and `unlock` protect what threads share.
