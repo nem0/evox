@@ -585,6 +585,7 @@ fn emit_call_direct(e : *CEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32
 	if callee.is_builtin_native {
 		var name = builtin_math_c_name(callee.name);
 		if callee.name == "leading_zeros" { name = "ex_c_leading_zeros"; }
+		if callee.name == "count_ones" { name = "ex_c_count_ones"; }
 		if name.length == 0 { name = builtin_mem_c_name(callee.name); }
 		if name.length == 0 { name = builtin_atomic_c_name(callee.name); }
 		if name.length == 0 { fail(e, "unsupported builtin native in --emit-c"); return; }

@@ -1460,6 +1460,9 @@ fn emit_builtin(e : *WasmEmitter, f : *ssa.Function, fi : i32) : void {
 		case "leading_zeros":
 			put_local_get(w, 0);
 			put_byte(w, W_I32_CLZ);
+		case "count_ones":
+			put_local_get(w, 0);
+			put_byte(w, W_I32_POPCNT);
 		case "seedEntropy": put_call(w, import_index as u32);
 		case "alloc":
 			// size and alignment are isize, widened if that is narrower

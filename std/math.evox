@@ -35,6 +35,7 @@ pub extern fn hypot_f64(a : f64, b : f64) : f64;
 pub extern fn fmod(a : f32, b : f32) : f32;
 pub extern fn fmod_f64(a : f64, b : f64) : f64;
 pub extern fn leading_zeros(v : u32) : u32;
+pub extern fn count_ones(v : u32) : u32; // number of set bits
 pub fn min(a : $T, b : T) : T {
 	if b < a { return b; }
 	return a;

@@ -100,6 +100,7 @@ enum MUnary : u8 {
 	BTR31,
 	BTR63,
 	BSR32,    // dst = bsr32(src0)
+	POPCNT32, // dst = popcnt32(src0)
 	RDTSC,    // rdtsc -> RAX (clobbers RDX)
 }
 
@@ -1321,6 +1322,11 @@ fn isel_builtin_call(s : *ISel, inst : *ssa.Inst, id : u32, callee : *ssa.Functi
 			const res = mir_new_vreg(s.mf, false, 4);
 			mir_emit(s.mf, { .op = .MOV_IMM, .size = 4, .dst = res, .imm = 31 });
 			mir_emit(s.mf, { .op = .ALU_RR, .size = 4, .aux = MAlu.SUB as u8, .dst = res, .src0 = idx });
+			isel_def_gpr(s, id, res, true);
+		case "count_ones":
+			const src = isel_get_gpr(s, a0);
+			const res = mir_new_vreg(s.mf, false, 4);
+			mir_emit(s.mf, { .op = .UNARY, .size = 4, .aux = MUnary.POPCNT32 as u8, .dst = res, .src0 = src });
 			isel_def_gpr(s, id, res, true);
 		case "seedEntropy":
 			mir_emit(s.mf, { .op = .UNARY, .size = 4, .aux = MUnary.RDTSC as u8, .dst = m_phys_gpr(R_RAX) });
@@ -3716,7 +3722,7 @@ fn mir_op_is_2addr(op : MOp) : bool {
 }
 
 fn mir_inst_is_2addr(ins : *MInst) : bool {
-	if ins.op == .UNARY and (ins.aux == MUnary.BSR32 as u8 or ins.aux == MUnary.RDTSC as u8) { return false; }
+	if ins.op == .UNARY and (ins.aux == MUnary.BSR32 as u8 or ins.aux == MUnary.POPCNT32 as u8 or ins.aux == MUnary.RDTSC as u8) { return false; }
 	return mir_op_is_2addr(ins.op);
 }
 
@@ -5847,6 +5853,9 @@ pub fn mir_emit_function(ctx : *MirEmitCtx, mf : *MirFunc, fn_index : i32) : Mir
 					case .BSR32:
 						const src = ins.src0 as i32;
 						jb_rex(b, false, dst, 0, src); me_u8x2(b, 0x0F, 0xBD); jb_modrm_rr(b, dst, src);
+					case .POPCNT32: // F3 [REX] 0F B8 /r, the F3 prefix goes before REX
+						const src = ins.src0 as i32;
+						jb_u8(b, 0xF3); jb_rex(b, false, dst, 0, src); me_u8x2(b, 0x0F, 0xB8); jb_modrm_rr(b, dst, src);
 					case .RDTSC:
 						me_u8x2(b, 0x0F, 0x31);
 				}

@@ -184,6 +184,19 @@ fn main() : i32 {
 }
 	", "main", 100);
 
+	returns("StdMathCountOnes", "
+import \"std:math\" as math
+
+fn main() : i32 {
+	var values : [6]u32 = [0, 1, 7, 2147483648, 2863311530, 4294967295];
+	var expected : [6]u32 = [0, 1, 3, 1, 16, 32];
+	for i in 0..6 {
+		if math.count_ones(values[i]) != expected[i] { return i as i32; }
+	}
+	return 100;
+}
+	", "main", 100);
+
 	file("a", "
 pub var value : i32 = 0;
 	");

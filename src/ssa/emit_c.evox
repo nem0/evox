@@ -46,6 +46,7 @@ struct UsageFlags {
 	fn_table : bool;
 	math_hdr : bool;
 	leading_zeros : bool;
+	count_ones : bool;
 	atomics : bool;
 }
 
@@ -185,6 +186,7 @@ pub fn function_at(e : *CEmitter, index : i32) : ?*ssa.Function { return e.mod.f
 fn scan_builtin_call(e : *CEmitter, callee : *ssa.Function) : void {
 	const name = callee.name;
 	if name == "leading_zeros" { e.use_flags.leading_zeros = true; return; }
+	if name == "count_ones" { e.use_flags.count_ones = true; return; }
 	if builtin_math_c_name(name).length > 0 { e.use_flags.math_hdr = true; return; }
 	if builtin_atomic_c_name(name).length > 0 { e.use_flags.atomics = true; return; }
 	if builtin_mem_c_name(name).length == 0 { return; }
@@ -506,6 +508,16 @@ fn emit_runtime_helpers(e : *CEmitter) : void {
 		ln(w, "}");
 		nl(w);
 	}
+	if u.count_ones {
+		ln(w, "static inline uint32_t ex_c_count_ones(uint32_t value) {");
+		ln(w, "#ifdef _MSC_VER");
+		ln(w, "	return __popcnt(value);");
+		ln(w, "#else");
+		ln(w, "	return (uint32_t)__builtin_popcount(value);");
+		ln(w, "#endif");
+		ln(w, "}");
+		nl(w);
+	}
 
 	if u.mem_set {
 		ln(w, "static void ex_c_mem_set(ex_c_slice dst, uint8_t value) {");
@@ -568,7 +580,7 @@ fn emit_preamble(e : *CEmitter) : void {
 	if u.trap or u.panic_fn or u.write_bytes or u.format_f64 { ln(w, "#include <stdio.h>"); }
 	if u.trap or u.panic_fn or u.mem_alloc or u.mem_free { ln(w, "#include <stdlib.h>"); }
 	if u.math_hdr { ln(w, "#include <math.h>"); }
-	if u.leading_zeros {
+	if u.leading_zeros or u.count_ones {
 		ln(w, "#ifdef _MSC_VER");
 		ln(w, "#include <intrin.h>");
 		ln(w, "#endif");
@@ -1018,7 +1030,7 @@ pub fn ssa_emit_c_stream(
 		cw_init_cap(&e.prim_writers[pt], arena, 256);
 		e.prim_on_line[pt] = 0;
 	}
-	e.use_flags = UsageFlags { false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
+	e.use_flags = UsageFlags { false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
 	for i in 0..mod.types.size { _ = e.type_emitted.push(false); }
 
 	scan_usage(&e);
@@ -1103,7 +1115,7 @@ fn ssa_emit_c(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, export_macr
 		cw_init_cap(&e.prim_writers[pt], arena, 256);
 		e.prim_on_line[pt] = 0;
 	}
-	e.use_flags = UsageFlags { false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
+	e.use_flags = UsageFlags { false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
 	for i in 0..mod.types.size { _ = e.type_emitted.push(false); }
 
 	scan_usage(&e);

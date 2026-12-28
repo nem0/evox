@@ -295,6 +295,15 @@ fn native_leading_zeros(rt_ptr : cptr, frame : ex_call_frame) : void {
 	wr_u32(frame.result as u64, math.leading_zeros(rd_u32(frame.args as u64)));
 }
 
+// in software: the compiler that builds this one may not have math.count_ones yet
+fn native_count_ones(rt_ptr : cptr, frame : ex_call_frame) : void {
+	var v = rd_u32(frame.args as u64);
+	v -= (v >> 1) & 0x55555555;
+	v = (v & 0x33333333) + ((v >> 2) & 0x33333333);
+	v = (v + (v >> 4)) & 0x0f0f0f0f;
+	wr_u32(frame.result as u64, (v * 0x01010101) >> 24);
+}
+
 // std:io
 fn native_write_bytes(rt_ptr : cptr, frame : ex_call_frame) : void {
 	const data = from_cptr(frame.args, ex_slice);
@@ -348,6 +357,7 @@ fn rt_invoke_builtin_native(rt : *ex_runtime, f : *ex_function_bc, frame : ex_ca
 	else if sv_eq_lit(f.name, "cos_f64") { native_cos_f64(rt as cptr, frame); return true; }
 	else if sv_eq_lit(f.name, "sqrt_f64") { native_sqrt_f64(rt as cptr, frame); return true; }
 	else if sv_eq_lit(f.name, "leading_zeros") { native_leading_zeros(rt as cptr, frame); return true; }
+	else if sv_eq_lit(f.name, "count_ones") { native_count_ones(rt as cptr, frame); return true; }
 	else if sv_eq_lit(f.name, "pow") { native_pow_f32(rt as cptr, frame); return true; }
 	else if sv_eq_lit(f.name, "pow_f64") { native_pow_f64(rt as cptr, frame); return true; }
 	else if sv_eq_lit(f.name, "atan2") { native_atan2_f32(rt as cptr, frame); return true; }
