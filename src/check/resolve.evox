@@ -672,36 +672,37 @@ fn compare_bytes(a : []const u8, b : []const u8) : i32 {
 	return 0;
 }
 
+// The content of a comptime value. A slice is compared by its elements, its own bytes are an address.
+fn comptime_content(v : ComptimeValue) : []const u8 {
+	var data = cptr_of(v.value);
+	var size = type_byte_size(v.value_type) as i64;
+	if slice_types_comparable(v.value_type, v.value_type) {
+		const value = read_slice(bytes_of(v));
+		const element = cast(v.value_type, SliceResolvedType).element_type;
+		data = value.data;
+		size = (value.length as i64) * (type_byte_size(element) as i64);
+	}
+	if size == 0 { return ""; }
+	return mem.bytes_from_ptr(data, size) as []const u8;
+}
+
 fn template_instance_key(arena : *ex_arena, inst : *TemplateFunctionInstance) : []const u8 {
-	var total : i64 = 0;
+	var out : Vec(u8) = undefined;
+	out.init(arena);
 	for i in 0..inst.args.size {
 		const va = inst.args.get(i);
-		total += 2 + (reflected_type_name(arena, va.value_type).length as i64);
-		if va.kind == .VALUE and va.value != null { total += type_byte_size(va.value_type) as i64; }
-	}
-	if total == 0 { return ""; }
-	const buf = arena.allocate(arena.user_data, total as u64, 1);
-	var pos : i64 = 0;
-	for i in 0..inst.args.size {
-		const va = inst.args.get(i);
-		from_cptr(offset_ptr(buf, pos), u8).* = (va.kind as u8);
-		pos += 1;
-		const name = reflected_type_name(arena, va.value_type);
-		if name.length > 0 {
-			mem.memcpy(mem.bytes_from_ptr(offset_ptr(buf, pos), name.length as i64), name as []const byte);
-			pos += name.length as i64;
-		}
-		from_cptr(offset_ptr(buf, pos), u8).* = 0;
-		pos += 1;
+		_ = out.push(va.kind as u8);
+		const name = qualified_type_name(arena, va.value_type);
+		for k in 0..name.length { _ = out.push(name[k]); }
+		_ = out.push(0);
 		if va.kind == .VALUE and va.value != null {
-			const sz = type_byte_size(va.value_type) as i64;
-			if sz > 0 {
-				mem.memcpy(mem.bytes_from_ptr(offset_ptr(buf, pos), sz), mem.bytes_from_ptr(cptr_of(va.value), sz));
-				pos += sz;
-			}
+			const content = comptime_content(va);
+			for k in 0..content.length { _ = out.push(content[k]); }
+			_ = out.push(0);
 		}
 	}
-	return make_string(buf, pos);
+	if out.size == 0 { return ""; }
+	return make_string(out.data, out.size as i64);
 }
 
 // Orders instances by their keys, so the output does not depend on which thread created them first.

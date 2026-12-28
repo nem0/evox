@@ -477,17 +477,46 @@ fn append_signed(out : *TextBuilder, value : i64) : void {
 	append_decimal(out, value < 0 ? magnitude(value) : value as u64);
 }
 
-fn append_type_name(out : *TextBuilder, t : *ResolvedType) : void {
+fn append_owner(out : *TextBuilder, owner : ?*Unit) : void {
+	if const unit = owner {
+		append_text(out, unit.path);
+		append_text(out, ":");
+	}
+}
+
+fn append_type_name(out : *TextBuilder, t : *ResolvedType, qualified : bool, depth : i32) : void {
 	if kind_in(t.kind, .VOID, .BYTE) {
 		append_text(out, primitive_type_name(t.kind));
 		return;
 	}
 	match t.kind {
-		case .ENUM: append_text(out, cast(t, EnumResolvedType).decl.cached_name);
-		case .STRUCT: append_text(out, cast(t, StructResolvedType).decl.cached_name);
-		case .INTERFACE: append_text(out, cast(t, InterfaceResolvedType).decl.cached_name);
+		case .ENUM:
+			const decl = cast(t, EnumResolvedType).decl;
+			if qualified { append_owner(out, decl.cached_owner); }
+			append_text(out, decl.cached_name);
+		case .STRUCT:
+			const st = cast(t, StructResolvedType);
+			if qualified { append_owner(out, st.decl.cached_owner); }
+			append_text(out, st.decl.cached_name);
+			if qualified and depth < 4 {
+				append_text(out, "{");
+				for i in 0..st.fields.size {
+					if i != 0 { append_text(out, ","); }
+					if i < st.decl.fields.size {
+						append_text(out, st.decl.fields.at(i).name.value);
+						append_text(out, ":");
+					}
+					append_type_name(out, st.fields.at(i).value_type, true, depth + 1);
+				}
+				append_text(out, "}");
+			}
+		case .INTERFACE:
+			const decl = cast(t, InterfaceResolvedType).decl;
+			if qualified { append_owner(out, decl.cached_owner); }
+			append_text(out, decl.cached_name);
 		case .FUNCTION:
 			const function = cast(t, FunctionResolvedType);
+			if qualified and function.is_extern { append_text(out, "extern "); }
 			append_text(out, "fn(");
 			for i in 0..function.params.size {
 				const param = function.params.at(i);
@@ -497,43 +526,43 @@ fn append_type_name(out : *TextBuilder, t : *ResolvedType) : void {
 					append_text(out, param.name);
 					append_text(out, " : ");
 				}
-				append_type_name(out, param.value_type);
+				append_type_name(out, param.value_type, qualified, depth + 1);
 			}
 			append_text(out, ") : ");
-			append_type_name(out, function.return_type);
+			append_type_name(out, function.return_type, qualified, depth + 1);
 		case .ARRAY:
 			const array = cast(t, ArrayResolvedType);
 			append_text(out, "[");
 			append_decimal(out, array.size as u64);
 			append_text(out, "]");
-			append_type_name(out, array.element_type);
+			append_type_name(out, array.element_type, qualified, depth + 1);
 		case .TUPLE:
 			const tu = cast(t, TupleResolvedType);
 			append_text(out, "tuple { ");
 			for i in 0..tu.elements.size {
 				if i != 0 { append_text(out, ", "); }
-				append_type_name(out, tu.elements.at(i).*);
+				append_type_name(out, tu.elements.at(i).*, qualified, depth + 1);
 			}
 			append_text(out, " }");
 		case .SLICE:
 			const slice = cast(t, SliceResolvedType);
 			append_text(out, "[]");
 			if slice.is_const { append_text(out, "const "); }
-			append_type_name(out, slice.element_type);
+			append_type_name(out, slice.element_type, qualified, depth + 1);
 		case .POINTER:
 			const pointer = cast(t, PointerResolvedType);
 			append_text(out, "*");
 			if pointer.is_const { append_text(out, "const "); }
-			append_type_name(out, pointer.inner);
+			append_type_name(out, pointer.inner, qualified, depth + 1);
 		case .NULLABLE:
 			append_text(out, "?");
-			append_type_name(out, cast(t, NullableResolvedType).inner);
+			append_type_name(out, cast(t, NullableResolvedType).inner, qualified, depth + 1);
 		case .UNION:
 			const un = cast(t, UnionResolvedType);
 			append_text(out, "union { ");
 			for i in 0..un.members.size {
 				if i != 0 { append_text(out, ", "); }
-				append_type_name(out, un.members.at(i).*);
+				append_type_name(out, un.members.at(i).*, qualified, depth + 1);
 			}
 			append_text(out, " }");
 		case: append_text(out, "type");
@@ -551,7 +580,15 @@ fn builder_to_arena(arena : *ex_arena, out : *TextBuilder) : []const u8 {
 pub fn reflected_type_name(arena : *ex_arena, t : *ResolvedType) : []const u8 {
 	var out : TextBuilder = undefined;
 	out.length = 0;
-	append_type_name(&out, t);
+	append_type_name(&out, t, false, 0);
+	return builder_to_arena(arena, &out);
+}
+
+// Type name qualified by declaring unit and struct fields, for deterministic ordering across runs.
+pub fn qualified_type_name(arena : *ex_arena, t : *ResolvedType) : []const u8 {
+	var out : TextBuilder = undefined;
+	out.length = 0;
+	append_type_name(&out, t, true, 0);
 	return builder_to_arena(arena, &out);
 }
 
@@ -564,7 +601,7 @@ pub fn factory_type_name(arena : *ex_arena, function : *FunctionExpression, args
 		if i != 0 { out.append_text(", "); }
 		const arg = args.at(i).*;
 		const is_value = arg.kind == .VALUE and is_resolved(arg.value_type);
-		if arg.kind == .TYPE { out.append_type_name(arg.value_type); }
+		if arg.kind == .TYPE { out.append_type_name(arg.value_type, false, 0); }
 		else if is_value and arg.value_type.kind == .BOOL { out.append_text(bytes_of(arg).* != 0 ? "true" : "false"); }
 		else if is_value and is_unsigned_kind(arg.value_type.kind) { out.append_decimal(comptime_to_u64(bytes_of(arg), arg.value_type.kind)); }
 		else if is_value and (arg.value_type.kind == .UNTYPED_INT or kind_in(arg.value_type.kind, .I8, .ISIZE)) {
