@@ -2873,6 +2873,7 @@ Rules:
   `x.foo(a, b)` means `foo(&x, a, b)` (see [Receiver address](#receiver-address));
   otherwise the receiver is inserted unchanged
 - method syntax dispatches on the receiver: the declaring namespace of the receiver's type is searched first, and only if it has no match does lookup fall back to the current module and unaliased imports; a local function never shadows a same-named function from the receiver type's unit
+- on an interface value the functions of the interface take priority; other names are looked up as free functions, with the unit which declares the interface searched first
 - does not apply to primitive receiver types, e.g. `4.foo(a, b)` is invalid
 - alias-qualified calls (`entity.destroy(e)`) are always unambiguous
 

@@ -261,7 +261,7 @@ fn lower_direct_call(l : *Lowerer, expr : *Expression, call : *CallExpression, t
 	var pi : i32 = 0;
 	if const object = receiver {
 		const t = object.resolved_type;
-		if is_kind(t, .STRUCT) or is_kind(t, .ENUM) or is_kind(t, .POINTER) {
+		if is_kind(t, .STRUCT) or is_kind(t, .ENUM) or is_kind(t, .POINTER) or is_kind(t, .INTERFACE) {
 			while target.params.at(pi).is_comptime { pi += 1; }
 			const self_param = target.params.at(pi);
 			pi += 1;

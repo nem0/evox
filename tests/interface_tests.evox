@@ -1,6 +1,32 @@
 import "../tests/harness"
 
 pub fn interface_tests() : void {
+	// functions which are not in the interface are called with UFCS
+	begin("InterfaceUfcsFreeFunction");
+	file("iface", "
+pub interface Adder {
+	fn apply(x : i32) : i32;
+}
+pub fn twice(a : Adder, x : i32) : i32 { return a.apply(a.apply(x)); }
+pub fn pick(a : Adder, T : comptime type) : T { return a.apply(1) as T; }
+	");
+	load("
+import \"iface\" as iface
+
+struct Plus { k : i32; }
+fn apply(self : *const Plus, x : i32) : i32 { return x + self.k; }
+fn thrice(a : iface.Adder, x : i32) : i32 { return a.apply(a.apply(a.apply(x))); }
+
+fn main() : i32 {
+	var p = Plus { 7 };
+	const a : iface.Adder = &p;
+	return a.twice(10) + a.thrice(0) + a.pick(i32);
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(53);
+	end();
+
 	returns("InterfaceBasicDispatch", "
 interface Counter {
 	fn add(n : i32) : void;

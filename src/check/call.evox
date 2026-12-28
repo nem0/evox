@@ -152,10 +152,8 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 				if recv.resolved_type.kind == .INTERFACE {
 					const iface = cast(recv.resolved_type, InterfaceResolvedType);
 					const m_idx = find_interface_method(iface, member.name.value);
-					if m_idx < 0 {
-						error_format(c, call.base.token, `Interface {recv.resolved_type} has no function '{member.name.value}'`);
-						return zero;
-					}
+					// not a function of the interface, `recv.foo()` can still be `foo(recv)`
+					if m_idx < 0 { return resolve_ufcs_call_target(c, unit, call); }
 					const method = iface.methods.at(m_idx);
 					member.interface_method_index = m_idx;
 					member.base.resolved_type = as_type(method.fn_type);
