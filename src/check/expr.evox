@@ -315,7 +315,7 @@ fn check_bracket_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, 
 		const array = cast(base_type, ArrayResolvedType);
 		var index : i64 = 0;
 		c.suppress_errors += 1;
-		const known = eval_comptime_int_value(c, unit, argument, &index);
+		const known = eval_comptime_int_value(c, unit, ctx, argument, &index);
 		c.suppress_errors -= 1;
 		if known and (index < 0 or index >= array.size) {
 			error_format(c, expr.token, `Array index out of bounds: {index} (array size: {array.size})`);
@@ -391,9 +391,9 @@ fn check_slice_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 		var end : i64 = array.size;
 		c.suppress_errors += 1;
 		var has_begin = false;
-		if const node = sl.begin { has_begin = eval_comptime_int_value(c, unit, node, &begin); }
+		if const node = sl.begin { has_begin = eval_comptime_int_value(c, unit, ctx, node, &begin); }
 		var has_end = true;
-		if const node = sl.end { has_end = eval_comptime_int_value(c, unit, node, &end); }
+		if const node = sl.end { has_end = eval_comptime_int_value(c, unit, ctx, node, &end); }
 		c.suppress_errors -= 1;
 		if has_begin and (begin < 0 or begin > array.size) { return slice_bounds_error(c, expr.token, "Array slice begin index out of bounds: ", begin, array.size); }
 		if has_end and (end < 0 or end > array.size) { return slice_bounds_error(c, expr.token, "Array slice end index out of bounds: ", end, array.size); }

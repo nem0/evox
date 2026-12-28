@@ -778,7 +778,7 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 		return expand_unroll(c, unit, ctx, fs, return_type, "", slice.length, &source);
 	}
 	if const end_node = fs.end {
-		if not eval_comptime_int_value(c, unit, fs.begin, &fs.unroll_begin) or not eval_comptime_int_value(c, unit, end_node, &fs.unroll_end) {
+		if not eval_comptime_int_value(c, unit, ctx, fs.begin, &fs.unroll_begin) or not eval_comptime_int_value(c, unit, ctx, end_node, &fs.unroll_end) {
 			return stmt_error(c, token, "unroll for bounds must be compile-time constant integers");
 		}
 		// The loop variable is a comptime binding so it can index a heterogeneous tuple.

@@ -274,8 +274,8 @@ fn int_value_of(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64
 	return true;
 }
 
-pub fn eval_comptime_int_value(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64) : bool {
-	return int_value_of(c, unit, expr, out_value, no_bindings(), no_context());
+pub fn eval_comptime_int_value(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, out_value : *i64) : bool {
+	return int_value_of(c, unit, expr, out_value, no_bindings(), ctx);
 }
 
 pub fn check_expr_for_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, target : ?*ResolvedType) : ?*ResolvedType {
@@ -1266,6 +1266,13 @@ fn eval_identifier(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 		if const local = find_frame_local(frame, id.base.token.value) {
 			if not failed(local.value) and local.value.kind != .VALUE { return local.value; }
 			return copy_comptime_value(c, local.value_type, storage_of(local) as cptr, type_byte_size(local.value_type));
+		}
+	}
+
+	if const slot = id.slot {
+		if slot.storage == .LOCAL {
+			error_name(c, token, "Symbol is not a compile-time value: ", id.base.token.value);
+			return no_value();
 		}
 	}
 

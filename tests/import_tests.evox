@@ -1031,6 +1031,9 @@ fn main() : i32 {
 	begin("CoreMathImportRuntime");
 		t_OnlyDeclarationsCanBePub();
 	end();
+	begin("LocalIndexNotClobberedByImportedFunction");
+		t_LocalIndexNotClobberedByImportedFunction();
+	end();
 	begin("CoreMathImportRuntime");
 		t_ImportResolverRejectsImportFails();
 	end();
@@ -1212,4 +1215,22 @@ fn t_OnlyDeclarationsCanBePub() : void {
 	must_reject("pub import \"std:math\"\nfn main() : void {}");
 	must_reject("fn main() : void { pub var x = 1; }");
 	print_diagnostics = true;
+}
+
+fn t_LocalIndexNotClobberedByImportedFunction() : void {
+	file("vec_like", "
+pub struct Vec3 { x : f32; y : f32; z : f32; }
+pub fn length(v : Vec3) : f32 { return v.x; }
+	");
+	returns("LocalIndexNotClobberedByImportedFunction", "
+import \"vec_like\"
+
+fn main() : i32 {
+	var data : [8]u8 = [10, 20, 30, 0, 0, 0, 0, 0];
+	var length : isize = 0;
+	while data[length] != 0 { length += 1; }
+	const s = data[0:length];
+	return s.length as i32 * 100 + s[2] as i32;
+}
+	", "main", 330);
 }
