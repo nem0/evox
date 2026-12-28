@@ -1,12 +1,12 @@
 import "../tests/harness"
 import "std:mem" as mem
-import "capi"
-import "debugger"
-import "runtime"
-import "bytecode"
-import "arena"
-import "capi_types"
-import "base"
+import "../src/capi"
+import "../src/debugger"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/arena"
+import "../src/capi_types"
+import "../src/base"
 
 // a module of the C API, `open_module` to `close_module`
 var api_host : ex_host = undefined;

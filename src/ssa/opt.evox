@@ -2,14 +2,14 @@
 
 import "std:mem" as mem
 import "std:math" as math
-import "capi_types"
-import "arena"
-import "bytecode"
-import "list"
-import "vec"
-import "base"
-import "check/core"
-import "ssa/ir" as ssa
+import "../capi_types"
+import "../arena"
+import "../bytecode"
+import "../list"
+import "../vec"
+import "../base"
+import "../check/core"
+import "ir" as ssa
 
 fn opt_arena(mod : *ssa.Module) : *ex_arena {
 	if const sa = mod.opt_scratch { return sa; }

@@ -1,13 +1,13 @@
 import "../tests/harness"
 import "std:mem" as mem
-import "driver"
-import "capi"
-import "debugger"
-import "runtime"
-import "bytecode"
-import "arena"
-import "capi_types"
-import "base"
+import "../src/driver"
+import "../src/capi"
+import "../src/debugger"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/arena"
+import "../src/capi_types"
+import "../src/base"
 
 var sibling : ?*ex_task = null;
 var sibling_result : ex_call_result = .EX_CALL_RESULT_RUNTIME_ERROR;

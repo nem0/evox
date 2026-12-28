@@ -883,6 +883,8 @@ pub struct Module {
 	worker_arenas : Vec(ex_arena);
 	function_count : u32;
 	root_import_name : []const u8; // empty: imports name the root by its path
+	canonicalize_import : cptr;    // optional, set by evoxc_set_import_canonicalizer()
+	canonicalize_userdata : cptr;
 	target_os : TargetOS;
 }
 

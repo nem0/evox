@@ -1,13 +1,13 @@
 // C emitter: function bodies.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "vec"
-import "base"
-import "ssa/ir" as ssa
-import "ssa/cwriter"
-import "ssa/emit_c"
+import "../capi_types"
+import "../bytecode"
+import "../vec"
+import "../base"
+import "ir" as ssa
+import "cwriter"
+import "emit_c"
 
 fn is_compare_op(op : ssa.Opcode) : bool {
 	return op >= ssa.Opcode.EQ and op <= ssa.Opcode.GE;

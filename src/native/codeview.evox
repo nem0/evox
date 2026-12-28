@@ -2,14 +2,14 @@
 // variables) and the .debug$T section (types) a linker turns into a PDB.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "jit_x64"
-import "vec"
-import "base"
-import "ssa/ir" as ssa
-import "native/coff"
-import "native/hotpatch"
+import "../capi_types"
+import "../bytecode"
+import "../jit_x64"
+import "../vec"
+import "../base"
+import "../ssa/ir" as ssa
+import "coff"
+import "hotpatch"
 
 def CV_SIGNATURE = 4;
 def CV_SUBSECTION_SYMBOLS = 0xF1;

@@ -1,7 +1,7 @@
 // The test suite, `build.bat tests` builds it into build\tests.exe
 
-import "lib"
-import "capi"
+import "../src/lib"
+import "../src/capi"
 import "../tests/harness"
 import "../tests/array_tests"
 import "../tests/compound_assignment_tests"

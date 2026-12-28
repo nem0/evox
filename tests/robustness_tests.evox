@@ -3,11 +3,11 @@
 
 import "../tests/harness"
 import "std:os" as os
-import "base"
-import "capi"
-import "capi_types"
-import "arena"
-import "lsp/json"
+import "../src/base"
+import "../src/capi"
+import "../src/capi_types"
+import "../src/arena"
+import "../src/lsp/json"
 
 // `source` has to be rejected with a diagnostic containing `message`
 fn rejects_with(name : []const u8, source : []const u8, message : []const u8) : void {

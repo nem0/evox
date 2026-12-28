@@ -1,5 +1,5 @@
 import "../tests/harness"
-import "bytecode"
+import "../src/bytecode"
 
 fn t_MultiplicativeBindsTighterThanAdditive() : void {
 	load("fn main() : i32 { return 2 + 3 * 4; }", false);

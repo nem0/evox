@@ -1,7 +1,7 @@
 // Encoding of the WebAssembly binary format: numbers, names, sections and the instructions
 // the backend uses.
 
-import "ssa/cwriter"
+import "../ssa/cwriter"
 
 pub def WT_I32 = 0x7f;
 pub def WT_I64 = 0x7e;

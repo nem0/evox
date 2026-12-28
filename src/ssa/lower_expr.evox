@@ -1,19 +1,19 @@
 // SSA lowering: expressions.
 
-import "capi_types"
-import "bytecode"
-import "token"
-import "list"
-import "vec"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/comptime"
-import "check/decl"
-import "ssa/ir" as ssa
-import "ssa/typeinfo"
-import "ssa/lower"
+import "../capi_types"
+import "../bytecode"
+import "../token"
+import "../list"
+import "../vec"
+import "../base"
+import "../ast"
+import "../types"
+import "../check/core"
+import "../check/comptime"
+import "../check/decl"
+import "ir" as ssa
+import "typeinfo"
+import "lower"
 
 // Returns `value`, or a pointer to a temporary holding it for lvalue uses.
 fn as_result(l : *Lowerer, value : u32, value_type : u32, as_rvalue : bool) : u32 {

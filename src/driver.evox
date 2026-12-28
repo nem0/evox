@@ -242,11 +242,21 @@ fn watch_mtime_hash(list : *WatchList) : u64 {
 	return h;
 }
 
+pub def MAX_IMPORT_ROOTS = 16;
+
+// Given as --dir name:path: "name:<module>" names <path>/<module>.evox
+pub struct ImportRoot {
+	name : []const u8;
+	path : []const u8;
+}
+
 pub struct ImportContext {
-	directory : []const u8;
-	core_directory : []const u8;    // empty: not set
+	directory : []const u8;         // of the script, unit paths are relative to it
+	roots : [MAX_IMPORT_ROOTS]ImportRoot;
+	root_count : i32;
 	plugins_directory : []const u8; // empty: not set
 	root_path : []const u8;         // the script, as named on the command line
+	root_name : []const u8;         // its unit path, if that is not root_path
 	watch_list : cptr;              // optional *WatchList for --watch
 }
 
@@ -254,43 +264,67 @@ pub fn starts_with(text : []const u8, prefix : []const u8) : bool {
 	return text.length >= prefix.length and text[0:prefix.length] == prefix;
 }
 
+// "/..." or "c:/..."
+fn is_absolute(path : []const u8) : bool {
+	if path.length > 0 and is_separator(path[0]) { return true; }
+	return path.length > 2 and path[1] == ':' and is_separator(path[2]);
+}
+
+fn add_extension(filename : *Line, module_path : []const u8) : void {
+	if not (module_path.length >= 5 and module_path[module_path.length - 5:module_path.length] == ".evox") { add(filename, ".evox"); }
+}
+
 // The file that an import of `module_path` names.
 pub fn add_import_path(ctx : *ImportContext, filename : *Line, module_path : []const u8) : void {
+	// units outside all roots are named by their absolute path
+	if is_absolute(module_path) {
+		add(filename, module_path);
+		add_extension(filename, module_path);
+		return;
+	}
 	var name = module_path;
 	var prefix : []const u8 = "";
-	var plugin : []const u8 = "";
-	if starts_with(name, "core:") {
-		prefix = "core";
-		name = name[5:name.length];
-	} else if starts_with(name, "std:") {
-		prefix = "std";
-		name = name[4:name.length];
-	} else if ctx.plugins_directory.length > 0 {
-		// "<plugin>:<name>" resolves to <plugins_directory>/<plugin>/scripts/<name>.evox
-		for i in 1..name.length {
-			if name[i] == ':' {
-				plugin = name[0:i];
-				name = name[i + 1:name.length];
-				break;
-			}
+	var rest : []const u8 = "";
+	for i in 1..module_path.length {
+		if module_path[i] == ':' {
+			prefix = module_path[0:i];
+			rest = module_path[i + 1:module_path.length];
+			break;
 		}
 	}
 
-	var root = ctx.directory;
-	if plugin.length > 0 { root = ctx.plugins_directory; }
-	else if prefix.length > 0 and ctx.core_directory.length > 0 { root = ctx.core_directory; }
+	var root : ?[]const u8 = null;
+	for i in 0..ctx.root_count {
+		if prefix.length > 0 and ctx.roots[i].name == prefix { root = ctx.roots[i].path; }
+	}
 
-	add(filename, root);
-	add(filename, "/");
-	if plugin.length > 0 {
-		add(filename, plugin);
-		add(filename, "/scripts/");
-	} else if prefix.length > 0 {
+	if const named = root {
+		name = rest;
+		add(filename, named);
+		add(filename, "/");
+	} else if prefix.length > 0 and ctx.plugins_directory.length > 0 {
+		// "<plugin>:<name>" resolves to <plugins_directory>/<plugin>/scripts/<name>.evox
+		name = rest;
+		add(filename, ctx.plugins_directory);
+		add(filename, "/");
 		add(filename, prefix);
+		add(filename, "/scripts/");
+	} else {
+		add(filename, ctx.directory);
 		add(filename, "/");
 	}
 	add(filename, name);
-	if not (name.length >= 5 and name[name.length - 5:name.length] == ".evox") { add(filename, ".evox"); }
+	add_extension(filename, name);
+}
+
+// The file of the unit `importer`, to which its relative paths are relative.
+fn add_unit_directory(ctx : *ImportContext, out : *Line, importer : []const u8) : void {
+	var file : Line = zero;
+	if importer == ctx.root_path or importer == ctx.root_name { add(&file, ctx.root_path); }
+	else { add_import_path(ctx, &file, importer); }
+	var length = file.length;
+	while length > 0 and not is_separator(file.data[length - 1]) { length -= 1; }
+	add(out, file.data[0:length]);
 }
 
 export fn evoxc_resolve_import(userdata : cptr, path : ex_string_view, alias : ex_string_view, source : *ex_string_view) : i32 {
@@ -301,13 +335,7 @@ export fn evoxc_resolve_import(userdata : cptr, path : ex_string_view, alias : e
 	if starts_with(request, "embed:") {
 		// relative to the file of the unit named in `alias`
 		name = request[6:request.length];
-		const importer = string_from_view(alias);
-		var owner : Line = zero;
-		if importer == ctx.root_path { add(&owner, importer); }
-		else { add_import_path(ctx, &owner, importer); }
-		var length = owner.length;
-		while length > 0 and not is_separator(owner.data[length - 1]) { length -= 1; }
-		add(&filename, owner.data[0:length]);
+		add_unit_directory(ctx, &filename, string_from_view(alias));
 		add(&filename, name);
 	} else {
 		add_import_path(ctx, &filename, request);
@@ -353,27 +381,98 @@ export fn evoxc_source_path(userdata : cptr, unit : ex_string_view, path : *ex_s
 fn set_root_import_name(module : *CModule, imports : *ImportContext) : void {
 	var script : Buffer = zero;
 	var std_directory : Buffer = zero;
-	var core_directory : Buffer = zero;
-	var plugins_directory : Buffer = zero;
-	var import_directory : Buffer = zero;
 	defer {
 		buf_free(&script);
 		buf_free(&std_directory);
-		buf_free(&core_directory);
-		buf_free(&plugins_directory);
-		buf_free(&import_directory);
 	}
 	add_absolute_path(&script, imports.root_path);
 	var library : Line = zero;
 	add_exe_directory(&library);
 	add(&library, "../std");
 	add_absolute_path(&std_directory, line_text(&library));
-	if imports.core_directory.length > 0 { add_absolute_path(&core_directory, imports.core_directory); }
-	if imports.plugins_directory.length > 0 { add_absolute_path(&plugins_directory, imports.plugins_directory); }
-	add_absolute_path(&import_directory, imports.directory);
 	var name : Line = zero;
-	add_import_name(buf_text(&script), buf_text(&std_directory), buf_text(&core_directory), buf_text(&plugins_directory), buf_text(&import_directory), &name);
+	add_import_name(buf_text(&script), buf_text(&std_directory), imports, &name);
+	if name.length == 0 { add(&name, without_extension(buf_text(&script))); }
 	evoxc_set_root_import_name(module, view_of(line_text(&name)));
+	evoxc_set_import_canonicalizer(module, evoxc_canonical_import as cptr, imports as cptr);
+}
+
+// of the last evoxc_canonical_import(), which the compiler copies
+var g_canonical_name : Line = zero;
+
+fn without_extension(path : []const u8) : []const u8 {
+	if path.length > 5 and path[path.length - 5:path.length] == ".evox" { return path[0:path.length - 5]; }
+	return path;
+}
+
+// The one name of the file an import names, so that it is loaded once however it is spelled. A path
+// without "name:" is relative to the folder of the importing file.
+pub export fn evoxc_canonical_import(userdata : cptr, importer : ex_string_view, path : ex_string_view, canonical : *ex_string_view) : void {
+	const ctx = from_cptr(userdata, ImportContext);
+	const request = string_from_view(path);
+	if starts_with(request, "std:") or is_absolute(request) { return; }
+	var named = false;
+	for i in 1..request.length {
+		if request[i] == ':' { named = true; }
+	}
+	// only named roots give a file a second name
+	if named and ctx.root_count == 0 { return; }
+
+	var filename : Line = zero;
+	if named { add_import_path(ctx, &filename, request); }
+	else {
+		add_unit_directory(ctx, &filename, string_from_view(importer));
+		add(&filename, request);
+		add_extension(&filename, request);
+	}
+	var full : Buffer = zero;
+	defer buf_free(&full);
+	add_absolute_path(&full, line_text(&filename));
+	g_canonical_name = zero;
+	add_import_name(buf_text(&full), "", ctx, &g_canonical_name);
+	if g_canonical_name.length == 0 {
+		if named { return; }
+		add(&g_canonical_name, without_extension(buf_text(&full)));
+	}
+	canonical.* = view_of(line_text(&g_canonical_name));
+}
+
+// Splits the value of --dir, "name:path".
+fn add_dir_option(imports : *ImportContext, value : []const u8) : bool {
+	var colon : isize = -1;
+	for i in 0..value.length {
+		if value[i] == ':' {
+			colon = i;
+			break;
+		}
+	}
+	// a single letter before ':' is a drive
+	if colon < 2 {
+		err_about("Error: Expected --dir name:path, got '", value, "'");
+		end_line(STDERR);
+		return false;
+	}
+	const name = value[0:colon];
+	const path = value[colon + 1:value.length];
+	if name == "std" or path.length == 0 {
+		err_about("Error: Invalid --dir '", value, "'");
+		end_line(STDERR);
+		return false;
+	}
+	for i in 0..imports.root_count {
+		if imports.roots[i].name == name {
+			err_about("Error: --dir given twice for '", name, "'");
+			end_line(STDERR);
+			return false;
+		}
+	}
+	if imports.root_count == MAX_IMPORT_ROOTS {
+		err_line("Error: Too many --dir options");
+		return false;
+	}
+	imports.roots[imports.root_count] = ImportRoot { name, path };
+	imports.root_count += 1;
+	return true;
 }
 
 struct WorkerArg {
@@ -922,8 +1021,7 @@ fn usage() : void {
 	out_line("  --entry NAME                 Function to call, default: main");
 	out_line("  --no-jit                     Interpret the bytecode");
 	out_line("run, build, check:");
-	out_line("  --import-dir DIR             Root of imports, default: the script's directory");
-	out_line("  --core-dir DIR               Root containing core/, default: the import directory");
+	out_line("  --dir NAME:DIR               Root for NAME:<module> imports (repeatable)");
 	out_line("  --plugins-dir DIR            Root for <plugin>:<name> imports");
 	out_line("  --pub-usage                  build, check: list each pub declaration as used or unused");
 	out_line("  --unused-imports             build, check: list the imports nothing is looked up through");
@@ -1396,16 +1494,6 @@ fn watch_compile_and_patch(script_path : cptr, script_name : []const u8, imports
 }
 
 fn run_watch_patch(script_path : cptr, script_name : []const u8, imports : *ImportContext, options : *Options) : i32 {
-	var watch_dir : Line = zero;
-	add(&watch_dir, imports.directory);
-	const handle = host_os.watch_open(terminate(&watch_dir));
-	if handle == null {
-		err_about("Error: Cannot watch directory '", imports.directory, "'");
-		end_line(STDERR);
-		return 1;
-	}
-	defer host_os.watch_close(handle);
-
 	const wl_buf = mem.alloc(sizeof(WatchList) as isize, 8);
 	if (wl_buf as cptr) == null {
 		err_line("Error: Out of memory");
@@ -1428,9 +1516,7 @@ fn run_watch_patch(script_path : cptr, script_name : []const u8, imports : *Impo
 	ex_set_ir_verification(options.verify_ir);
 
 	var msg : Line = zero;
-	add(&msg, "Watching '");
-	add(&msg, imports.directory);
-	add(&msg, "' for changes to patch '");
+	add(&msg, "Watching the imported files for changes to patch '");
 	add(&msg, text_of(options.patch_target));
 	add(&msg, "' (Ctrl+C to stop)...");
 	out_line(line_text(&msg));
@@ -1438,10 +1524,18 @@ fn run_watch_patch(script_path : cptr, script_name : []const u8, imports : *Impo
 	watch_compile_and_patch(script_path, script_name, imports, options, watch_list, true);
 	var last_stamp = watch_mtime_hash(watch_list);
 
-	while host_os.watch_wait(handle) {
-		const stamp = watch_mtime_hash(watch_list);
+	// Polled, as the imports can be in any directory.
+	while true {
+		os.sleep(100);
+		var stamp = watch_mtime_hash(watch_list);
 		if stamp == last_stamp { continue; }
-		last_stamp = stamp;
+		// editors write in several steps, wait until the files settle
+		while true {
+			os.sleep(80);
+			const next = watch_mtime_hash(watch_list);
+			if next == stamp { break; }
+			stamp = next;
+		}
 		watch_compile_and_patch(script_path, script_name, imports, options, watch_list, false);
 		last_stamp = watch_mtime_hash(watch_list);
 	}
@@ -1509,12 +1603,12 @@ fn command_name(command : Command) : []const u8 {
 
 fn takes_value(option : []const u8) : bool {
 	return option == "-o" or option == "--kind" or option == "--target" or option == "--subsystem" or option == "--lib"
-		or option == "--export-macro" or option == "--entry" or option == "--import-dir" or option == "--core-dir" or option == "--plugins-dir"
+		or option == "--export-macro" or option == "--entry" or option == "--dir" or option == "--plugins-dir"
 		or option == "--patch";
 }
 
 fn is_option_of(option : []const u8, command : Command) : bool {
-	if option == "--import-dir" or option == "--core-dir" or option == "--plugins-dir" or option == "--verify-ir" { return true; }
+	if option == "--dir" or option == "--plugins-dir" or option == "--verify-ir" { return true; }
 	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .RUN; }
 	if option == "--dump-bytecode" { return command != .BUILD; }
 	if option == "--entry" or option == "--no-jit" { return command == .RUN; }
@@ -1581,7 +1675,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	options.dlls[1] = view_of("ucrtbase.dll");
 	options.dlls[2] = view_of("ntdll.dll");
 	options.dll_count = 3;
-	var imports = ImportContext { "", "", "", "", null };
+	var imports : ImportContext = zero;
 	options.imports = (&imports) as cptr;
 	var script_argument : i32 = 2;
 	match first {
@@ -1632,8 +1726,8 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 				exe_option = option;
 				options.watch = true;
 			case "--export-macro": options.export_macro = value;
-			case "--import-dir": imports.directory = text;
-			case "--core-dir": imports.core_directory = text;
+			case "--dir":
+				if not add_dir_option(&imports, text) { return 1; }
 			case "--plugins-dir": imports.plugins_directory = text;
 			case "--kind":
 				match text {
@@ -1691,7 +1785,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	if options.command != .RUN and argc > first_argument {
 		return fail("Error: Unexpected argument '", text_of(argument(argv, first_argument)), "' after the script; options go before it");
 	}
-	if imports.directory.length == 0 { imports.directory = script_directory(script_name); }
+	imports.directory = script_directory(script_name);
 	imports.root_path = script_name;
 
 	var default_output : Line = zero;

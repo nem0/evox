@@ -4,12 +4,12 @@
 
 import "std:mem" as mem
 import "std:os" as os
-import "capi_types"
-import "bytecode"
-import "jit_x64"
-import "vec"
-import "base"
-import "native/coff"
+import "../capi_types"
+import "../bytecode"
+import "../jit_x64"
+import "../vec"
+import "../base"
+import "coff"
 
 pub struct ImportSymbol {
 	name : []const u8;

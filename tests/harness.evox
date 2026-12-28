@@ -1,12 +1,12 @@
 // Test helpers. The tests are linked with the compiler sources and call them directly.
 
-import "base"
-import "capi_types"
-import "arena"
-import "bytecode"
-import "runtime"
-import "debugger"
-import "capi"
+import "../src/base"
+import "../src/capi_types"
+import "../src/arena"
+import "../src/bytecode"
+import "../src/runtime"
+import "../src/debugger"
+import "../src/capi"
 import "std:io" as io
 import "std:mem" as mem
 

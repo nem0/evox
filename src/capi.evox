@@ -143,6 +143,16 @@ pub export fn evoxc_set_root_import_name(optional : ?*CModule, name : ex_string_
 	m.ast.root_import_name = copy_string(m.ast.arena, string_from_view(name));
 }
 
+// For a host which lets different import paths name one file: `canonicalize` is called with each
+// path, as extern fn(userdata : cptr, importer : ex_string_view, path : ex_string_view,
+// canonical : *ex_string_view) : void, where `importer` is the path of the importing unit. It leaves
+// `canonical` alone if the path is the name already. The result is copied.
+pub export fn evoxc_set_import_canonicalizer(optional : ?*CModule, canonicalize : cptr, userdata : cptr) : void {
+	const m = optional else return;
+	m.ast.canonicalize_import = canonicalize;
+	m.ast.canonicalize_userdata = userdata;
+}
+
 pub export fn evoxc_set_target_os(optional : ?*CModule, os : i32) : void {
 	const m = optional else return;
 	m.ast.target_os = os == 2 ? TargetOS.WASM : (os == 1 ? TargetOS.LINUX : TargetOS.WINDOWS);

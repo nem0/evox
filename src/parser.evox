@@ -2245,6 +2245,8 @@ pub fn module_init(module : *Module, arena : *ex_arena) : void {
 	module.worker_arenas.init(arena);
 	module.function_count = 1;
 	module.root_import_name = "";
+	module.canonicalize_import = null;
+	module.canonicalize_userdata = null;
 	module.target_os = .WINDOWS;
 }
 

@@ -1,21 +1,21 @@
 // Stackless coroutine type building, validation, and AST state-machine lowering.
 
 import "std:mem" as mem
-import "capi_types"
-import "token"
-import "list"
-import "vec"
-import "base"
-import "ast"
-import "types"
-import "output"
-import "check/core"
-import "check/resolve"
-import "check/decl"
-import "check/expr"
-import "check/stmt"
-import "check/comptime"
-import "check/clone"
+import "../capi_types"
+import "../token"
+import "../list"
+import "../vec"
+import "../base"
+import "../ast"
+import "../types"
+import "../output"
+import "core"
+import "resolve"
+import "decl"
+import "expr"
+import "stmt"
+import "comptime"
+import "clone"
 
 // --- Small AST helpers ---
 

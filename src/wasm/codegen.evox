@@ -15,17 +15,17 @@
 // functions pointers are i32.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "vec"
-import "list"
-import "base"
-import "ssa/ir" as ssa
-import "ssa/cwriter"
-import "ssa/emit_c" as emit_c
-import "ssa/emit_c_body" as c_body
-import "wasm/binary"
-import "wasm/runtime"
+import "../capi_types"
+import "../bytecode"
+import "../vec"
+import "../list"
+import "../base"
+import "../ssa/ir" as ssa
+import "../ssa/cwriter"
+import "../ssa/emit_c" as emit_c
+import "../ssa/emit_c_body" as c_body
+import "binary"
+import "runtime"
 
 def NULL_GUARD = 1024;       // the addresses below the stack are never used
 def STACK_SIZE = 1048576;

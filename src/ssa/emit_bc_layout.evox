@@ -1,13 +1,13 @@
 // Frame layout (liveness and slot allocation).
 
-import "capi_types"
-import "bytecode"
-import "list"
-import "base"
-import "ssa/ir" as ssa
-import "ssa/emit_bc"
-import "ssa/emit_bc_inst"
-import "ssa/emit_bc_fuse"
+import "../capi_types"
+import "../bytecode"
+import "../list"
+import "../base"
+import "ir" as ssa
+import "emit_bc"
+import "emit_bc_inst"
+import "emit_bc_fuse"
 
 pub def NO_SLOT = 0xffffffff;
 

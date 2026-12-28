@@ -30,8 +30,7 @@ The server is `evoxc lsp`. It runs from a copy of `evoxc.exe`, so `build.bat` ca
 | Setting | Meaning |
 | --- | --- |
 | `evox.compilerPath` | `evoxc.exe` to run. Default: `external/evox/bin/evoxc.exe`. |
-| `evox.importDir` | Root of ordinary imports. Default: for each file, the directory above it that resolves the most of its imports. |
-| `evox.coreDir` | Directory containing `core/`. Default: `data/scripts`. |
+| `evox.dirs` | Named roots of imports, `name:path` like `evoxc --dir`. `core:data/scripts/core` is added if it exists. |
 | `evox.pluginsDir` | Root of `<plugin>:<name>` imports. |
 
 ## Limits

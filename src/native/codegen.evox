@@ -1,17 +1,17 @@
 // SSA IR -> x64 machine code (Win64 ABI) in a COFF object via MIR, with no C compiler involved.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "jit_x64"
-import "vec"
-import "base"
-import "ssa/ir" as ssa
-import "native/codeview"
-import "native/coff"
-import "native/implib"
-import "native/mir"
-import "native/hotpatch"
+import "../capi_types"
+import "../bytecode"
+import "../jit_x64"
+import "../vec"
+import "../base"
+import "../ssa/ir" as ssa
+import "codeview"
+import "coff"
+import "implib"
+import "mir"
+import "hotpatch"
 
 
 def NAT_TRAP_COUNT = 9;

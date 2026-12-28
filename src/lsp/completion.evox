@@ -5,16 +5,16 @@
 // closed. The checker types the receiver, and the syntax tree around the probe tells which locals
 // are in scope.
 
-import "capi_types"
-import "token"
-import "tokenizer"
-import "list"
-import "vec"
-import "base"
-import "ast"
-import "parser"
-import "types"
-import "lsp/json"
+import "../capi_types"
+import "../token"
+import "../tokenizer"
+import "../list"
+import "../vec"
+import "../base"
+import "../ast"
+import "../parser"
+import "../types"
+import "json"
 
 def PROBE = "__evox_probe";
 def MAX_BOUNDARIES = 8;

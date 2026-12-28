@@ -39,12 +39,15 @@ function directories(compiler) {
 	const root = workspaceRoot();
 	const config = vscode.workspace.getConfiguration('evox');
 	const resolve = value => value ? path.resolve(root, value) : '';
-	let coreDir = resolve(config.get('coreDir'));
-	const lumixScripts = path.join(root, 'data', 'scripts');
-	if (!coreDir && root && fs.existsSync(path.join(lumixScripts, 'core'))) coreDir = lumixScripts;
+	// "name:path", a single letter before ':' is a drive
+	const dirs = (config.get('dirs') || []).map(value => {
+		const named = /^([^:\\/]{2,}):(.+)$/.exec(value);
+		return named ? `${named[1]}:${resolve(named[2])}` : value;
+	});
+	const lumixCore = path.join(root, 'data', 'scripts', 'core');
+	if (!dirs.some(dir => dir.startsWith('core:')) && root && fs.existsSync(lumixCore)) dirs.push(`core:${lumixCore}`);
 	return {
-		importDir: resolve(config.get('importDir')),
-		coreDir,
+		dirs,
 		pluginsDir: resolve(config.get('pluginsDir')),
 		stdDir: path.resolve(compiler, '..', '..', 'std'),
 	};

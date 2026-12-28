@@ -1,16 +1,16 @@
 // The runtime type reflection tables (SsaTypeInfoBuilder).
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "token"
-import "list"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/comptime"
-import "ssa/ir" as ssa
+import "../capi_types"
+import "../bytecode"
+import "../token"
+import "../list"
+import "../base"
+import "../ast"
+import "../types"
+import "../check/core"
+import "../check/comptime"
+import "ir" as ssa
 
 pub struct TypeInfoBuilder {
 	str_arena : *ex_arena;

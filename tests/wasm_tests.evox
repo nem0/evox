@@ -1,11 +1,11 @@
 // The wasm backend. Running the modules takes a wasm engine, so these check what is emitted.
 
 import "../tests/harness"
-import "capi"
-import "arena"
-import "capi_types"
-import "base"
-import "bytecode"
+import "../src/capi"
+import "../src/arena"
+import "../src/capi_types"
+import "../src/base"
+import "../src/bytecode"
 import "std:mem" as mem
 
 var wasm_size : i64 = 0;

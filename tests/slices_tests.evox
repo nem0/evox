@@ -1,5 +1,5 @@
 import "../tests/harness"
-import "bytecode"
+import "../src/bytecode"
 
 fn main_frame_size() : u32 {
 	const function = find_function("main") else return 0;

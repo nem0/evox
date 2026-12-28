@@ -43,15 +43,11 @@
 					"scope": "machine-overridable",
 					"description": "Path of evoxc.exe. Empty: external/evox/bin/evoxc.exe in the workspace, otherwise bin/evoxc.exe next to the extension."
 				},
-				"evox.importDir": {
-					"type": "string",
-					"default": "",
-					"description": "Root of ordinary imports, relative to the workspace. Empty: found for each file."
-				},
-				"evox.coreDir": {
-					"type": "string",
-					"default": "",
-					"description": "Directory containing core/, relative to the workspace. Empty: data/scripts if it exists, otherwise the import root."
+				"evox.dirs": {
+					"type": "array",
+					"items": { "type": "string" },
+					"default": [],
+					"description": "Named roots of imports, as given to evoxc --dir: \"name:path\", relative to the workspace. core:data/scripts/core is added if it exists."
 				},
 				"evox.pluginsDir": {
 					"type": "string",

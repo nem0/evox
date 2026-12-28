@@ -1,8 +1,8 @@
 // A growable byte buffer and the JSON the language server needs.
 
 import "std:mem" as mem
-import "base"
-import "capi_types"
+import "../base"
+import "../capi_types"
 
 // Heap allocated, so it can outlive any arena. Free with buf_free.
 pub struct Buffer {

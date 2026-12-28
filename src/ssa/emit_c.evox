@@ -2,15 +2,15 @@
 // The preamble and declarations are here; function bodies are in emit_c_body.evox.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "vec"
-import "base"
-import "ast"
-import "ssa/ir" as ssa
-import "ssa/typeinfo"
-import "ssa/cwriter"
-import "ssa/emit_c_body"
+import "../capi_types"
+import "../bytecode"
+import "../vec"
+import "../base"
+import "../ast"
+import "ir" as ssa
+import "typeinfo"
+import "cwriter"
+import "emit_c_body"
 
 pub struct ActiveRegion {
 	kind : ssa.Opcode;
@@ -932,7 +932,7 @@ pub fn emit_func_signature(e : *CEmitter, f : *ssa.Function, is_proto : bool) : 
 }
 
 fn is_standard_header_func(name : []const u8) : bool {
-	const words : []const u8 = " puts putchar fopen fclose fread fwrite fseek ftell fflush fputs remove malloc calloc realloc free abort exit system realpath memcpy memmove memset memcmp strlen strcmp memchr strtod _fcvt_s ";
+	const words : []const u8 = " puts putchar fopen fclose fread fwrite fseek ftell fflush fputs remove malloc calloc realloc free abort exit system realpath memcpy memmove memset memcmp strlen strcmp memchr strtod _fcvt_s __p___argc __p___argv ";
 	return word_in_list(words, name);
 }
 

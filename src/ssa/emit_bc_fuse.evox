@@ -1,13 +1,13 @@
 // Instruction fusion, only used when optimizing.
 
-import "capi_types"
-import "bytecode"
-import "list"
-import "base"
-import "ssa/ir" as ssa
-import "ssa/emit_bc"
-import "ssa/emit_bc_layout"
-import "ssa/emit_bc_inst"
+import "../capi_types"
+import "../bytecode"
+import "../list"
+import "../base"
+import "ir" as ssa
+import "emit_bc"
+import "emit_bc_layout"
+import "emit_bc_inst"
 
 pub struct FmaMatch {
 	a : u32;

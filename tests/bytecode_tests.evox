@@ -1,12 +1,12 @@
 import "../tests/harness"
 import "std:mem" as mem
-import "capi"
-import "debugger"
-import "runtime"
-import "arena"
-import "bytecode"
-import "capi_types"
-import "base"
+import "../src/capi"
+import "../src/debugger"
+import "../src/runtime"
+import "../src/arena"
+import "../src/bytecode"
+import "../src/capi_types"
+import "../src/base"
 
 extern struct NativeEntity { index : i32; world : cptr; }
 

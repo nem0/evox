@@ -2,20 +2,20 @@
 // Expressions are in lower_expr.evox, statements in lower_stmt.evox.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "token"
-import "list"
-import "vec"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/comptime"
-import "ssa/ir" as ssa
-import "ssa/typeinfo"
-import "ssa/lower_expr"
-import "ssa/lower_stmt"
+import "../capi_types"
+import "../bytecode"
+import "../token"
+import "../list"
+import "../vec"
+import "../base"
+import "../ast"
+import "../types"
+import "../check/core"
+import "../check/comptime"
+import "ir" as ssa
+import "typeinfo"
+import "lower_expr"
+import "lower_stmt"
 
 struct LocalVar {
 	name : []const u8;

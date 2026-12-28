@@ -62,7 +62,4 @@ pub fn lsp_stdin_available() : bool {
 	return poll((&pfd) as cptr, 1, 0) > 0;
 }
 
-pub fn watch_open(dir : cptr) : cptr { return null; }
-pub fn watch_wait(handle : cptr) : bool { return false; }
-pub fn watch_close(handle : cptr) : void {}
 pub fn file_mtime(path : cptr) : u64 { return 0; }

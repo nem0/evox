@@ -1,22 +1,22 @@
 // Interpretation of function bodies at compile time.
 
 import "std:mem" as mem
-import "capi_types"
-import "token"
-import "list"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/comptime"
-import "check/clone"
-import "check/resolve"
-import "check/concrete"
-import "check/decl"
-import "check/expr"
-import "check/operators"
-import "check/call"
-import "check/stmt"
+import "../capi_types"
+import "../token"
+import "../list"
+import "../base"
+import "../ast"
+import "../types"
+import "core"
+import "comptime"
+import "clone"
+import "resolve"
+import "concrete"
+import "decl"
+import "expr"
+import "operators"
+import "call"
+import "stmt"
 
 struct ComptimeLocal {
 	name : []const u8;

@@ -2,25 +2,25 @@
 
 import "std:mem" as mem
 import "std:os" as os
-import "capi_types"
-import "arena"
-import "vec"
-import "token"
-import "base"
-import "ast"
-import "types"
-import "output"
-import "parser"
-import "check/core"
-import "check/concrete"
-import "check/comptime"
-import "check/decl"
-import "check/expr"
-import "check/clone"
-import "check/interpret"
-import "check/operators"
-import "check/call"
-import "check/stmt"
+import "../capi_types"
+import "../arena"
+import "../vec"
+import "../token"
+import "../base"
+import "../ast"
+import "../types"
+import "../output"
+import "../parser"
+import "core"
+import "concrete"
+import "comptime"
+import "decl"
+import "expr"
+import "clone"
+import "interpret"
+import "operators"
+import "call"
+import "stmt"
 
 enum LookupPolicy : i32 {
 	NAME_ONLY,
@@ -395,11 +395,26 @@ fn unit_is(unit : *Unit, import_path : []const u8) : bool {
 	return same_unit_path(unit.path, import_path) or (unit.import_name.length > 0 and unit.import_name == import_path);
 }
 
+// The name a unit is loaded under. Not called from the parsing tasks.
+fn canonical_import(c : *Checker, importer : []const u8, path : []const u8) : []const u8 {
+	if c.module.canonicalize_import == null { return path; }
+	const canonicalize = c.module.canonicalize_import as extern fn(cptr, ex_string_view, ex_string_view, *ex_string_view) : void;
+	var canonical : ex_string_view = view_of("");
+	canonicalize(c.module.canonicalize_userdata, view_of(importer), view_of(path), &canonical);
+	if canonical.length == 0 { return path; }
+	return copy_string(c.module.arena, string_from_view(canonical));
+}
+
 fn resolve_imports_for_unit(c : *Checker, unit : *Unit, resolver : ?*ImportResolver) : bool {
 	if unit.import_state == .DONE { return true; }
 	// Reaching a unit on the traversal stack again is a cyclic import, which is allowed.
 	if unit.import_state == .RESOLVING { return true; }
 	unit.import_state = .RESOLVING;
+
+	for i in 0..unit.imports.size {
+		const entry = unit.imports.at(i);
+		if entry.unit == null { entry.path = canonical_import(c, unit.path, entry.path); }
+	}
 
 	for i in 0..unit.imports.size {
 		const a = unit.imports.at(i);
@@ -525,7 +540,7 @@ fn resolve_embeds(c : *Checker, resolver : ?*ImportResolver) : bool {
 }
 
 pub fn load_dynamic_import(c : *Checker, importer : *Unit, raw_path : []const u8, token : Token) : ?*Unit {
-	const path = copy_string(c.module.arena, raw_path);
+	const path = canonical_import(c, importer.path, copy_string(c.module.arena, raw_path));
 	for k in 0..c.module.units.size {
 		const candidate = c.module.units.get(k);
 		if unit_is(candidate, path) { return candidate; }
@@ -592,6 +607,10 @@ fn resolve_import_waves(c : *Checker, resolver : ?*ImportResolver) : bool {
 		for ui in scanned..wave_end {
 			const u = c.module.units.get(ui);
 			if u.import_state == .DONE { continue; }
+			for i in 0..u.imports.size {
+				const entry = u.imports.at(i);
+				if entry.unit == null { entry.path = canonical_import(c, u.path, entry.path); }
+			}
 			for i in 0..u.imports.size {
 				const a = u.imports.at(i);
 				const next = i + 1;

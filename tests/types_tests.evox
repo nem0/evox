@@ -1,5 +1,5 @@
 import "../tests/harness"
-import "runtime"
+import "../src/runtime"
 
 fn t_ScientificNotationRuntimeValues() : void {
 	load("

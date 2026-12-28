@@ -1,9 +1,9 @@
 import "../tests/harness"
-import "runtime"
-import "debugger"
-import "capi_types"
-import "base"
-import "bytecode"
+import "../src/runtime"
+import "../src/debugger"
+import "../src/capi_types"
+import "../src/base"
+import "../src/bytecode"
 
 fn attribute_field(attribute : ex_attribute, field : u32) : i32 {
 	return i32_at(attribute.value, ex_type_struct_field_offset(as_type(attribute.type_handle), field));

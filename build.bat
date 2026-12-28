@@ -51,7 +51,7 @@ exit /b 0
 "%STAGE2%" build --verify-ir --kind obj -o "%LIB_OBJ%" "%SRC%\lib.evox" || (echo ERROR: Library build failed & exit /b 1)
 if /I "%TARGET%"=="bootstrap" (echo Bootstrap OK & exit /b 0)
 
-"%STAGE2%" build --import-dir "%SRC%" -o "%OUT%\tests.exe" "%ROOT%tests\main.evox"
+"%STAGE2%" build -o "%OUT%\tests.exe" "%ROOT%tests\main.evox"
 exit /b %ERRORLEVEL%
 
 REM stage number compiler: builds the next compiler, which then emits the object file to compare

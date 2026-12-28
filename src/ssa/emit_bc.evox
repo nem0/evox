@@ -2,15 +2,15 @@
 // Layout is in emit_bc_layout.evox, instructions in emit_bc_inst.evox.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "list"
-import "base"
-import "check/core"
-import "ssa/ir" as ssa
-import "ssa/emit_bc_layout"
-import "ssa/emit_bc_inst"
-import "ssa/emit_bc_fuse"
+import "../capi_types"
+import "../bytecode"
+import "../list"
+import "../base"
+import "../check/core"
+import "ir" as ssa
+import "emit_bc_layout"
+import "emit_bc_inst"
+import "emit_bc_fuse"
 
 pub struct JumpPatch {
 	offset : u32; // byte offset of the instruction word (JUMP) or of the i32 operand

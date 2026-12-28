@@ -1,9 +1,9 @@
 import "../tests/harness"
-import "runtime"
-import "bytecode"
-import "capi_types"
-import "capi"
-import "base"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/capi_types"
+import "../src/capi"
+import "../src/base"
 
 export fn reentry_native(runtime : cptr, frame : ex_call_frame) : void {
 	var value = from_cptr(frame.args, i32).*;

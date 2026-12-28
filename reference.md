@@ -145,7 +145,7 @@ fn main() : void {
 Imports load another unit by path.
 
 ```cpp
-import "player"                // project-local file
+import "player"                // next to this file
 import "weapon" as w           // import with alias
 import "std:math"              // built-in langauge import
 import "core:collections/list" // only std: is reserved
@@ -153,6 +153,7 @@ def platform = USE_WIN ? import("os_win") : import("os_linux"); // conditional c
 ```
 
 * The `.evox` filename suffix is omitted.
+* A path without a `name:` prefix is relative to the folder of the importing file (`"player"`, `"../math/vec"`). Code elsewhere is imported through a named root, see `--dir`. A host which embeds Evox gets the paths as written and resolves them itself.
 * `import(path)` is also a compile-time expression for `def` / `comptime` bindings, allowing conditional imports via `?:` or computed compile-time paths; unselected branches are not loaded.
 * Imports map source names to declarations in imported units. They are lookup sources, not scope injection.
 * Imported units also contribute operator declarations to overload resolution.
@@ -1544,7 +1545,7 @@ An `extern fn` can name the DLL that exports it:
 extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
 ```
 
-`evoxc build` imports the function from that DLL, and fails if the DLL does not export it. Without a name it searches `kernel32.dll`, `ucrtbase.dll`, `ntdll.dll` and the DLLs given with `--lib`. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the root of imports, by default the directory of the script:
+`evoxc build` imports the function from that DLL, and fails if the DLL does not export it. Without a name it searches `kernel32.dll`, `ucrtbase.dll`, `ntdll.dll` and the DLLs given with `--lib`. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the directory of the script:
 
 ```cpp
 extern "lib/shokado.lib" fn skd_context_fini(context : *u8) : bool;
@@ -3796,15 +3797,16 @@ These apply to `run`, `build` and `check`.
 
 | Option | Effect |
 | --- | --- |
-| `--import-dir DIR` | Root of ordinary imports. Defaults to the directory of the script. |
-| `--core-dir DIR` | Root containing the `core/` directory for `core:` imports. Defaults to the import directory. |
+| `--dir NAME:DIR` | Resolves `NAME:<module>` to `DIR/<module>.evox`, e.g. `--dir game:src/game` for `import "game:hud"`. Repeatable. `NAME` has at least two characters (one is a drive letter) and can't be `std`. |
 | `--plugins-dir DIR` | Resolves `<plugin>:<name>` to `DIR/<plugin>/scripts/<name>.evox`. |
+
+A file imported by different paths is loaded once.
 
 ### Language server
 
 `evoxc lsp` speaks the Language Server Protocol on stdin and stdout. It reports errors as you type, goes to definitions, completes names and members, shows the parameters of calls and formats files. [editors/vscode](editors/vscode/README.md) is a VS Code extension for it.
 
-It takes `importDir`, `coreDir`, `pluginsDir` and `stdDir` in `initializationOptions`, the counterparts of the options below. Without `importDir`, each file uses the directory above it, up to the workspace, that resolves the most of its imports.
+It takes `dirs` (an array of values of `--dir`), `pluginsDir` and `stdDir` in `initializationOptions`, the counterparts of the options below.
 
 ### Compiler development
 

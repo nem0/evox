@@ -1,11 +1,11 @@
 // Windows x64 COFF object writer for the native backend.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "jit_x64"
-import "vec"
-import "base"
+import "../capi_types"
+import "../bytecode"
+import "../jit_x64"
+import "../vec"
+import "../base"
 
 pub def OBJ_REL_ADDR64 = 1;
 pub def OBJ_REL_ADDR32NB = 3;

@@ -1,8 +1,8 @@
 // Functions every module carries, written directly in WebAssembly: traps and panics, the
 // allocator behind std:mem, and the loops of the builtins that need one.
 
-import "ssa/cwriter"
-import "wasm/binary"
+import "../ssa/cwriter"
+import "binary"
 
 // Indices among the helpers, which follow the imports in the function index space.
 pub def HELPER_TRAP = 0;       // (message, length) writes it to standard error and aborts

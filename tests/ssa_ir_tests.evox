@@ -1,16 +1,16 @@
 import "../tests/harness"
-import "ssa/verify"
-import "ssa/emit_bc"
-import "ssa/opt"
-import "ssa/lower"
-import "ssa/lower_stmt"
-import "ssa/ir" as ssa
-import "capi"
-import "runtime"
-import "bytecode"
-import "arena"
-import "capi_types"
-import "base"
+import "../src/ssa/verify"
+import "../src/ssa/emit_bc"
+import "../src/ssa/opt"
+import "../src/ssa/lower"
+import "../src/ssa/lower_stmt"
+import "../src/ssa/ir" as ssa
+import "../src/capi"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/arena"
+import "../src/capi_types"
+import "../src/base"
 
 // SSA of one source, `lower_source` to `release_ssa`
 var ir_host : ex_host = undefined;

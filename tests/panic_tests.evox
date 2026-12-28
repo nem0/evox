@@ -1,7 +1,7 @@
 import "../tests/harness"
-import "capi"
-import "capi_types"
-import "base"
+import "../src/capi"
+import "../src/capi_types"
+import "../src/base"
 
 // `main` has to panic with `expected` as the message
 fn panics_with(source : []const u8, expected : []const u8) : void {

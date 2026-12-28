@@ -1,21 +1,21 @@
 // Checking of expressions.
 
 import "std:mem" as mem
-import "capi_types"
-import "token"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/interpret"
-import "check/clone"
-import "check/resolve"
-import "check/concrete"
-import "check/comptime"
-import "check/decl"
-import "check/call"
-import "check/operators"
-import "check/stmt"
+import "../capi_types"
+import "../token"
+import "../base"
+import "../ast"
+import "../types"
+import "core"
+import "interpret"
+import "clone"
+import "resolve"
+import "concrete"
+import "comptime"
+import "decl"
+import "call"
+import "operators"
+import "stmt"
 
 
 // `message type` diagnostics at `token`.

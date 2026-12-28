@@ -1,7 +1,7 @@
 import "../tests/harness"
 import "std:mem" as mem
-import "capi_types"
-import "base"
+import "../src/capi_types"
+import "../src/base"
 
 extern fn _gcvt_s(buffer : cptr, size : u64, value : f64, digits : i32) : i32;
 

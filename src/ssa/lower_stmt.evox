@@ -1,22 +1,22 @@
 // SSA lowering: statements, functions and the module.
 
-import "arena"
-import "capi_types"
-import "bytecode"
-import "token"
-import "list"
-import "vec"
-import "base"
-import "ast"
-import "types"
-import "check/core"
-import "check/comptime"
-import "check/resolve"
-import "check/stmt"
-import "ssa/ir" as ssa
-import "ssa/typeinfo"
-import "ssa/lower"
-import "ssa/lower_expr"
+import "../arena"
+import "../capi_types"
+import "../bytecode"
+import "../token"
+import "../list"
+import "../vec"
+import "../base"
+import "../ast"
+import "../types"
+import "../check/core"
+import "../check/comptime"
+import "../check/resolve"
+import "../check/stmt"
+import "ir" as ssa
+import "typeinfo"
+import "lower"
+import "lower_expr"
 
 fn lower_body(l : *Lowerer, block : *BlockStatement) : void {
 	lower_statement(l, cast(block, Statement));

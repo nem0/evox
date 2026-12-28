@@ -14,14 +14,14 @@
 // (RAX, RCX, RDX, R8, R9, XMM0..XMM3) and the callee-saved ones, are allocatable.
 
 import "std:mem" as mem
-import "capi_types"
-import "vec"
-import "base"
-import "jit_x64"
-import "ssa/ir" as ssa
-import "native/codeview"
-import "native/coff"
-import "native/hotpatch"
+import "../capi_types"
+import "../vec"
+import "../base"
+import "../jit_x64"
+import "../ssa/ir" as ssa
+import "codeview"
+import "coff"
+import "hotpatch"
 
 def M_NO_REG : u32 = 0xFFFFFFFF;
 def M_XMM_BASE : u32 = 16;

@@ -1,9 +1,9 @@
 // Structural checks of the SSA IR.
 
-import "capi_types"
-import "list"
-import "base"
-import "ssa/ir" as ssa
+import "../capi_types"
+import "../list"
+import "../base"
+import "ir" as ssa
 
 struct VerifyFrame {
 	kind : ssa.Opcode; // IF, LOOP or BLOCK

@@ -1,12 +1,12 @@
 // Hot patching manifest, canonical hashing, and SSA module diffing for the native AOT backend.
 
 import "std:mem" as mem
-import "capi_types"
-import "bytecode"
-import "jit_x64"
-import "vec"
-import "base"
-import "ssa/ir" as ssa
+import "../capi_types"
+import "../bytecode"
+import "../jit_x64"
+import "../vec"
+import "../base"
+import "../ssa/ir" as ssa
 
 pub def HP_MAGIC : u32 = 0x48505845; // "EXPH"
 pub def HP_VERSION : u32 = 1;

@@ -1,6 +1,6 @@
 import "../tests/harness"
-import "capi_types"
-import "capi"
+import "../src/capi_types"
+import "../src/capi"
 
 fn t_FailedImportedFactoryInstanceRemainsInvalid() : void {
 	load("", false);

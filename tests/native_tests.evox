@@ -1,10 +1,10 @@
 // Scripts calling native functions
 
 import "../tests/harness"
-import "base"
-import "capi_types"
-import "bytecode"
-import "runtime"
+import "../src/base"
+import "../src/capi_types"
+import "../src/bytecode"
+import "../src/runtime"
 import "std:mem" as mem
 
 extern struct NativeEntity { index : i32; world : cptr; }

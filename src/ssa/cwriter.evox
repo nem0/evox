@@ -1,8 +1,8 @@
 // Text output of the C emitter.
 
 import "std:mem" as mem
-import "capi_types"
-import "base"
+import "../capi_types"
+import "../base"
 
 pub struct CWriter {
 	arena : *ex_arena;

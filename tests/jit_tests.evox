@@ -1,13 +1,13 @@
 import "../tests/harness"
 import "std:mem" as mem
-import "jit_loader"
-import "capi"
-import "debugger"
-import "runtime"
-import "bytecode"
-import "arena"
-import "capi_types"
-import "base"
+import "../src/jit_loader"
+import "../src/capi"
+import "../src/debugger"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/arena"
+import "../src/capi_types"
+import "../src/base"
 
 // a runtime with one task
 struct Session {

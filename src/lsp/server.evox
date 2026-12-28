@@ -7,20 +7,20 @@
 
 import "std:mem" as mem
 import "std:target" as tgt
-import "base"
-import "capi_types"
-import "arena"
-import "capi"
-import "token"
-import "tokenizer"
-import "driver"
-import "lsp/json"
-import "lsp/completion"
-import "list"
-import "vec"
-import "ast"
+import "../base"
+import "../capi_types"
+import "../arena"
+import "../capi"
+import "../token"
+import "../tokenizer"
+import "../driver"
+import "json"
+import "completion"
+import "../list"
+import "../vec"
+import "../ast"
 
-def host_os = tgt.os == .Linux ? import("host_linux") : import("host_windows");
+def host_os = tgt.os == .Linux ? import("host_linux") : import("../host_windows");
 
 def CHUNK_SIZE = 65536;
 
@@ -36,8 +36,9 @@ struct Document {
 pub struct LspServer {
 	documents : ?*Document;
 	// settings, empty when not set
-	import_directory : Buffer;
-	core_directory : Buffer;
+	root_names : [MAX_IMPORT_ROOTS]Buffer;
+	root_paths : [MAX_IMPORT_ROOTS]Buffer;
+	root_count : i32;
 	plugins_directory : Buffer;
 	std_directory : Buffer;
 	workspace : Buffer;
@@ -68,7 +69,6 @@ struct Session {
 	host : ex_host;
 	module : ?*CModule;
 	imports : ImportContext;
-	import_directory : Line;
 	root_name : Line; // the unit path of the document
 	loaded : ?*LoadedFile;
 	messages : Buffer;
@@ -102,7 +102,7 @@ pub fn add_absolute_path(out : *Buffer, path : []const u8) : void {
 	for i in 0..length { buf_add_char(out, full[i] == '\\' ? '/' as u8 : full[i]); }
 }
 
-fn file_exists(path : *Line) : bool {
+pub fn file_exists(path : *Line) : bool {
 	const file = fopen(terminate(path), "rb");
 	if file == null { return false; }
 	_ = fclose(file);
@@ -117,7 +117,7 @@ fn parent_directory(path : []const u8) : []const u8 {
 }
 
 // The part of `path` below `directory`, empty if it is not below it.
-fn path_below(path : []const u8, directory : []const u8) : []const u8 {
+pub fn path_below(path : []const u8, directory : []const u8) : []const u8 {
 	var length = directory.length;
 	while length > 0 and directory[length - 1] == '/' { length -= 1; }
 	if length == 0 or path.length <= length + 1 or path[length] != '/' { return ""; }
@@ -291,51 +291,9 @@ fn import_on_line(line : []const u8) : []const u8 {
 	return end < line.length ? line[begin:end] : "";
 }
 
-// Without a setting, the root of ordinary imports is the closest directory, from the document's
-// own up to the workspace, that resolves the most of the document's imports.
-fn find_import_directory(server : *LspServer, path : []const u8, text : []const u8, out : *Line) : void {
-	if server.import_directory.size > 0 {
-		add(out, buf_text(&server.import_directory));
-		return;
-	}
-	const own = parent_directory(path);
-	var best = own;
-	var best_count : i32 = 0;
-	var directory = own;
-	while directory.length > 0 {
-		var count : i32 = 0;
-		var begin : isize = 0;
-		while begin < text.length {
-			var end = begin;
-			while end < text.length and text[end] != '\n' { end += 1; }
-			const name = import_on_line(text[begin:end]);
-			begin = end + 1;
-			var plain = name.length > 0;
-			for c in name {
-				if c == ':' { plain = false; }
-			}
-			if not plain { continue; }
-			var candidate : Line = zero;
-			add(&candidate, directory);
-			add(&candidate, "/");
-			add(&candidate, name);
-			add(&candidate, ".evox");
-			if file_exists(&candidate) { count += 1; }
-		}
-		if count > best_count {
-			best = directory;
-			best_count = count;
-		}
-		if server.workspace.size > 0 and same_text_no_case(directory, buf_text(&server.workspace)) { break; }
-		directory = parent_directory(directory);
-	}
-	add(out, best);
-}
-
-// Appends the name other units import the file at `path` by: "std:...", "core:...",
-// "<plugin>:..." or the path below the import root. Appends nothing if there is no such name.
-// Paths are absolute, the directories may be empty.
-pub fn add_import_name(path : []const u8, std_directory : []const u8, core_directory : []const u8, plugins_directory : []const u8, import_directory : []const u8, out : *Line) : void {
+// "<root>:...", "<plugin>:..." or the path below the directory of the script. Appends nothing if there
+// is no such name. `path` and `std_directory` are absolute, the directories may be empty.
+pub fn add_import_name(path : []const u8, std_directory : []const u8, imports : *ImportContext, out : *Line) : void {
 	var name = path;
 	if name.length > 5 and name[name.length - 5:name.length] == ".evox" { name = name[0:name.length - 5]; }
 	const in_std = path_below(name, std_directory);
@@ -344,15 +302,38 @@ pub fn add_import_name(path : []const u8, std_directory : []const u8, core_direc
 		add(out, in_std);
 		return;
 	}
-	var core : Line = zero;
-	add(&core, core_directory.length > 0 ? core_directory : import_directory);
-	add(&core, "/core");
-	const in_core = path_below(name, line_text(&core));
-	if in_core.length > 0 {
-		add(out, "core:");
-		add(out, in_core);
+	var import_directory : Buffer = zero;
+	var plugins_directory_buffer : Buffer = zero;
+	var root_directory : Buffer = zero;
+	defer {
+		buf_free(&import_directory);
+		buf_free(&plugins_directory_buffer);
+		buf_free(&root_directory);
+	}
+	if imports.directory.length > 0 { add_absolute_path(&import_directory, imports.directory); }
+	// the deepest root which has the file, a named one rather than the unnamed one of the same directory
+	var best : i32 = -1;
+	var best_length : isize = 0;
+	for i in 0..imports.root_count {
+		root_directory.size = 0;
+		add_absolute_path(&root_directory, imports.roots[i].path);
+		const below = path_below(name, buf_text(&root_directory));
+		if below.length == 0 { continue; }
+		const length = name.length - below.length;
+		if best < 0 or length > best_length {
+			best = i;
+			best_length = length;
+		}
+	}
+	const unnamed = path_below(name, buf_text(&import_directory));
+	if best >= 0 and (unnamed.length == 0 or best_length >= name.length - unnamed.length) {
+		add(out, imports.roots[best].name);
+		add(out, ":");
+		add(out, name[best_length:name.length]);
 		return;
 	}
+	if imports.plugins_directory.length > 0 { add_absolute_path(&plugins_directory_buffer, imports.plugins_directory); }
+	const plugins_directory = buf_text(&plugins_directory_buffer);
 	const in_plugins = path_below(name, plugins_directory);
 	const marker : []const u8 = "/scripts/";
 	for i in 0..in_plugins.length {
@@ -362,7 +343,7 @@ pub fn add_import_name(path : []const u8, std_directory : []const u8, core_direc
 		add(out, in_plugins[i + marker.length:in_plugins.length]);
 		return;
 	}
-	add(out, path_below(name, import_directory));
+	add(out, unnamed);
 }
 
 // The file that an import or a unit path names.
@@ -442,8 +423,7 @@ fn session_begin(session : *Session, server : *LspServer, document : *Document) 
 	session.server = server;
 	session.host = zero;
 	session.module = null;
-	session.imports = ImportContext { "", "", "", "", null };
-	session.import_directory = zero;
+	session.imports = zero;
 	session.root_name = zero;
 	session.loaded = null;
 	session.messages = zero;
@@ -454,16 +434,22 @@ fn session_begin(session : *Session, server : *LspServer, document : *Document) 
 	session.host.diagnostic = (lsp_diagnostic as cptr) as extern fn(cptr, ex_string_view, u32, u32, u32) : void;
 
 	const path = buf_text(&document.path);
-	find_import_directory(server, path, buf_text(&document.text), &session.import_directory);
-	const import_directory = line_text(&session.import_directory);
-	add_import_name(path, buf_text(&server.std_directory), buf_text(&server.core_directory),
-		buf_text(&server.plugins_directory), import_directory, &session.root_name);
-	if session.root_name.length == 0 { add(&session.root_name, path); }
-	session.imports.directory = import_directory;
-	session.imports.core_directory = buf_text(&server.core_directory);
+	session.imports.directory = parent_directory(path);
+	for i in 0..server.root_count {
+		session.imports.roots[i] = ImportRoot { buf_text(&server.root_names[i]), buf_text(&server.root_paths[i]) };
+	}
+	session.imports.root_count = server.root_count;
 	session.imports.plugins_directory = buf_text(&server.plugins_directory);
 	session.imports.root_path = path;
+	add_import_name(path, buf_text(&server.std_directory), &session.imports, &session.root_name);
+	if session.root_name.length == 0 {
+		var name = path;
+		if name.length > 5 and name[name.length - 5:name.length] == ".evox" { name = name[0:name.length - 5]; }
+		add(&session.root_name, name);
+	}
+	session.imports.root_name = line_text(&session.root_name);
 	session.module = ex_module_create(&session.host);
+	evoxc_set_import_canonicalizer(session.module, evoxc_canonical_import as cptr, (&session.imports) as cptr);
 }
 
 fn session_end(session : *Session) : void {
@@ -847,6 +833,34 @@ fn set_directory(server : *LspServer, out : *Buffer, value : ?*Json) : void {
 	while out.size > 0 and buf_text(out)[out.size as isize - 1] == '/' { out.size -= 1; }
 }
 
+// "dirs" is an array of "name:path", as given to --dir
+fn set_dirs(server : *LspServer, value : ?*Json) : void {
+	server.root_count = 0;
+	const dirs = value else return;
+	var next = dirs.first;
+	while true {
+		const item = next else break;
+		next = item.next;
+		const text = json_string(item);
+		var colon : isize = -1;
+		for i in 0..text.length {
+			if text[i] == ':' {
+				colon = i;
+				break;
+			}
+		}
+		// a single letter before ':' is a drive
+		if colon < 2 or server.root_count == MAX_IMPORT_ROOTS { continue; }
+		const out = &server.root_paths[server.root_count];
+		buf_set(&server.root_names[server.root_count], text[0:colon]);
+		const path = text[colon + 1:text.length];
+		server.root_count += 1;
+		out.size = 0;
+		if path.length > 0 { add_absolute_path(out, path); }
+		while out.size > 0 and buf_text(out)[out.size as isize - 1] == '/' { out.size -= 1; }
+	}
+}
+
 fn initialize(server : *LspServer, id : []const u8, params : ?*Json) : void {
 	var root : Buffer = zero;
 	defer buf_free(&root);
@@ -854,8 +868,7 @@ fn initialize(server : *LspServer, id : []const u8, params : ?*Json) : void {
 	buf_set(&server.workspace, buf_text(&root));
 
 	const options = json_get(params, "initializationOptions");
-	set_directory(server, &server.import_directory, json_get(options, "importDir"));
-	set_directory(server, &server.core_directory, json_get(options, "coreDir"));
+	set_dirs(server, json_get(options, "dirs"));
 	set_directory(server, &server.plugins_directory, json_get(options, "pluginsDir"));
 	set_directory(server, &server.std_directory, json_get(options, "stdDir"));
 	if server.std_directory.size == 0 {
@@ -941,8 +954,10 @@ pub fn lsp_destroy(server : *LspServer) : void {
 		const document = server.documents else break;
 		close_document(server, document);
 	}
-	buf_free(&server.import_directory);
-	buf_free(&server.core_directory);
+	for i in 0..MAX_IMPORT_ROOTS {
+		buf_free(&server.root_names[i]);
+		buf_free(&server.root_paths[i]);
+	}
 	buf_free(&server.plugins_directory);
 	buf_free(&server.std_directory);
 	buf_free(&server.workspace);

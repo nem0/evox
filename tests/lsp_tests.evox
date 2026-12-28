@@ -1,9 +1,9 @@
 // The language server, driven through its message handler.
 
 import "../tests/harness"
-import "base"
-import "lsp/json"
-import "lsp/server"
+import "../src/base"
+import "../src/lsp/json"
+import "../src/lsp/server"
 
 // Handles `message` and checks what changed. The replies stay in `server.output` for lsp_said.
 fn lsp_send(server : *LspServer, message : []const u8) : void {

@@ -1,9 +1,9 @@
 import "../tests/harness"
-import "debugger"
-import "runtime"
-import "bytecode"
-import "capi_types"
-import "base"
+import "../src/debugger"
+import "../src/runtime"
+import "../src/bytecode"
+import "../src/capi_types"
+import "../src/base"
 
 fn global_i32(runtime : *ex_runtime, index : u32) : i32 {
 	var size : u32 = 0;

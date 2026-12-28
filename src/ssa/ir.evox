@@ -1,11 +1,11 @@
 // The structured SSA IR.
 
-import "capi_types"
-import "bytecode"
-import "token"
-import "list"
-import "vec"
-import "base"
+import "../capi_types"
+import "../bytecode"
+import "../token"
+import "../list"
+import "../vec"
+import "../base"
 import "std:mem" as mem
 
 pub def INVALID_VAL = 0xffffffff;
