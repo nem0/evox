@@ -264,6 +264,62 @@ fn main() : i32 {
 }
 	", "main", 1111);
 
+	rejects("ReturnAddressOfLocal", "
+fn f() : *i32 { var x = 1; return &x; }
+	");
+
+	rejects("ReturnAddressOfParameter", "
+fn f(x : i32) : *const i32 { return &x; }
+	");
+
+	rejects("ReturnNullableAddressOfLocal", "
+fn f() : ?*i32 { var x = 1; return &x; }
+	");
+
+	rejects("ReturnAddressOfLocalField", "
+struct S { v : i32; }
+fn f() : *i32 { var s = S { 1 }; return &s.v; }
+	");
+
+	rejects("ReturnAddressOfLocalElement", "
+fn f() : *i32 { var a = [1, 2]; return &a[0]; }
+	");
+
+	rejects("ReturnSliceOfLocalArray", "
+fn f() : []i32 { var a = [1, 2]; return a[:]; }
+	");
+
+	rejects("ReturnLocalArrayAsSlice", "
+fn f() : []i32 { var a = [1, 2]; return a; }
+	");
+
+	rejects("ReturnSliceOfLocalScalar", "
+fn f() : []i32 { var x = 1; return x[:]; }
+	");
+
+	rejects("ReturnStructHoldingAddressOfLocal", "
+struct H { p : *i32; }
+fn f() : H { var x = 1; return H { &x }; }
+	");
+
+	rejects("ReturnTernaryAddressOfLocal", "
+var g : i32 = 0;
+fn f(c : bool) : *i32 { var x = 1; return c ? &g : &x; }
+	");
+
+	compiles("ReturnAddressNotInLocalStorage", "
+struct S { v : i32; a : [2]i32; }
+var g : S = { 1, [2, 3] };
+fn global_field() : *i32 { return &g.v; }
+fn global_slice() : []i32 { return g.a[:]; }
+fn through_pointer(p : *S) : *i32 { return &p.v; }
+fn through_pointer_element(p : *S) : *i32 { return &p.a[0]; }
+fn through_deref(p : *i32) : *i32 { return &p.*; }
+fn through_slice(s : []i32) : *i32 { return &s[0]; }
+fn subslice(s : []i32) : []i32 { return s[1:]; }
+fn local_pointer(p : *i32) : *i32 { const q = p; return q; }
+	");
+
 	rejects("PointerEqualityRequiresSamePointeeType", "
 fn main() : void {
 	var a : i32 = 0;

@@ -1190,17 +1190,43 @@ fn is_local_identifier(expr : *Expression) : bool {
 	return id.slot != null and id.symbol == null;
 }
 
-// Whether `expr`, stored as `target`, is a literal with an `any` referring to a local or parameter.
-fn literal_captures_local(expr : *Expression, target : *ResolvedType) : bool {
+// Whether `expr` names storage that ends with the current call. Anything reached through a
+// pointer or a slice lives elsewhere.
+fn is_local_storage(expr : *Expression) : bool {
+	match expr.kind {
+		case .IDENTIFIER: return is_local_identifier(expr);
+		case .MEMBER:
+			const member = cast(expr, MemberExpression);
+			if member.resolved_symbol != null { return false; }
+			const object = member.expression else return false;
+			return not is_kind(object.resolved_type, .POINTER) and is_local_storage(object);
+		case .BRACKET:
+			const subject = cast(expr, BracketExpression).subject;
+			const kind = subject.resolved_type.kind;
+			return (kind == .ARRAY or kind == .TUPLE or kind == .STRUCT) and is_local_storage(subject);
+		case: return false;
+	}
+}
+
+// Whether `expr`, stored as `target`, holds a reference to a local or parameter: an address,
+// a slice or an `any`, directly or inside a literal.
+fn captures_local(expr : *Expression, target : *ResolvedType) : bool {
 	match target.kind {
-		case .NULLABLE: return literal_captures_local(expr, cast(target, NullableResolvedType).inner);
+		case .NULLABLE: return captures_local(expr, cast(target, NullableResolvedType).inner);
 		// an `any` copied from another `any` keeps referring to the other's source
 		case .ANY:
 			if expr.resolved_type.kind == .ANY { return false; }
 			return is_local_identifier(expr);
+		// an array converts to a slice of itself
+		case .SLICE:
+			if expr.resolved_type.kind == .ARRAY { if is_local_storage(expr) { return true; } }
 		case:
 	}
 	match expr.kind {
+		case .ADDRESSOF: return is_local_storage(cast(expr, AddressOfExpression).subject);
+		case .SLICE:
+			const subject = cast(expr, SliceExpression).subject;
+			return subject.resolved_type.kind != .SLICE and is_local_storage(subject);
 		case .STRUCT_LITERAL:
 			if expr.resolved_type.kind != .STRUCT { return false; }
 			const struct_type = cast(expr.resolved_type, StructResolvedType);
@@ -1208,25 +1234,25 @@ fn literal_captures_local(expr : *Expression, target : *ResolvedType) : bool {
 			for i in 0..literal.entries.size {
 				const entry = literal.entries.get(i);
 				if entry.resolved_field_index < 0 { continue; }
-				if literal_captures_local(entry.value, struct_type.fields.get(entry.resolved_field_index).value_type) { return true; }
+				if captures_local(entry.value, struct_type.fields.get(entry.resolved_field_index).value_type) { return true; }
 			}
 		case .TUPLE_LITERAL:
 			if expr.resolved_type.kind != .TUPLE { return false; }
 			const tuple_type = cast(expr.resolved_type, TupleResolvedType);
 			const literal = cast(expr, TupleLiteralExpression);
 			for i in 0..literal.values.size {
-				if literal_captures_local(literal.values.get(i), tuple_type.elements.get(i)) { return true; }
+				if captures_local(literal.values.get(i), tuple_type.elements.get(i)) { return true; }
 			}
 		case .ARRAY_LITERAL:
 			if expr.resolved_type.kind != .ARRAY { return false; }
 			const element_type = cast(expr.resolved_type, ArrayResolvedType).element_type;
 			const literal = cast(expr, ArrayLiteralExpression);
 			for i in 0..literal.values.size {
-				if literal_captures_local(literal.values.get(i), element_type) { return true; }
+				if captures_local(literal.values.get(i), element_type) { return true; }
 			}
 		case .TERNARY:
 			const ternary = cast(expr, TernaryExpression);
-			return literal_captures_local(ternary.true_expr, target) or literal_captures_local(ternary.false_expr, target);
+			return captures_local(ternary.true_expr, target) or captures_local(ternary.false_expr, target);
 		case:
 	}
 	return false;
@@ -1244,8 +1270,8 @@ fn check_return_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 		return false;
 	};
 	var expr_type = check_expr_for_target(c, unit, ctx, expression, return_type) else { return false; };
-	if (return_type.kind == .ANY and is_local_identifier(expression)) or literal_captures_local(expression, return_type) {
-		return stmt_error(c, token, "any return would outlive local storage");
+	if captures_local(expression, return_type) {
+		return stmt_error(c, token, "Return value would outlive local storage");
 	}
 	if return_type.kind != .META and not require_materializable(c, expression, "a return value") { return false; }
 	if not can_convert_expr(c, unit, expression, expr_type, return_type) {

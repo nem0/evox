@@ -1256,8 +1256,9 @@ Pointer rules:
 - pointer equality compares addresses; pointer ordering and pointer arithmetic
   are not defined
 - taking the address of a local or parameter does not extend its lifetime;
-  returning or storing such a pointer after the storage expires is a
-  compile-time error
+  using such a pointer after the storage expires is invalid. Returning the
+  address or a slice of local storage directly, or inside a literal, is a
+  compile-time error; a pointer first stored in a variable is not tracked
 - recursive containment through a pointer is allowed; recursive containment
   by value remains invalid
 
