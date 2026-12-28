@@ -6,7 +6,7 @@ import "bytecode"
 import "runtime"
 import "base"
 
-def EX_DEBUG_UNIT_NONE = 0xffffffff;
+pub def EX_DEBUG_UNIT_NONE = 0xffffffff;
 
 fn debug_clamped_depth(task : *ex_task) : u32 {
 	if task.call_depth <= task.call_stack_capacity {
@@ -44,12 +44,12 @@ fn debug_frame_lookup_offset(task : *ex_task, frame_index : u32, frame : *runtim
 	return off;
 }
 
-export fn ex_debug_stack_depth(maybe_task : ?*ex_task) : u32 {
+pub export fn ex_debug_stack_depth(maybe_task : ?*ex_task) : u32 {
 	const task = maybe_task else return 0;
 	return debug_active_frame_count(task);
 }
 
-export fn ex_debug_frame_function_name(maybe_task : ?*ex_task, frame_index : u32) : ex_string_view {
+pub export fn ex_debug_frame_function_name(maybe_task : ?*ex_task, frame_index : u32) : ex_string_view {
 	const task = maybe_task else return zero;
 	if frame_index >= debug_active_frame_count(task) {
 		return zero;
@@ -60,7 +60,7 @@ export fn ex_debug_frame_function_name(maybe_task : ?*ex_task, frame_index : u32
 	return fn_bc.name;
 }
 
-export fn ex_debug_frame_location(maybe_task : ?*ex_task, frame_index : u32, maybe_out_location : ?*ex_debug_location) : ex_result {
+pub export fn ex_debug_frame_location(maybe_task : ?*ex_task, frame_index : u32, maybe_out_location : ?*ex_debug_location) : ex_result {
 	const task = maybe_task else return .EX_RESULT_FAILURE;
 	const out_location = maybe_out_location else return .EX_RESULT_FAILURE;
 	out_location.source_name = zero;
@@ -96,7 +96,7 @@ export fn ex_debug_frame_location(maybe_task : ?*ex_task, frame_index : u32, may
 	return .EX_RESULT_OK;
 }
 
-export fn ex_debug_pause_event(maybe_task : ?*ex_task, maybe_out_event : ?*ex_debug_event) : ex_result {
+pub export fn ex_debug_pause_event(maybe_task : ?*ex_task, maybe_out_event : ?*ex_debug_event) : ex_result {
 	const task = maybe_task else return .EX_RESULT_FAILURE;
 	const out_event = maybe_out_event else return .EX_RESULT_FAILURE;
 	if not task.is_suspended { return .EX_RESULT_FAILURE; }
@@ -104,12 +104,12 @@ export fn ex_debug_pause_event(maybe_task : ?*ex_task, maybe_out_event : ?*ex_de
 	return .EX_RESULT_OK;
 }
 
-export fn ex_debug_remove_all_breakpoints(maybe_bc : ?*ex_bytecode) : void {
+pub export fn ex_debug_remove_all_breakpoints(maybe_bc : ?*ex_bytecode) : void {
 	const bc = maybe_bc else return;
 	bc.breakpoint_count = 0;
 }
 
-export fn ex_debug_resume(maybe_task : ?*ex_task, action : ex_debug_action) : ex_call_result {
+pub export fn ex_debug_resume(maybe_task : ?*ex_task, action : ex_debug_action) : ex_call_result {
 	const task = maybe_task else return .EX_CALL_RESULT_INVALID_ARGUMENT;
 	if task.executing or not task.is_suspended { return .EX_CALL_RESULT_INVALID_STATE; }
 	task.step_action = action;
@@ -124,14 +124,14 @@ export fn ex_debug_resume(maybe_task : ?*ex_task, action : ex_debug_action) : ex
 	return result;
 }
 
-export fn ex_debug_unit_count(maybe_rt : ?*ex_runtime) : u32 {
+pub export fn ex_debug_unit_count(maybe_rt : ?*ex_runtime) : u32 {
 	const rt = maybe_rt else return 0;
 	if rt.bytecode == null { return 0; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
 	return bc.unit_count;
 }
 
-export fn ex_debug_unit_source_name(maybe_rt : ?*ex_runtime, unit_index : u32) : ex_string_view {
+pub export fn ex_debug_unit_source_name(maybe_rt : ?*ex_runtime, unit_index : u32) : ex_string_view {
 	const rt = maybe_rt else return zero;
 	if rt.bytecode == null { return zero; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -140,7 +140,7 @@ export fn ex_debug_unit_source_name(maybe_rt : ?*ex_runtime, unit_index : u32) :
 	return unit.source_name;
 }
 
-export fn ex_debug_find_unit(rt : *ex_runtime, source_name : ex_string_view) : u32 {
+pub export fn ex_debug_find_unit(rt : *ex_runtime, source_name : ex_string_view) : u32 {
 	var count : u32 = ex_debug_unit_count(rt);
 	for i in 0..count {
 		if sv_eq(ex_debug_unit_source_name(rt, i), source_name) { return i; }
@@ -148,14 +148,14 @@ export fn ex_debug_find_unit(rt : *ex_runtime, source_name : ex_string_view) : u
 	return EX_DEBUG_UNIT_NONE;
 }
 
-export fn ex_debug_global_count(maybe_rt : ?*ex_runtime) : u32 {
+pub export fn ex_debug_global_count(maybe_rt : ?*ex_runtime) : u32 {
 	const rt = maybe_rt else return 0;
 	if rt.bytecode == null { return 0; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
 	return bc.global_debug_count;
 }
 
-export fn ex_debug_global_name(maybe_rt : ?*ex_runtime, global_index : u32) : ex_string_view {
+pub export fn ex_debug_global_name(maybe_rt : ?*ex_runtime, global_index : u32) : ex_string_view {
 	const rt = maybe_rt else return zero;
 	if rt.bytecode == null { return zero; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -164,7 +164,7 @@ export fn ex_debug_global_name(maybe_rt : ?*ex_runtime, global_index : u32) : ex
 	return g.name;
 }
 
-export fn ex_debug_global_value(maybe_rt : ?*ex_runtime, global_index : u32, maybe_size : ?*u32) : cptr {
+pub export fn ex_debug_global_value(maybe_rt : ?*ex_runtime, global_index : u32, maybe_size : ?*u32) : cptr {
 	if const size = maybe_size { size.* = 0; }
 	const rt = maybe_rt else return null;
 	if rt.bytecode == null { return null; }
@@ -176,12 +176,12 @@ export fn ex_debug_global_value(maybe_rt : ?*ex_runtime, global_index : u32, may
 	return offset_ptr(rt.globals, g.offset);
 }
 
-export fn ex_type_get_kind(maybe_t : ?*ex_type) : ex_type_kind {
+pub export fn ex_type_get_kind(maybe_t : ?*ex_type) : ex_type_kind {
 	const t = maybe_t else return .EX_TYPE_INVALID;
 	return t.kind;
 }
 
-export fn ex_type_get_name(maybe_t : ?*ex_type) : ex_string_view {
+pub export fn ex_type_get_name(maybe_t : ?*ex_type) : ex_string_view {
 	const t = maybe_t else return zero;
 	return t.name;
 }
@@ -191,29 +191,29 @@ export fn ex_type_get_bytecode(maybe_t : ?*ex_type) : cptr {
 	return t.bytecode as cptr;
 }
 
-export fn ex_type_get_size(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_get_size(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	return t.byte_size;
 }
 
-export fn ex_type_get_alignment(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_get_alignment(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	return t.alignment;
 }
 
-export fn ex_type_struct_field_count(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_struct_field_count(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_STRUCT { return 0; }
 	return t.field_count;
 }
 
-export fn ex_type_enum_value_count(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_enum_value_count(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_ENUM { return 0; }
 	return t.value_count;
 }
 
-export fn ex_type_array_length(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_array_length(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_ARRAY { return 0; }
 	return t.array_length;
@@ -224,13 +224,13 @@ export fn ex_type_is_const(maybe_t : ?*ex_type) : bool {
 	return t.is_const;
 }
 
-export fn ex_type_enum_backing_kind(maybe_t : ?*ex_type) : ex_type_kind {
+pub export fn ex_type_enum_backing_kind(maybe_t : ?*ex_type) : ex_type_kind {
 	const t = maybe_t else return .EX_TYPE_INVALID;
 	if t.kind != .EX_TYPE_ENUM { return .EX_TYPE_INVALID; }
 	return t.enum_backing_kind;
 }
 
-export fn ex_type_struct_field_name(maybe_t : ?*ex_type, field_index : u32) : ex_string_view {
+pub export fn ex_type_struct_field_name(maybe_t : ?*ex_type, field_index : u32) : ex_string_view {
 	const t = maybe_t else return zero;
 	if t.kind != .EX_TYPE_STRUCT or t.bytecode == null { return zero; }
 	if field_index >= t.field_count { return zero; }
@@ -241,7 +241,7 @@ export fn ex_type_struct_field_name(maybe_t : ?*ex_type, field_index : u32) : ex
 	return f.name;
 }
 
-export fn ex_type_struct_field_offset(maybe_t : ?*ex_type, field_index : u32) : u32 {
+pub export fn ex_type_struct_field_offset(maybe_t : ?*ex_type, field_index : u32) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_STRUCT or t.bytecode == null { return 0; }
 	if field_index >= t.field_count { return 0; }
@@ -252,7 +252,7 @@ export fn ex_type_struct_field_offset(maybe_t : ?*ex_type, field_index : u32) : 
 	return f.offset;
 }
 
-export fn ex_type_struct_field_type(maybe_t : ?*ex_type, field_index : u32) : cptr {
+pub export fn ex_type_struct_field_type(maybe_t : ?*ex_type, field_index : u32) : cptr {
 	const t = maybe_t else return null;
 	if t.kind != .EX_TYPE_STRUCT or t.bytecode == null { return null; }
 	if field_index >= t.field_count { return null; }
@@ -264,7 +264,7 @@ export fn ex_type_struct_field_type(maybe_t : ?*ex_type, field_index : u32) : cp
 	return element_at(bc.type_info, f.type_index) as cptr;
 }
 
-export fn ex_type_enum_value_name(maybe_t : ?*ex_type, value_index : u32) : ex_string_view {
+pub export fn ex_type_enum_value_name(maybe_t : ?*ex_type, value_index : u32) : ex_string_view {
 	const t = maybe_t else return zero;
 	if t.kind != .EX_TYPE_ENUM or t.bytecode == null { return zero; }
 	if value_index >= t.value_count { return zero; }
@@ -275,7 +275,7 @@ export fn ex_type_enum_value_name(maybe_t : ?*ex_type, value_index : u32) : ex_s
 	return ev.name;
 }
 
-export fn ex_type_enum_value_bits(maybe_t : ?*ex_type, value_index : u32) : u64 {
+pub export fn ex_type_enum_value_bits(maybe_t : ?*ex_type, value_index : u32) : u64 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_ENUM or t.bytecode == null { return 0; }
 	if value_index >= t.value_count { return 0; }
@@ -286,7 +286,7 @@ export fn ex_type_enum_value_bits(maybe_t : ?*ex_type, value_index : u32) : u64 
 	return ev.value_bits;
 }
 
-export fn ex_type_array_element_type(maybe_t : ?*ex_type) : cptr {
+pub export fn ex_type_array_element_type(maybe_t : ?*ex_type) : cptr {
 	const t = maybe_t else return null;
 	if t.bytecode == null { return null; }
 	if t.kind != .EX_TYPE_ARRAY and t.kind != .EX_TYPE_SLICE { return null; }
@@ -303,7 +303,7 @@ export fn ex_type_pointer_inner_type(maybe_t : ?*ex_type) : cptr {
 	return element_at(bc.type_info, t.element_type_index) as cptr;
 }
 
-export fn ex_type_nullable_inner_type(maybe_t : ?*ex_type) : cptr {
+pub export fn ex_type_nullable_inner_type(maybe_t : ?*ex_type) : cptr {
 	const t = maybe_t else return null;
 	if t.bytecode == null or t.kind != .EX_TYPE_NULLABLE { return null; }
 	var bc : *ex_bytecode = from_cptr(t.bytecode, ex_bytecode);
@@ -319,7 +319,7 @@ fn is_pointer_nullable_info(t : *ex_type) : bool {
 	return inner.kind == .EX_TYPE_CPTR and inner.element_type_index != 0xffffffff;
 }
 
-export fn ex_type_nullable_is_null(t : *ex_type, value : cptr) : bool {
+pub export fn ex_type_nullable_is_null(t : *ex_type, value : cptr) : bool {
 	if value == null { return true; }
 	if is_pointer_nullable_info(t) {
 		const address : *u64 = from_cptr(value, u64);
@@ -329,7 +329,7 @@ export fn ex_type_nullable_is_null(t : *ex_type, value : cptr) : bool {
 	return b.* == 0;
 }
 
-export fn ex_type_nullable_value_ptr(t : *ex_type, value : cptr) : cptr {
+pub export fn ex_type_nullable_value_ptr(t : *ex_type, value : cptr) : cptr {
 	if value == null { return null; }
 	if is_pointer_nullable_info(t) { return value; }
 	return ((value as u64) + 1) as cptr;
@@ -372,7 +372,7 @@ fn debug_find_bp_target(bc : *ex_bytecode, source_name : ex_string_view, line : 
 	return true;
 }
 
-export fn ex_debug_set_breakpoint(maybe_bc : ?*ex_bytecode, source_name : ex_string_view, line : u32, maybe_resolved_line : ?*u32) : ex_result {
+pub export fn ex_debug_set_breakpoint(maybe_bc : ?*ex_bytecode, source_name : ex_string_view, line : u32, maybe_resolved_line : ?*u32) : ex_result {
 	if const resolved_line = maybe_resolved_line { resolved_line.* = 0; }
 	const bc = maybe_bc else return .EX_RESULT_FAILURE;
 	var fi : u32 = 0;
@@ -408,7 +408,7 @@ export fn ex_debug_set_breakpoint(maybe_bc : ?*ex_bytecode, source_name : ex_str
 	return .EX_RESULT_OK;
 }
 
-export fn ex_debug_remove_breakpoint(maybe_bc : ?*ex_bytecode, source_name : ex_string_view, line : u32) : ex_result {
+pub export fn ex_debug_remove_breakpoint(maybe_bc : ?*ex_bytecode, source_name : ex_string_view, line : u32) : ex_result {
 	const bc = maybe_bc else return .EX_RESULT_FAILURE;
 	var fi : u32 = 0;
 	var off : u32 = 0;
@@ -455,21 +455,21 @@ fn debug_local_at(task : *ex_task, frame_index : u32, local_index : u32, out_vis
 	return found;
 }
 
-export fn ex_debug_frame_local_count(maybe_task : ?*ex_task, frame_index : u32) : u32 {
+pub export fn ex_debug_frame_local_count(maybe_task : ?*ex_task, frame_index : u32) : u32 {
 	const task = maybe_task else return 0;
 	var count : u32 = 0;
 	_ = debug_local_at(task, frame_index, 0xffffffff, &count);
 	return count;
 }
 
-export fn ex_debug_local_name(maybe_task : ?*ex_task, frame_index : u32, local_index : u32) : ex_string_view {
+pub export fn ex_debug_local_name(maybe_task : ?*ex_task, frame_index : u32, local_index : u32) : ex_string_view {
 	const task = maybe_task else return zero;
 	const found = debug_local_at(task, frame_index, local_index, null);
 	const e = found else return zero;
 	return e.name;
 }
 
-export fn ex_debug_local_value(maybe_task : ?*ex_task, frame_index : u32, local_index : u32, maybe_size : ?*u32) : cptr {
+pub export fn ex_debug_local_value(maybe_task : ?*ex_task, frame_index : u32, local_index : u32, maybe_size : ?*u32) : cptr {
 	if const size = maybe_size { size.* = 0; }
 	const task = maybe_task else return null;
 	const found = debug_local_at(task, frame_index, local_index, null);
@@ -481,7 +481,7 @@ export fn ex_debug_local_value(maybe_task : ?*ex_task, frame_index : u32, local_
 	return val_addr as cptr;
 }
 
-export fn ex_debug_local_type(maybe_task : ?*ex_task, frame_index : u32, local_index : u32) : cptr {
+pub export fn ex_debug_local_type(maybe_task : ?*ex_task, frame_index : u32, local_index : u32) : cptr {
 	const task = maybe_task else return null;
 	const found = debug_local_at(task, frame_index, local_index, null);
 	const e = found else return null;
@@ -491,7 +491,7 @@ export fn ex_debug_local_type(maybe_task : ?*ex_task, frame_index : u32, local_i
 	return element_at(bc.type_info, e.type_index) as cptr;
 }
 
-export fn ex_debug_unit_import_count(maybe_rt : ?*ex_runtime, unit_index : u32) : u32 {
+pub export fn ex_debug_unit_import_count(maybe_rt : ?*ex_runtime, unit_index : u32) : u32 {
 	const rt = maybe_rt else return 0;
 	if rt.bytecode == null { return 0; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -500,7 +500,7 @@ export fn ex_debug_unit_import_count(maybe_rt : ?*ex_runtime, unit_index : u32) 
 	return u.import_count;
 }
 
-export fn ex_debug_unit_import(rt : *ex_runtime, unit_index : u32, import_index : u32) : u32 {
+pub export fn ex_debug_unit_import(rt : *ex_runtime, unit_index : u32, import_index : u32) : u32 {
 	if import_index >= ex_debug_unit_import_count(rt, unit_index) { return EX_DEBUG_UNIT_NONE; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
 	var u : *ex_bytecode_unit = element_at(bc.units, unit_index);
@@ -509,7 +509,7 @@ export fn ex_debug_unit_import(rt : *ex_runtime, unit_index : u32, import_index 
 	return p.*;
 }
 
-export fn ex_debug_global_unit(maybe_rt : ?*ex_runtime, global_index : u32) : u32 {
+pub export fn ex_debug_global_unit(maybe_rt : ?*ex_runtime, global_index : u32) : u32 {
 	const rt = maybe_rt else return EX_DEBUG_UNIT_NONE;
 	if rt.bytecode == null { return EX_DEBUG_UNIT_NONE; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -518,7 +518,7 @@ export fn ex_debug_global_unit(maybe_rt : ?*ex_runtime, global_index : u32) : u3
 	return g.unit_index;
 }
 
-export fn ex_debug_global_type(maybe_rt : ?*ex_runtime, global_index : u32) : cptr {
+pub export fn ex_debug_global_type(maybe_rt : ?*ex_runtime, global_index : u32) : cptr {
 	const rt = maybe_rt else return null;
 	if rt.bytecode == null { return null; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -528,13 +528,13 @@ export fn ex_debug_global_type(maybe_rt : ?*ex_runtime, global_index : u32) : cp
 	return element_at(bc.type_info, g.type_index) as cptr;
 }
 
-export fn ex_type_union_member_count(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_union_member_count(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_TAGGED_UNION { return 0; }
 	return t.member_count;
 }
 
-export fn ex_type_union_member_type(maybe_t : ?*ex_type, member_index : u32) : cptr {
+pub export fn ex_type_union_member_type(maybe_t : ?*ex_type, member_index : u32) : cptr {
 	const t = maybe_t else return null;
 	if t.kind != .EX_TYPE_TAGGED_UNION or t.bytecode == null { return null; }
 	if member_index >= t.member_count { return null; }
@@ -547,7 +547,7 @@ export fn ex_type_union_member_type(maybe_t : ?*ex_type, member_index : u32) : c
 	return element_at(bc.type_info, ti) as cptr;
 }
 
-export fn ex_type_union_tag(t : *ex_type, value : cptr) : i32 {
+pub export fn ex_type_union_tag(t : *ex_type, value : cptr) : i32 {
 	if value == null { return -1; }
 	var p : *i32 = from_cptr(value, i32);
 	return p.*;

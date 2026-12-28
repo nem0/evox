@@ -11,23 +11,23 @@ extern fn ex_jit_call_native(task : cptr, caller_frame : cptr, callee_and_arg_of
 extern fn ex_jit_call_indirect_fallback(task : cptr, caller_frame : cptr, callee_and_arg_off : u64, caller_and_bc_off : u64, jit_depth : u32) : ex_call_result;
 extern fn ex_jit_slice_equal(lhs : cptr, rhs : cptr, elem_size : u32, is_ne : u32) : u32;
 
-def EX_JIT_NO_FUNC = 0xffffffff;
+pub def EX_JIT_NO_FUNC = 0xffffffff;
 def EX_JIT_MATH_UNARY_COUNT = 12;
 
-def EX_JIT_MATH_SIN = 0;
-def EX_JIT_MATH_COS = 1;
-def EX_JIT_MATH_TAN = 2;
-def EX_JIT_MATH_ASIN = 3;
-def EX_JIT_MATH_ACOS = 4;
-def EX_JIT_MATH_ATAN = 5;
-def EX_JIT_MATH_EXP = 6;
-def EX_JIT_MATH_LOG = 7;
-def EX_JIT_MATH_FLOOR = 8;
-def EX_JIT_MATH_CEIL = 9;
-def EX_JIT_MATH_ROUND = 10;
-def EX_JIT_MATH_ABS = 11;
+pub def EX_JIT_MATH_SIN = 0;
+pub def EX_JIT_MATH_COS = 1;
+pub def EX_JIT_MATH_TAN = 2;
+pub def EX_JIT_MATH_ASIN = 3;
+pub def EX_JIT_MATH_ACOS = 4;
+pub def EX_JIT_MATH_ATAN = 5;
+pub def EX_JIT_MATH_EXP = 6;
+pub def EX_JIT_MATH_LOG = 7;
+pub def EX_JIT_MATH_FLOOR = 8;
+pub def EX_JIT_MATH_CEIL = 9;
+pub def EX_JIT_MATH_ROUND = 10;
+pub def EX_JIT_MATH_ABS = 11;
 
-extern struct ex_jit_helpers {
+pub extern struct ex_jit_helpers {
 	memmove_fn : cptr;
 	memset_fn : cptr;
 	call_native : cptr;
@@ -40,7 +40,7 @@ extern struct ex_jit_helpers {
 	math_f64 : [12]cptr;
 }
 
-extern struct ex_jit_state {
+pub extern struct ex_jit_state {
 	code_buf : cptr;
 	code_size : u64;
 	trampoline : cptr;
@@ -103,7 +103,7 @@ export fn ex_jit_on_trap(task : *ex_task, func_idx : u32, bc_off : u32, frame : 
 
 // The message of PANIC `insn`, whose operand is at `operand`. Several parts are joined into
 // memory which the task owns until its next such panic.
-fn rt_panic_message(task : *ex_task, insn : u32, operand : cptr) : ex_string_view {
+pub fn rt_panic_message(task : *ex_task, insn : u32, operand : cptr) : ex_string_view {
 	const count = dec_u16(insn) as u32;
 	if count == 0 {
 		const slice = from_cptr(operand, ex_slice);
@@ -171,7 +171,7 @@ export fn jit_math_ceil(x : f64) : f64 { return math.ceil_f64(x); }
 export fn jit_math_round(x : f64) : f64 { return math.round_f64(x); }
 export fn jit_math_fabs(x : f64) : f64 { return math.abs_f64(x); }
 
-fn jit_init_helpers(h : *ex_jit_helpers) : void {
+pub fn jit_init_helpers(h : *ex_jit_helpers) : void {
 	h.memmove_fn = jit_cb_memmove as cptr;
 	h.memset_fn = jit_cb_memset as cptr;
 	h.call_native = ex_jit_call_native as cptr;
@@ -206,7 +206,7 @@ fn jit_init_helpers(h : *ex_jit_helpers) : void {
 	h.math_f64[EX_JIT_MATH_ABS] = jit_math_fabs as cptr;
 }
 
-export fn ex_jit_destroy(jit : cptr, host : cptr) : void {
+pub export fn ex_jit_destroy(jit : cptr, host : cptr) : void {
 	if jit == null { return; }
 	var j : *ex_jit_state = from_cptr(jit, ex_jit_state);
 	if j.code_buf != null {

@@ -5,7 +5,7 @@ import "std:math" as math
 import "capi_types"
 import "base"
 
-fn Vec(T : comptime type) : type {
+pub fn Vec(T : comptime type) : type {
 	return struct {
 		data : cptr;
 		arena : *ex_arena;
@@ -14,7 +14,7 @@ fn Vec(T : comptime type) : type {
 	};
 }
 
-fn init(v : *Vec($T), arena : *ex_arena) : void {
+pub fn init(v : *Vec($T), arena : *ex_arena) : void {
 	v.data = null;
 	v.arena = arena;
 	v.size = 0;
@@ -27,7 +27,7 @@ fn next_pow2(v : i32) : i32 {
 	return 1 << (32 - math.leading_zeros((v - 1) as u32) as u32);
 }
 
-fn reserve(v : *Vec($T), needed : i32) : void {
+pub fn reserve(v : *Vec($T), needed : i32) : void {
 	if needed <= v.cap { return; }
 	const cap = math.max(next_pow2(needed), 4);
 	const data = v.arena.allocate(v.arena.user_data, array_bytes(T, cap), alignof(T));
@@ -41,7 +41,7 @@ fn reserve(v : *Vec($T), needed : i32) : void {
 
 // Moves the contents into an exactly-fitting buffer (plus a little slack) allocated from `arena`.
 // The old buffer is left to its arena.
-fn compact(v : *Vec($T), arena : *ex_arena) : void {
+pub fn compact(v : *Vec($T), arena : *ex_arena) : void {
 	v.arena = arena;
 	if v.size == 0 {
 		v.data = null;
@@ -56,7 +56,7 @@ fn compact(v : *Vec($T), arena : *ex_arena) : void {
 	v.cap = cap;
 }
 
-fn init_cap(v : *Vec($T), arena : *ex_arena, cap : i32) : void {
+pub fn init_cap(v : *Vec($T), arena : *ex_arena, cap : i32) : void {
 	v.data = null;
 	v.arena = arena;
 	v.size = 0;
@@ -65,7 +65,7 @@ fn init_cap(v : *Vec($T), arena : *ex_arena, cap : i32) : void {
 }
 
 // Replaces the contents with `count` elements, every byte of which is `value`.
-fn fill(v : *Vec($T), count : i32, value : u8) : void {
+pub fn fill(v : *Vec($T), count : i32, value : u8) : void {
 	v.size = 0;
 	if count <= 0 { return; }
 	v.reserve(count);
@@ -74,13 +74,13 @@ fn fill(v : *Vec($T), count : i32, value : u8) : void {
 	mem.memset(mem.bytes_from_ptr(v.data, bytes), value);
 }
 
-fn at(v : *const Vec($T), index : i32) : *T {
+pub fn at(v : *const Vec($T), index : i32) : *T {
 	if (index as u32) >= (v.size as u32) { panic("vec index out of bounds"); }
 	const address = (v.data as u64) + (index as u64) * sizeof(T);
 	return from_cptr(address as cptr, T);
 }
 
-fn push(v : *Vec($T), value : T) : *T {
+pub fn push(v : *Vec($T), value : T) : *T {
 	const index = v.size;
 	if index == v.cap { v.reserve(index + 1); }
 	v.size = index + 1;
@@ -90,12 +90,12 @@ fn push(v : *Vec($T), value : T) : *T {
 	return slot;
 }
 
-fn truncate(v : *Vec($T), new_size : i32) : void {
+pub fn truncate(v : *Vec($T), new_size : i32) : void {
 	if new_size < v.size { v.size = new_size; }
 }
 
-fn back(v : *const Vec($T)) : *T { return v.at(v.size - 1); }
-fn get(v : *const Vec($T), index : i32) : T {
+pub fn back(v : *const Vec($T)) : *T { return v.at(v.size - 1); }
+pub fn get(v : *const Vec($T), index : i32) : T {
 	if (index as u32) >= (v.size as u32) { panic("vec index out of bounds"); }
 	const address = (v.data as u64) + (index as u64) * sizeof(T);
 	return from_cptr(address as cptr, T).*;

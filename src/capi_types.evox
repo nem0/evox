@@ -1,23 +1,23 @@
 // Mirror of public C ABI types from external/evox/evox.h
 
-extern struct ex_string_view {
+pub extern struct ex_string_view {
 	begin : cstr;
 	length : i64;
 }
 
-extern struct ex_definition_location {
+pub extern struct ex_definition_location {
 	source_name : ex_string_view;
 	line : u32;
 	column : u32;
 	length : u32;
 }
 
-extern struct ex_slice {
+pub extern struct ex_slice {
 	data : cptr;
 	length : i64;
 }
 
-enum ex_type_kind : i32 {
+pub enum ex_type_kind : i32 {
 	EX_TYPE_INVALID = 0,
 	EX_TYPE_VOID,
 	EX_TYPE_BOOL,
@@ -46,13 +46,13 @@ enum ex_type_kind : i32 {
 	EX_TYPE_ANY
 }
 
-enum ex_result : i32 {
+pub enum ex_result : i32 {
 	EX_RESULT_FAILURE = 0,
 	EX_RESULT_OK,
 	EX_RESULT_INVALID_ARGUMENT
 }
 
-enum ex_call_result : i32 {
+pub enum ex_call_result : i32 {
 	EX_CALL_RESULT_OK = 0,
 	EX_CALL_RESULT_SUSPENDED,
 	EX_CALL_RESULT_FUNCTION_NOT_FOUND,
@@ -73,7 +73,7 @@ enum ex_call_result : i32 {
 	EX_CALL_RESULT_CALL_DEPTH
 }
 
-enum ex_task_state : i32 {
+pub enum ex_task_state : i32 {
 	EX_TASK_READY = 0,
 	EX_TASK_SUSPENDED,
 	EX_TASK_FAILED
@@ -87,13 +87,13 @@ enum ex_symbol_kind : i32 {
 	EX_SYM_KIND_IMPORT
 }
 
-extern struct ex_call_frame {
+pub extern struct ex_call_frame {
 	args : cptr;
 	result : cptr;
 	panic : *ex_string_view;
 }
 
-extern struct ex_native_function_desc {
+pub extern struct ex_native_function_desc {
 	unit_path : ex_string_view;
 	name : ex_string_view;
 	bytecode_index : i32;
@@ -101,7 +101,7 @@ extern struct ex_native_function_desc {
 	return_size : u32;
 }
 
-extern struct ex_arena {
+pub extern struct ex_arena {
 	allocate : extern fn(user_data : cptr, size : u64, align : u64) : cptr;
 	restore : extern fn(user_data : cptr, ptr : cptr) : void;
 	user_data : cptr;
@@ -113,7 +113,7 @@ extern struct ex_allocator {
 	deallocate : extern fn(user_data : cptr, ptr : cptr) : void;
 }
 
-extern struct ex_host {
+pub extern struct ex_host {
 	arena : ex_arena;
 	diagnostics_userdata : cptr;
 	print : extern fn(userdata : cptr, msg : ex_string_view) : void;
@@ -126,22 +126,22 @@ extern struct ex_host {
 	max_workers : u32;
 }
 
-extern struct ex_attribute {
+pub extern struct ex_attribute {
 	type_handle : cptr;
 	value : cptr;
 }
 
-extern struct ex_symbol_desc {
+pub extern struct ex_symbol_desc {
 	kind : ex_symbol_kind;
 	name : ex_string_view;
 	line : u32;
 	column : u32;
 }
 
-extern struct ex_bytecode_compile_options {
+pub extern struct ex_bytecode_compile_options {
 	optimize : bool;
 }
 
-extern struct ex_runtime_options {
+pub extern struct ex_runtime_options {
 	enable_jit : bool;
 }

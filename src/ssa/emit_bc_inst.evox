@@ -14,7 +14,7 @@ fn kind_of_type(e : *BcEmitter, tid : u32) : ssa.TypeKind {
 	return t.kind;
 }
 
-fn operand_kind(e : *BcEmitter, value : u32) : ssa.TypeKind {
+pub fn operand_kind(e : *BcEmitter, value : u32) : ssa.TypeKind {
 	return kind_of_type(e, ssa.inst_at(e.fn_current, value).value_type);
 }
 
@@ -592,7 +592,7 @@ fn emit_indexed_store(e : *BcEmitter, fused : *IndexedFusion, inst : *ssa.Inst) 
 	push_word(e, size);
 }
 
-fn emit_instruction(e : *BcEmitter, id : u32, inst : *ssa.Inst) : void {
+pub fn emit_instruction(e : *BcEmitter, id : u32, inst : *ssa.Inst) : void {
 	const dst = slot_of(e, id);
 	const size = type_size(e, inst.value_type);
 	const kind = kind_of_type(e, inst.value_type);

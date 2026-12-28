@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn union_tests() : void {
+pub fn union_tests() : void {
 	compiles("UnionBasicConstruction", "
 struct A {
 	x : i32;
@@ -1103,11 +1103,11 @@ fn main() : i32 {
 	", "main", 0);
 
 	file("events", "
-struct ButtonEvent {
+pub struct ButtonEvent {
 	button : i32;
 }
 
-struct AxisEvent {
+pub struct AxisEvent {
 	axis : i32;
 }
 	");

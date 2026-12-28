@@ -13,7 +13,7 @@ fn main() : []const u8 {
 }
 
 fn t_ComptimeImportedValueVisibleWithAlias() : void {
-	file("constants", "comptime N = 32;");
+	file("constants", "pub comptime N = 32;");
 	load("
 import \"constants\" as constants;
 
@@ -26,7 +26,7 @@ fn main() : i32 {
 }
 
 fn t_ComptimeImportedTypeVisibleWithAlias() : void {
-	file("types", "comptime Int = i32;");
+	file("types", "pub comptime Int = i32;");
 	load("
 import \"types\" as types
 
@@ -38,7 +38,7 @@ fn main() : types.Int {
 	expect_i32(42);
 }
 
-fn comptime_tests() : void {
+pub fn comptime_tests() : void {
 	compiles("ComptimeBasic", "
 comptime N = 32;
 comptime enabled = true;

@@ -1,16 +1,16 @@
 // Writing to standard output.
 // The extern functions here are builtins of the compiler, not imports from a DLL.
 
-extern fn write_bytes(data : []const u8) : void;
-extern fn format_f64(value : f64, buffer : []u8, digits : i32) : void;
-extern fn cstr_bytes(s : cstr) : []const u8;
+pub extern fn write_bytes(data : []const u8) : void;
+pub extern fn format_f64(value : f64, buffer : []u8, digits : i32) : void;
+pub extern fn cstr_bytes(s : cstr) : []const u8;
 
-fn write_char(c : u8) : void {
+pub fn write_char(c : u8) : void {
 	var buffer : [1]u8 = [c];
 	write_bytes(buffer);
 }
 
-fn write_u64(value : u64) : void {
+pub fn write_u64(value : u64) : void {
 	var buffer : [20]u8 = zero;
 	var rest = value;
 	var start : i32 = 20;
@@ -23,7 +23,7 @@ fn write_u64(value : u64) : void {
 	write_bytes(buffer[start:20]);
 }
 
-fn write_i64(value : i64) : void {
+pub fn write_i64(value : i64) : void {
 	if value >= 0 {
 		write_u64(value as u64);
 		return;
@@ -32,7 +32,7 @@ fn write_i64(value : i64) : void {
 	write_u64((0 as u64) - (value as u64));
 }
 
-fn write_float(value : f64, digits : i32) : void {
+pub fn write_float(value : f64, digits : i32) : void {
 	var buffer : [32]u8 = zero;
 	format_f64(value, buffer, digits);
 	var length : i32 = 0;
@@ -54,7 +54,7 @@ fn write_float(value : f64, digits : i32) : void {
 	write_bytes(buffer[first:length]);
 }
 
-fn write_value(value : any) : void {
+pub fn write_value(value : any) : void {
 	match value {
 		case []const u8: write_bytes(value);
 		case []u8: write_bytes(value);
@@ -76,12 +76,12 @@ fn write_value(value : any) : void {
 }
 
 // Writes the values one after another, with nothing between them.
-fn write(values : ...any) : void {
+pub fn write(values : ...any) : void {
 	for i in 0..values.length { write_value(values[i]); }
 }
 
 // `write` followed by a newline.
-fn print(values : ...any) : void {
+pub fn print(values : ...any) : void {
 	for i in 0..values.length { write_value(values[i]); }
 	write_char(10);
 }

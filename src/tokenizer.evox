@@ -11,7 +11,7 @@ enum TokMode : u8 {
 	INSIDE_INTERPOLATION
 }
 
-extern struct Tokenizer {
+pub extern struct Tokenizer {
 	src : []const u8;
 	pos : isize;
 	start : isize;
@@ -27,11 +27,11 @@ extern struct Tokenizer {
 fn is_digit(c : u8) : bool { return c >= '0' and c <= '9'; }
 fn is_hex(c : u8) : bool { return is_digit(c) or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F'); }
 fn is_letter(c : u8) : bool { const lo = c | 32; return lo >= 'a' and lo <= 'z'; }
-fn is_ident_start(c : u8) : bool { return is_letter(c) or c == '_'; }
+pub fn is_ident_start(c : u8) : bool { return is_letter(c) or c == '_'; }
 fn is_ident_char(c : u8) : bool { return is_ident_start(c) or is_digit(c); }
 fn is_ws(c : u8) : bool { return c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == '\x0c' or c == '\x0b'; }
 
-fn ex_tok_init(t : *Tokenizer, src : []const u8, unit_index : u32) : void {
+pub fn ex_tok_init(t : *Tokenizer, src : []const u8, unit_index : u32) : void {
 	t.src = src;
 	t.pos = 0;
 	t.start = 0;
@@ -350,6 +350,7 @@ fn keyword_or_ident(t : *Tokenizer) : TokenType {
 		case 'o':
 			if c1 == 'r' and len == 2 { return .OR; }
 			if c1 == 'p' { return check_kw(t, 2, "erator", .OPERATOR); }
+		case 'p': return check_kw(t, 1, "ub", .PUB);
 		case 'r':
 			return check_kw(t, 1, "eturn", .RETURN);
 		case 's':
@@ -401,7 +402,7 @@ fn next_in_string(t : *Tokenizer) : Token {
 	return interpolated(t, true);
 }
 
-fn next(t : *Tokenizer) : Token {
+pub fn next(t : *Tokenizer) : Token {
 	if t.mode == .INSIDE_STRING {
 		return next_in_string(t);
 	}

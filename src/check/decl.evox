@@ -23,7 +23,7 @@ import "check/operators"
 import "check/call"
 import "check/coro"
 
-fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpression) : ?*FunctionResolvedType {
+pub fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpression) : ?*FunctionResolvedType {
 	if is_resolved(function.base.resolved_type) { return cast(function.base.resolved_type, FunctionResolvedType); }
 	if function.is_coro { return build_coro_type(c, unit, function); }
 	const fn_type = new_function_resolved_type(unit.arena);
@@ -52,20 +52,20 @@ fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpressio
 	return fn_type;
 }
 
-enum OverloadResult : i32 {
+pub enum OverloadResult : i32 {
 	NOT_FOUND,
 	FOUND,
 	AMBIGUOUS,
 	FAILED
 }
 
-fn as_function_type(t : *ResolvedType) : ?*FunctionResolvedType {
+pub fn as_function_type(t : *ResolvedType) : ?*FunctionResolvedType {
 	const inner = unwrap_meta(t);
 	if inner.kind == .FUNCTION { return cast(inner, FunctionResolvedType); }
 	return null;
 }
 
-fn as_function_expression(optional : ?*Symbol) : ?*FunctionExpression {
+pub fn as_function_expression(optional : ?*Symbol) : ?*FunctionExpression {
 	var symbol = optional else return null;
 	if const found = expression_of_kind(symbol, .FUNCTION) { return cast(found, FunctionExpression); }
 	return null;
@@ -96,7 +96,7 @@ fn prepare_call_arguments(c : *Checker, unit : *Unit, call : *CallExpression, pa
 	return true;
 }
 
-fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, fn_type : *FunctionResolvedType, resolved_fn : ?*FunctionExpression, ufcs_param_offset : i32) : ?*Expression {
+pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, fn_type : *FunctionResolvedType, resolved_fn : ?*FunctionExpression, ufcs_param_offset : i32) : ?*Expression {
 	if not prepare_call_arguments(c, unit, call, fn_type.params.size, fn_type.is_variadic, ufcs_param_offset) { return null; }
 
 	// ufcs type mismatch
@@ -157,12 +157,13 @@ fn operand_matches_param(c : *Checker, operand : *Expression, t : *ResolvedType,
 	return false;
 }
 
-fn resolve_operator_overload(c : *Checker, op : TokenType, arity : i32, first : *Expression, second : *Expression, first_type : *ResolvedType, second_type : *ResolvedType, host : *StructExpression, result_type : **ResolvedType, result_fn : *?*FunctionExpression) : OverloadResult {
+pub fn resolve_operator_overload(c : *Checker, unit : *Unit, op : TokenType, arity : i32, first : *Expression, second : *Expression, first_type : *ResolvedType, second_type : *ResolvedType, host : *StructExpression, result_type : **ResolvedType, result_fn : *?*FunctionExpression) : OverloadResult {
 	var matched_type : ?*FunctionResolvedType = null;
 	var matched_fn : ?*FunctionExpression = null;
 	for i in 0..host.operators.size {
 		const candidate = host.operators.at(i);
 		if candidate.op != op { continue; }
+		if candidate.private_to != null and candidate.private_to != (unit as cptr) { continue; }
 		const fn_type = cast(candidate.function.base.resolved_type, FunctionResolvedType);
 		if fn_type.params.size != arity { continue; }
 		const p0 = fn_type.params.at(0);
@@ -220,7 +221,7 @@ fn resolve_attributes(c : *Checker, unit : *Unit, optional : ?*List(Attribute)) 
 	return true;
 }
 
-fn contains_struct_by_value(t : *ResolvedType, target : *ResolvedType, visited : *Vec(*ResolvedType)) : bool {
+pub fn contains_struct_by_value(t : *ResolvedType, target : *ResolvedType, visited : *Vec(*ResolvedType)) : bool {
 	if t == target { return true; }
 	if t.kind == .ARRAY { return contains_struct_by_value(cast(t, ArrayResolvedType).element_type, target, visited); }
 	if t.kind == .NULLABLE { return contains_struct_by_value(cast(t, NullableResolvedType).inner, target, visited); }
@@ -247,7 +248,7 @@ fn contains_struct_by_value(t : *ResolvedType, target : *ResolvedType, visited :
 // Fields can lead through a pointer back to a struct which contains by value a struct that is
 // still being resolved, and so has no size yet. Registers `waiter` to be laid out again after
 // every such struct in `t`.
-fn wait_for_layouts(arena : *ex_arena, t : *ResolvedType, waiter : *StructResolvedType, visited : *Vec(*ResolvedType)) : void {
+pub fn wait_for_layouts(arena : *ex_arena, t : *ResolvedType, waiter : *StructResolvedType, visited : *Vec(*ResolvedType)) : void {
 	match t.kind {
 		case .ARRAY: wait_for_layouts(arena, cast(t, ArrayResolvedType).element_type, waiter, visited);
 		case .NULLABLE: wait_for_layouts(arena, cast(t, NullableResolvedType).inner, waiter, visited);
@@ -284,7 +285,7 @@ fn wait_for_layouts(arena : *ex_arena, t : *ResolvedType, waiter : *StructResolv
 	}
 }
 
-fn relayout_waiters(st : *StructResolvedType) : void {
+pub fn relayout_waiters(st : *StructResolvedType) : void {
 	var entry = st.layout_waiters;
 	while true {
 		const waiter = entry else break;
@@ -295,7 +296,7 @@ fn relayout_waiters(st : *StructResolvedType) : void {
 }
 
 // `sym` may be null for anonymous structs.
-fn resolve_struct_fields(c : *Checker, unit : *Unit, sym : ?*Symbol, st : *StructExpression, st_type : *StructResolvedType) : bool {
+pub fn resolve_struct_fields(c : *Checker, unit : *Unit, sym : ?*Symbol, st : *StructExpression, st_type : *StructResolvedType) : bool {
 	for i in 0..st.fields.size {
 		const field = st.fields.at(i);
 		var type_expr = field.type_expr else return false;
@@ -335,7 +336,7 @@ fn resolve_struct_fields(c : *Checker, unit : *Unit, sym : ?*Symbol, st : *Struc
 	return true;
 }
 
-fn infer_from_type(c : *Checker, unit : *Unit, bindings : *TemplateBindings, pattern : *Expression, t : *ResolvedType) : bool {
+pub fn infer_from_type(c : *Checker, unit : *Unit, bindings : *TemplateBindings, pattern : *Expression, t : *ResolvedType) : bool {
 	return infer_template_arg(c, unit, bindings, pattern, type_value(t));
 }
 
@@ -428,7 +429,7 @@ fn insert_instance(function : *FunctionExpression, hash : u32, index : i32) : vo
 }
 
 // The instance list was reordered.
-fn rebuild_instance_map(function : *FunctionExpression) : void {
+pub fn rebuild_instance_map(function : *FunctionExpression) : void {
 	function.instances_by_args = zero;
 	for i in 0..function.template_function_instances.size {
 		const instance = function.template_function_instances.at(i);
@@ -461,7 +462,7 @@ fn find_instance(c : *Checker, function : *FunctionExpression, bindings : *Templ
 	return null;
 }
 
-fn instantiate_function_template(c : *Checker, unit : *Unit, function : *FunctionExpression, bindings : *TemplateBindings) : ?*FunctionExpression {
+pub fn instantiate_function_template(c : *Checker, unit : *Unit, function : *FunctionExpression, bindings : *TemplateBindings) : ?*FunctionExpression {
 	var args_hash : u64 = 0;
 	for i in 0..bindings.values.size { args_hash = hash_mix(args_hash, comptime_value_hash(bindings.values.at(i).arg)); }
 	const hash = args_hash as u32;
@@ -544,7 +545,7 @@ fn instantiate_function_template(c : *Checker, unit : *Unit, function : *Functio
 	return clone;
 }
 
-fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, template_unit : *Unit, function : *FunctionExpression, ufcs_param_offset : i32) : ?*FunctionExpression {
+pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, template_unit : *Unit, function : *FunctionExpression, ufcs_param_offset : i32) : ?*FunctionExpression {
 	const bindings = new_bindings(unit.arena);
 	if not prepare_call_arguments(c, unit, call, function.params.size, function.is_variadic, ufcs_param_offset) { return null; }
 	if ufcs_param_offset != 0 {
@@ -656,7 +657,7 @@ fn check_comptime_function_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : b
 	return check_function_body(c, unit, function);
 }
 
-fn token_from_operator_name(name : []const u8) : TokenType {
+pub fn token_from_operator_name(name : []const u8) : TokenType {
 	const last_op = (TokenType.SHIFT_RIGHT as i32) + 1;
 	// PIPE precedes PLUS in the enum
 	if operator_symbol_name(.PIPE) == name { return .PIPE; }
@@ -881,7 +882,7 @@ fn check_comptime_interface_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : 
 	return true;
 }
 
-fn find_interface_method(iface : *InterfaceResolvedType, name : []const u8) : i32 {
+pub fn find_interface_method(iface : *InterfaceResolvedType, name : []const u8) : i32 {
 	for i in 0..iface.methods.size {
 		if iface.methods.at(i).name == name { return i; }
 	}
@@ -930,7 +931,7 @@ fn record_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, vta
 	unlock_shared(c);
 }
 
-fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
+pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
 	var src_inner = src;
 	var dst_inner = dst;
 	if dst_inner.kind == .NULLABLE {
@@ -969,7 +970,7 @@ fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, sr
 		} else {
 			var ref : SymbolRef = zero;
 			if const ns = owner_unit {
-				if const cand = find_symbol(ns, m.name) {
+				if const cand = find_visible_symbol(unit, ns, m.name) {
 					ref = SymbolRef { ns, cand, false, false };
 					if not check_symbol(c, ns, cand) { return false; }
 				}
@@ -1001,12 +1002,12 @@ fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, sr
 	return true;
 }
 
-fn can_convert_expr(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
+pub fn can_convert_expr(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
 	if can_implicitly_convert(src, dst) { return true; }
 	return resolve_interface_coercion(c, unit, expr, src, dst);
 }
 
-fn check_comptime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
+pub fn check_comptime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	match expression_of(sym).kind {
 		case .FUNCTION: return check_comptime_function_symbol(c, unit, sym);
 		case .STRUCT: return check_comptime_struct_symbol(c, unit, sym);
@@ -1032,7 +1033,7 @@ fn fold_runtime_constant(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?
 	return value;
 }
 
-fn check_runtime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
+pub fn check_runtime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	var annotation = no_type();
 	if const type_expr = sym.type_expr {
 		annotation = eval_type(c, unit, type_expr, no_context(), no_bindings());

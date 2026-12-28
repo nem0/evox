@@ -37,7 +37,7 @@ fn bad() : i32 {
 	check(ex_module_typecheck(module) == ex_result.EX_RESULT_FAILURE, "type checked the second time");
 }
 
-fn declaration_tests() : void {
+pub fn declaration_tests() : void {
 	compiles("ExternStructDeclarationCompiles", "
 extern struct Vec2 {
 	x : f32;
@@ -350,7 +350,7 @@ fn main() : void {}
 	");
 
 	file("lib", "
-const COUNT = 4;
+pub const COUNT = 4;
 	");
 	rejects("ConstImportedValueUsedInComptimeFails", "
 import \"lib\" as lib

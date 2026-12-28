@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn evaluation_order_tests() : void {
+pub fn evaluation_order_tests() : void {
 	begin("EvaluationOrderIsLeftToRight");
 	load("
 struct Pair { a : i32; b : i32; }

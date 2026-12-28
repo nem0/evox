@@ -62,13 +62,13 @@ def CV_CHAR_POINTER = 0x0670;
 def CV_NO_TYPE_INDEX = 0xffffffff;
 
 // The code from `offset` up to the next entry comes from this line.
-struct DebugLine {
+pub struct DebugLine {
 	offset : u32; // from the start of the function
 	unit : u32;
 	line : u32;
 }
 
-struct DebugFunction {
+pub struct DebugFunction {
 	name : []const u8;
 	symbol : u32;
 	size : u32;
@@ -79,7 +79,7 @@ struct DebugFunction {
 	is_export : bool;
 }
 
-struct DebugLocal {
+pub struct DebugLocal {
 	name : []const u8;
 	offset : u32; // from rsp
 	type_index : u32; // into the module's type info, or CV_NO_TYPE_INDEX
@@ -96,7 +96,7 @@ struct CvTypes {
 }
 
 // What asking for debug info takes: the compiler only knows the names units are imported by.
-struct NativeDebug {
+pub struct NativeDebug {
 	source_path : cptr; // extern fn(userdata, unit_name, *path) : void
 	userdata : cptr;
 }
@@ -576,7 +576,7 @@ fn cv_files(obj : *ObjFile, debug : *NativeDebug, mod : *ssa.Module) : void {
 	if strings.data != null { host_free(null, strings.data); }
 }
 
-fn codeview_write(obj : *ObjFile, debug : *NativeDebug, mod : *ssa.Module, arena : *ex_arena, functions : *Vec(DebugFunction), lines : *Vec(DebugLine), locals : *Vec(DebugLocal), hp : ?*NativeHotpatch) : void {
+pub fn codeview_write(obj : *ObjFile, debug : *NativeDebug, mod : *ssa.Module, arena : *ex_arena, functions : *Vec(DebugFunction), lines : *Vec(DebugLine), locals : *Vec(DebugLocal), hp : ?*NativeHotpatch) : void {
 	var types : CvTypes = undefined;
 	types.mod = mod;
 	types.arena = arena;

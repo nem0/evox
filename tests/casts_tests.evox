@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn casts_tests() : void {
+pub fn casts_tests() : void {
 	compiles("ComptimeSameTypeBoolCast", "
 fn main() : bool {
 	return true as bool;

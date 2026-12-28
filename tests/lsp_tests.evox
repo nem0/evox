@@ -108,7 +108,7 @@ fn lsp_assist_tests(server : *LspServer) : void {
 	const completion = "textDocument/completion";
 	const signature = "textDocument/signatureHelp";
 	const util = "file:///c%3A/evox_lsp_test/util.evox";
-	lsp_change(server, util, "struct Counter { value : i32; }\nfn bump(c : *Counter, by : i32) : void { c.value += by; }");
+	lsp_change(server, util, "pub struct Counter { value : i32; }\npub fn bump(c : *Counter, by : i32) : void { c.value += by; }");
 
 	const head = "import \"util\"\nenum Color { RED, GREEN }\nfn add(a : i32, b : i32) : i32 { return a + b; }\n";
 	var text : Buffer = zero;
@@ -161,7 +161,7 @@ fn lsp_assist_tests(server : *LspServer) : void {
 	lsp_said(server, "LspModuleSignature", "\"label\":\"bump(c : *Counter, by : i32) : void\"");
 }
 
-fn lsp_tests() : void {
+pub fn lsp_tests() : void {
 	current_test = "lsp";
 	var server : LspServer = zero;
 	defer lsp_destroy(&server);
@@ -171,7 +171,7 @@ fn lsp_tests() : void {
 	lsp_send(&server, "{\"id\":1,\"method\":\"initialize\",\"params\":{}}");
 	lsp_said(&server, "LspInitialize", "\"definitionProvider\":true");
 
-	lsp_open(&server, util, "fn twice(v : i32) : i32 { return v * 2; }");
+	lsp_open(&server, util, "pub fn twice(v : i32) : i32 { return v * 2; }");
 	lsp_said(&server, "LspCleanDocument", "\"diagnostics\":[]");
 
 	// the import is found among the open documents
@@ -179,7 +179,7 @@ fn lsp_tests() : void {
 	lsp_said(&server, "LspImportOfOpenDocument", "\"diagnostics\":[]");
 
 	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":26}");
-	lsp_said(&server, "LspDefinitionInImport", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":3},\"end\":{\"line\":0,\"character\":8}}}");
+	lsp_said(&server, "LspDefinitionInImport", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":12}}}");
 
 	// the column is in UTF-16 units: each of the two emojis is two units and four bytes
 	lsp_change(&server, main, "fn main() : void { const s = \"😀😀\"; const b : bool = s; }");
@@ -201,7 +201,7 @@ fn lsp_tests() : void {
 	lsp_change(&server, main, "import \"nothing\"\n");
 	lsp_said(&server, "LspMissingImport", "\"end\":{\"line\":0,\"character\":16}},\"severity\":1,\"source\":\"evox\",\"message\":\"Import not found: nothing");
 
-	lsp_change(&server, util, "fn twice(v : i32) : i32 { return true; }");
+	lsp_change(&server, util, "pub fn twice(v : i32) : i32 { return true; }");
 	lsp_change(&server, main, "import \"util\"\n");
 	lsp_said(&server, "LspErrorInImport", "\"relatedInformation\":[{\"location\":{\"uri\":\"file:///");
 

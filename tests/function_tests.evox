@@ -70,7 +70,7 @@ extern fn second(v : i32) : i32;
 	check(string_from_view(ex_unit_get_native_function_name(unit, 1)) == "second", "wrong second native");
 }
 
-fn function_tests() : void {
+pub fn function_tests() : void {
 	compiles("CallLocalFunctionUsesArgumentHint", "
 enum State { Ready }
 fn run(state : State) : i32 { return 42; }
@@ -483,7 +483,7 @@ fn main() : i32 {
 	");
 
 	file("a", "
-var broken = missing;
+pub var broken = missing;
 	");
 	rejects("CallingFailedImportedValueSymbolFails", "
 import \"a\" as a;

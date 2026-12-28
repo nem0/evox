@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn expression_statement_tests() : void {
+pub fn expression_statement_tests() : void {
 	rejects("IgnoredCallResultFromNativeStyleCallIsCompileError", "
 fn add(a : i32, b : i32) : i32 { return a + b; }
 fn main() : void {

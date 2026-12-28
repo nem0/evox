@@ -40,7 +40,7 @@ fn main() : i32 {
 	expect_i32(42);
 }
 
-fn pointer_tests() : void {
+pub fn pointer_tests() : void {
 	compiles("PointerParameterTypechecks", "
 fn increment(v : *i32) : void {
 	v.* += 1;

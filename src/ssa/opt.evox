@@ -3327,7 +3327,7 @@ fn pass_prune_region_values(mod : *ssa.Module, f : *ssa.Function) : bool {
 	return changed;
 }
 
-fn ssa_optimize_function(mod : *ssa.Module, f : *ssa.Function) : void {
+pub fn ssa_optimize_function(mod : *ssa.Module, f : *ssa.Function) : void {
 	if not f.has_body { return; }
 	_ = pass_hoist_constants(mod, f);
 	reset_opt_scratch(mod);
@@ -3388,7 +3388,7 @@ fn ssa_optimize_function(mod : *ssa.Module, f : *ssa.Function) : void {
 	}
 }
 
-fn ssa_optimize_module_opts(mod : *ssa.Module, run_inline : bool) : void {
+pub fn ssa_optimize_module_opts(mod : *ssa.Module, run_inline : bool) : void {
 	var scratch : ex_arena = undefined;
 	ex_default_arena_create(&scratch);
 	mod.opt_scratch = &scratch;
@@ -3519,7 +3519,7 @@ export fn ex_self_ssa_opt_task(ud : cptr, index : u32, worker_idx : u32) : void 
 	}
 }
 
-fn ssa_optimize_module_parallel(
+pub fn ssa_optimize_module_parallel(
 	mod : *ssa.Module,
 	host : *ex_host,
 	worker_out : ?*ex_arena,
@@ -3569,6 +3569,6 @@ fn ssa_optimize_module_parallel(
 	}
 }
 
-fn ssa_optimize_module(mod : *ssa.Module) : void {
+pub fn ssa_optimize_module(mod : *ssa.Module) : void {
 	ssa_optimize_module_opts(mod, true);
 }

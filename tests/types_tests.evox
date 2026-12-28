@@ -25,7 +25,7 @@ fn main() : cptr {
 	check(ex_task_to_ptr(task, -1) == null, "not null");
 }
 
-fn types_tests() : void {
+pub fn types_tests() : void {
 	// Counter is resolved while Signal, which it contains by value, is still being resolved
 	returns("StructLayoutThroughPointerCycle", "
 struct Signal { state : i32; waiting : ?*Pair; }

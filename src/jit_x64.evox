@@ -8,43 +8,43 @@ import "jit_loader"
 import "base"
 
 // x86-64 registers
-def R_RAX = 0;
-def R_RCX = 1;
-def R_RDX = 2;
-def R_RBX = 3;
-def R_RSP = 4;
-def R_RBP = 5;
-def R_RSI = 6;
-def R_RDI = 7;
-def R_R8 = 8;
-def R_R9 = 9;
-def R_R10 = 10;
-def R_R11 = 11;
-def R_R12 = 12;
-def R_R13 = 13;
-def R_R14 = 14;
-def R_R15 = 15;
+pub def R_RAX = 0;
+pub def R_RCX = 1;
+pub def R_RDX = 2;
+pub def R_RBX = 3;
+pub def R_RSP = 4;
+pub def R_RBP = 5;
+pub def R_RSI = 6;
+pub def R_RDI = 7;
+pub def R_R8 = 8;
+pub def R_R9 = 9;
+pub def R_R10 = 10;
+pub def R_R11 = 11;
+pub def R_R12 = 12;
+pub def R_R13 = 13;
+pub def R_R14 = 14;
+pub def R_R15 = 15;
 
 // Win64 ABI argument registers
-def ARG0_REG = 1;
-def ARG1_REG = 2;
-def ARG2_REG = 8;
-def ARG3_REG = 9;
+pub def ARG0_REG = 1;
+pub def ARG1_REG = 2;
+pub def ARG2_REG = 8;
+pub def ARG3_REG = 9;
 
 // Condition codes
-def CC_B = 0x2;
-def CC_AE = 0x3;
-def CC_E = 0x4;
-def CC_NE = 0x5;
-def CC_BE = 0x6;
-def CC_A = 0x7;
-def CC_S = 0x8;
-def CC_P = 0xA;
-def CC_NP = 0xB;
-def CC_L = 0xC;
-def CC_GE = 0xD;
-def CC_LE = 0xE;
-def CC_G = 0xF;
+pub def CC_B = 0x2;
+pub def CC_AE = 0x3;
+pub def CC_E = 0x4;
+pub def CC_NE = 0x5;
+pub def CC_BE = 0x6;
+pub def CC_A = 0x7;
+pub def CC_S = 0x8;
+pub def CC_P = 0xA;
+pub def CC_NP = 0xB;
+pub def CC_L = 0xC;
+pub def CC_GE = 0xD;
+pub def CC_LE = 0xE;
+pub def CC_G = 0xF;
 
 // Trap kinds
 def TRAP_UNWIND = 0;
@@ -127,7 +127,7 @@ fn j_grow_buf(host : cptr, old_ptr : cptr, old_bytes : u64, new_bytes : u64) : c
 	return np;
 }
 
-extern struct JitCodeBuf {
+pub extern struct JitCodeBuf {
 	data : cptr;
 	size : u32;
 	cap : u32;
@@ -135,7 +135,7 @@ extern struct JitCodeBuf {
 	host : cptr;
 }
 
-fn jb_reserve(b : *JitCodeBuf, extra : u32) : void {
+pub fn jb_reserve(b : *JitCodeBuf, extra : u32) : void {
 	if b.oom or b.size + extra <= b.cap { return; }
 	var ncap : u32 = 4096;
 	if b.cap != 0 { ncap = b.cap * 2; }
@@ -149,7 +149,7 @@ fn jb_reserve(b : *JitCodeBuf, extra : u32) : void {
 	b.cap = ncap;
 }
 
-fn jb_u8(b : *JitCodeBuf, v : u8) : void {
+pub fn jb_u8(b : *JitCodeBuf, v : u8) : void {
 	jb_reserve(b, 1);
 	if not b.oom {
 		var dst : *u8 = from_cptr(offset_ptr(b.data, b.size), u8);
@@ -158,7 +158,7 @@ fn jb_u8(b : *JitCodeBuf, v : u8) : void {
 	}
 }
 
-fn jb_u32(b : *JitCodeBuf, v : u32) : void {
+pub fn jb_u32(b : *JitCodeBuf, v : u32) : void {
 	jb_reserve(b, 4);
 	if not b.oom {
 		var dst : *u32 = from_cptr(offset_ptr(b.data, b.size), u32);
@@ -167,11 +167,11 @@ fn jb_u32(b : *JitCodeBuf, v : u32) : void {
 	}
 }
 
-fn jb_i32(b : *JitCodeBuf, v : i32) : void {
+pub fn jb_i32(b : *JitCodeBuf, v : i32) : void {
 	jb_u32(b, v as u32);
 }
 
-fn jb_u64(b : *JitCodeBuf, v : u64) : void {
+pub fn jb_u64(b : *JitCodeBuf, v : u64) : void {
 	jb_reserve(b, 8);
 	if not b.oom {
 		var dst : *u64 = from_cptr(offset_ptr(b.data, b.size), u64);
@@ -180,7 +180,7 @@ fn jb_u64(b : *JitCodeBuf, v : u64) : void {
 	}
 }
 
-fn jb_rex(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
+pub fn jb_rex(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
 	var rex : u8 = 0x40;
 	if w { rex = rex | 8; }
 	if (r & 8) != 0 { rex = rex | 4; }
@@ -189,7 +189,7 @@ fn jb_rex(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
 	if rex != 0x40 { jb_u8(b, rex); }
 }
 
-fn jb_rex_force(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
+pub fn jb_rex_force(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
 	var rex : u8 = 0x40;
 	if w { rex = rex | 8; }
 	if (r & 8) != 0 { rex = rex | 4; }
@@ -198,11 +198,11 @@ fn jb_rex_force(b : *JitCodeBuf, w : bool, r : i32, x : i32, rm : i32) : void {
 	jb_u8(b, rex);
 }
 
-fn jb_modrm_rr(b : *JitCodeBuf, reg : i32, rm : i32) : void {
+pub fn jb_modrm_rr(b : *JitCodeBuf, reg : i32, rm : i32) : void {
 	jb_u8(b, (0xC0 | ((reg & 7) << 3) | (rm & 7)) as u8);
 }
 
-fn jb_modrm_disp(b : *JitCodeBuf, reg : i32, base : i32, disp : i32) : void {
+pub fn jb_modrm_disp(b : *JitCodeBuf, reg : i32, base : i32, disp : i32) : void {
 	var mod : i32 = 2;
 	if disp == 0 and (base & 7) != 5 { mod = 0; }
 	else if disp >= -128 and disp <= 127 { mod = 1; }
@@ -212,7 +212,7 @@ fn jb_modrm_disp(b : *JitCodeBuf, reg : i32, base : i32, disp : i32) : void {
 	else if mod == 2 { jb_i32(b, disp); }
 }
 
-fn jb_modrm_sib_disp(b : *JitCodeBuf, reg : i32, base : i32, index : i32, scale_shift : i32, disp : i32) : void {
+pub fn jb_modrm_sib_disp(b : *JitCodeBuf, reg : i32, base : i32, index : i32, scale_shift : i32, disp : i32) : void {
 	var mod : i32 = 2;
 	if disp == 0 and (base & 7) != 5 { mod = 0; }
 	else if disp >= -128 and disp <= 127 { mod = 1; }
@@ -222,15 +222,15 @@ fn jb_modrm_sib_disp(b : *JitCodeBuf, reg : i32, base : i32, index : i32, scale_
 	else if mod == 2 { jb_i32(b, disp); }
 }
 
-fn emit_push(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, (0x50 + (r & 7)) as u8); }
-fn emit_pop(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, (0x58 + (r & 7)) as u8); }
-fn emit_ret(b : *JitCodeBuf) : void { jb_u8(b, 0xC3); }
+pub fn emit_push(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, (0x50 + (r & 7)) as u8); }
+pub fn emit_pop(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, (0x58 + (r & 7)) as u8); }
+pub fn emit_ret(b : *JitCodeBuf) : void { jb_u8(b, 0xC3); }
 
-fn emit_mov_rr(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
+pub fn emit_mov_rr(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
 	jb_rex(b, is64, src, 0, dst); jb_u8(b, 0x89); jb_modrm_rr(b, src, dst);
 }
 
-fn emit_mov_ri32(b : *JitCodeBuf, dst : i32, imm : u32) : void {
+pub fn emit_mov_ri32(b : *JitCodeBuf, dst : i32, imm : u32) : void {
 	if imm == 0 {
 		jb_rex(b, false, dst, 0, dst); jb_u8(b, 0x31); jb_modrm_rr(b, dst, dst);
 	} else {
@@ -238,7 +238,7 @@ fn emit_mov_ri32(b : *JitCodeBuf, dst : i32, imm : u32) : void {
 	}
 }
 
-fn emit_mov_ri64(b : *JitCodeBuf, dst : i32, imm : u64) : void {
+pub fn emit_mov_ri64(b : *JitCodeBuf, dst : i32, imm : u64) : void {
 	var simm : i64 = imm as i64;
 	if imm <= 0xffffffff {
 		emit_mov_ri32(b, dst, imm as u32);
@@ -249,32 +249,32 @@ fn emit_mov_ri64(b : *JitCodeBuf, dst : i32, imm : u64) : void {
 	}
 }
 
-fn emit_mov_rm(b : *JitCodeBuf, is64 : bool, dst : i32, base : i32, disp : i32) : void {
+pub fn emit_mov_rm(b : *JitCodeBuf, is64 : bool, dst : i32, base : i32, disp : i32) : void {
 	jb_rex(b, is64, dst, 0, base); jb_u8(b, 0x8B); jb_modrm_disp(b, dst, base, disp);
 }
 
-fn emit_mov_mr(b : *JitCodeBuf, is64 : bool, base : i32, disp : i32, src : i32) : void {
+pub fn emit_mov_mr(b : *JitCodeBuf, is64 : bool, base : i32, disp : i32, src : i32) : void {
 	jb_rex(b, is64, src, 0, base); jb_u8(b, 0x89); jb_modrm_disp(b, src, base, disp);
 }
 
-fn emit_mov_mr16(b : *JitCodeBuf, base : i32, disp : i32, src : i32) : void {
+pub fn emit_mov_mr16(b : *JitCodeBuf, base : i32, disp : i32, src : i32) : void {
 	jb_u8(b, 0x66); jb_rex(b, false, src, 0, base); jb_u8(b, 0x89); jb_modrm_disp(b, src, base, disp);
 }
 
-fn emit_mov_mr8(b : *JitCodeBuf, base : i32, disp : i32, src : i32) : void {
+pub fn emit_mov_mr8(b : *JitCodeBuf, base : i32, disp : i32, src : i32) : void {
 	if src >= 4 { jb_rex_force(b, false, src, 0, base); } else { jb_rex(b, false, src, 0, base); }
 	jb_u8(b, 0x88); jb_modrm_disp(b, src, base, disp);
 }
 
-fn emit_movzx_rm8(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, false, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xB6); jb_modrm_disp(b, dst, base, disp); }
+pub fn emit_movzx_rm8(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, false, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xB6); jb_modrm_disp(b, dst, base, disp); }
 fn emit_movsx_rm8(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, true, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xBE); jb_modrm_disp(b, dst, base, disp); }
-fn emit_movzx_rm16(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, false, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xB7); jb_modrm_disp(b, dst, base, disp); }
+pub fn emit_movzx_rm16(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, false, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xB7); jb_modrm_disp(b, dst, base, disp); }
 fn emit_movsx_rm16(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, true, dst, 0, base); jb_u8(b, 0x0F); jb_u8(b, 0xBF); jb_modrm_disp(b, dst, base, disp); }
 fn emit_movsxd_rm(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, true, dst, 0, base); jb_u8(b, 0x63); jb_modrm_disp(b, dst, base, disp); }
-fn emit_movsxd_rr(b : *JitCodeBuf, dst : i32, src : i32) : void { jb_rex(b, true, dst, 0, src); jb_u8(b, 0x63); jb_modrm_rr(b, dst, src); }
+pub fn emit_movsxd_rr(b : *JitCodeBuf, dst : i32, src : i32) : void { jb_rex(b, true, dst, 0, src); jb_u8(b, 0x63); jb_modrm_rr(b, dst, src); }
 fn emit_lea_disp(b : *JitCodeBuf, dst : i32, base : i32, disp : i32) : void { jb_rex(b, true, dst, 0, base); jb_u8(b, 0x8D); jb_modrm_disp(b, dst, base, disp); }
 
-fn emit_alu_ri(b : *JitCodeBuf, is64 : bool, ext : i32, dst : i32, imm : i32) : void {
+pub fn emit_alu_ri(b : *JitCodeBuf, is64 : bool, ext : i32, dst : i32, imm : i32) : void {
 	jb_rex(b, is64, 0, 0, dst);
 	if imm >= -128 and imm <= 127 {
 		jb_u8(b, 0x83); jb_modrm_rr(b, ext, dst); jb_u8(b, (imm & 0xff) as u8);
@@ -283,23 +283,23 @@ fn emit_alu_ri(b : *JitCodeBuf, is64 : bool, ext : i32, dst : i32, imm : i32) : 
 	}
 }
 
-fn emit_alu_rm(b : *JitCodeBuf, is64 : bool, op : u8, reg : i32, base : i32, disp : i32) : void {
+pub fn emit_alu_rm(b : *JitCodeBuf, is64 : bool, op : u8, reg : i32, base : i32, disp : i32) : void {
 	jb_rex(b, is64, reg, 0, base); jb_u8(b, op); jb_modrm_disp(b, reg, base, disp);
 }
 
-fn emit_alu_rr(b : *JitCodeBuf, is64 : bool, op : u8, dst : i32, src : i32) : void {
+pub fn emit_alu_rr(b : *JitCodeBuf, is64 : bool, op : u8, dst : i32, src : i32) : void {
 	jb_rex(b, is64, src, 0, dst); jb_u8(b, op); jb_modrm_rr(b, src, dst);
 }
 
-fn emit_test_rr(b : *JitCodeBuf, is64 : bool, a : i32, c : i32) : void {
+pub fn emit_test_rr(b : *JitCodeBuf, is64 : bool, a : i32, c : i32) : void {
 	jb_rex(b, is64, c, 0, a); jb_u8(b, 0x85); jb_modrm_rr(b, c, a);
 }
 
-fn emit_shift_ri(b : *JitCodeBuf, is64 : bool, ext : i32, reg : i32, imm : u8) : void {
+pub fn emit_shift_ri(b : *JitCodeBuf, is64 : bool, ext : i32, reg : i32, imm : u8) : void {
 	jb_rex(b, is64, 0, 0, reg); jb_u8(b, 0xC1); jb_modrm_rr(b, ext, reg); jb_u8(b, imm);
 }
 
-fn emit_imul_rr(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
+pub fn emit_imul_rr(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
 	jb_rex(b, is64, dst, 0, src); jb_u8(b, 0x0F); jb_u8(b, 0xAF); jb_modrm_rr(b, dst, src);
 }
 
@@ -312,31 +312,31 @@ fn emit_imul_rri64(b : *JitCodeBuf, dst : i32, src : i32, imm : i32) : void {
 	}
 }
 
-fn emit_setcc_zext32(b : *JitCodeBuf, cc : i32, reg : i32) : void {
+pub fn emit_setcc_zext32(b : *JitCodeBuf, cc : i32, reg : i32) : void {
 	if reg >= 4 { jb_rex_force(b, false, 0, 0, reg); }
 	jb_u8(b, 0x0F); jb_u8(b, (0x90 | cc) as u8); jb_modrm_rr(b, 0, reg);
 	if reg >= 4 { jb_rex_force(b, false, reg, 0, reg); }
 	jb_u8(b, 0x0F); jb_u8(b, 0xB6); jb_modrm_rr(b, reg, reg);
 }
 
-fn emit_jmp_rel32(b : *JitCodeBuf) : u32 { jb_u8(b, 0xE9); var p : u32 = b.size; jb_i32(b, 0); return p; }
-fn emit_jcc_rel32(b : *JitCodeBuf, cc : i32) : u32 { jb_u8(b, 0x0F); jb_u8(b, (0x80 | cc) as u8); var p : u32 = b.size; jb_i32(b, 0); return p; }
-fn emit_call_rel32(b : *JitCodeBuf) : u32 { jb_u8(b, 0xE8); var p : u32 = b.size; jb_i32(b, 0); return p; }
-fn emit_call_reg(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, 0xFF); jb_modrm_rr(b, 2, r); }
+pub fn emit_jmp_rel32(b : *JitCodeBuf) : u32 { jb_u8(b, 0xE9); var p : u32 = b.size; jb_i32(b, 0); return p; }
+pub fn emit_jcc_rel32(b : *JitCodeBuf, cc : i32) : u32 { jb_u8(b, 0x0F); jb_u8(b, (0x80 | cc) as u8); var p : u32 = b.size; jb_i32(b, 0); return p; }
+pub fn emit_call_rel32(b : *JitCodeBuf) : u32 { jb_u8(b, 0xE8); var p : u32 = b.size; jb_i32(b, 0); return p; }
+pub fn emit_call_reg(b : *JitCodeBuf, r : i32) : void { jb_rex(b, false, 0, 0, r); jb_u8(b, 0xFF); jb_modrm_rr(b, 2, r); }
 
-fn patch_rel32(b : *JitCodeBuf, pos : u32, tgt : u32) : void {
+pub fn patch_rel32(b : *JitCodeBuf, pos : u32, tgt : u32) : void {
 	if b.oom { return; }
 	var rel : i32 = ((tgt as i64) - ((pos + 4) as i64)) as i32;
 	var dst : *i32 = from_cptr(offset_ptr(b.data, pos), i32);
 	dst.* = rel;
 }
 
-fn emit_sse_rm(b : *JitCodeBuf, pfx : u8, op2 : u8, xmm : i32, base : i32, disp : i32) : void {
+pub fn emit_sse_rm(b : *JitCodeBuf, pfx : u8, op2 : u8, xmm : i32, base : i32, disp : i32) : void {
 	if pfx != 0 { jb_u8(b, pfx); }
 	jb_rex(b, false, xmm, 0, base); jb_u8(b, 0x0F); jb_u8(b, op2); jb_modrm_disp(b, xmm, base, disp);
 }
 
-fn emit_sse_rr(b : *JitCodeBuf, pfx : u8, op2 : u8, dst : i32, src : i32) : void {
+pub fn emit_sse_rr(b : *JitCodeBuf, pfx : u8, op2 : u8, dst : i32, src : i32) : void {
 	if pfx != 0 { jb_u8(b, pfx); }
 	jb_rex(b, false, dst, 0, src); jb_u8(b, 0x0F); jb_u8(b, op2); jb_modrm_rr(b, dst, src);
 }
@@ -353,17 +353,17 @@ fn emit_fp_mr(b : *JitCodeBuf, is64 : bool, base : i32, disp : i32, xmm : i32) :
 	emit_sse_rm(b, pfx, 0x11, xmm, base, disp);
 }
 
-fn emit_fp_mov(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
+pub fn emit_fp_mov(b : *JitCodeBuf, is64 : bool, dst : i32, src : i32) : void {
 	var pfx : u8 = 0;
 	if is64 { pfx = 0x66; }
 	emit_sse_rr(b, pfx, 0x28, dst, src);
 }
 
-fn emit_mov_xr(b : *JitCodeBuf, is64 : bool, xmm : i32, r : i32) : void {
+pub fn emit_mov_xr(b : *JitCodeBuf, is64 : bool, xmm : i32, r : i32) : void {
 	jb_u8(b, 0x66); jb_rex(b, is64, xmm, 0, r); jb_u8(b, 0x0F); jb_u8(b, 0x6E); jb_modrm_rr(b, xmm, r);
 }
 
-fn emit_mov_rx(b : *JitCodeBuf, is64 : bool, r : i32, xmm : i32) : void {
+pub fn emit_mov_rx(b : *JitCodeBuf, is64 : bool, r : i32, xmm : i32) : void {
 	jb_u8(b, 0x66); jb_rex(b, is64, xmm, 0, r); jb_u8(b, 0x0F); jb_u8(b, 0x7E); jb_modrm_rr(b, xmm, r);
 }
 

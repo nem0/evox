@@ -11,7 +11,7 @@ import "vec"
 import "base"
 import "native/coff"
 
-struct ImportSymbol {
+pub struct ImportSymbol {
 	name : []const u8;
 	dll : []const u8;
 }
@@ -25,13 +25,13 @@ fn imp_cstr(arena : *ex_arena, text : []const u8) : cptr {
 	return data;
 }
 
-fn dll_exports(arena : *ex_arena, dll : []const u8, name : []const u8) : bool {
+pub fn dll_exports(arena : *ex_arena, dll : []const u8, name : []const u8) : bool {
 	const library = os.load_library(imp_cstr(arena, dll) as cstr) else return false;
 	return os.get_symbol(library, imp_cstr(arena, name) as cstr, cptr) != null;
 }
 
 // The first of `dlls` exporting `name`, or an empty string.
-fn find_export(arena : *ex_arena, dlls : *const Vec([]const u8), name : []const u8) : []const u8 {
+pub fn find_export(arena : *ex_arena, dlls : *const Vec([]const u8), name : []const u8) : []const u8 {
 	for i in 0..dlls.size {
 		const dll = dlls.get(i);
 		if dll_exports(arena, dll, name) { return dll; }
@@ -67,7 +67,7 @@ fn big_endian_u32(out : *JitCodeBuf, v : u32) : void {
 // Size of one short import member's data: a 20 byte header and two strings.
 fn import_size(s : ImportSymbol) : u32 { return (20 + s.name.length + 1 + s.dll.length + 1) as u32; }
 
-fn implib_write(symbols : *const Vec(ImportSymbol), write_fn : cptr, userdata : cptr) : bool {
+pub fn implib_write(symbols : *const Vec(ImportSymbol), write_fn : cptr, userdata : cptr) : bool {
 	// the archive symbol table lists "__imp_<name>" and "<name>" for every member
 	var names_size : u32 = 0;
 	for i in 0..symbols.size { names_size += (symbols.get(i).name.length * 2 + 8) as u32; }

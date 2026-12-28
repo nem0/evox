@@ -19,17 +19,17 @@ import "check/stmt"
 
 
 // `message type` diagnostics at `token`.
-fn error_type(c : *Checker, token : Token, message : []const u8, t : *ResolvedType) : ?*Expression {
+pub fn error_type(c : *Checker, token : Token, message : []const u8, t : *ResolvedType) : ?*Expression {
 	error_format(c, token, `{message}{t}`);
 	return null;
 }
 
-fn error_expr(c : *Checker, token : Token, message : []const u8) : ?*Expression {
+pub fn error_expr(c : *Checker, token : Token, message : []const u8) : ?*Expression {
 	error_line(c, token, message);
 	return null;
 }
 
-fn error_expr_name(c : *Checker, token : Token, message : []const u8, name : []const u8) : ?*Expression {
+pub fn error_expr_name(c : *Checker, token : Token, message : []const u8, name : []const u8) : ?*Expression {
 	error_name(c, token, message, name);
 	return null;
 }
@@ -39,7 +39,7 @@ fn not_found_error(c : *Checker, token : Token, name : []const u8, t : *Resolved
 	return null;
 }
 
-fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
+pub fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const member = cast(expr, TypeMemberExpression);
 	// Type-member access may follow any compile-time expression producing a type.
 	c.suppress_errors += 1;
@@ -114,7 +114,7 @@ fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckConte
 }
 
 // `lookup` (optional) reports the looked up symbol, or that the member is missing (UFCS).
-fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint_in : ?*ResolvedType, lookup : ?*MemberLookupResult) : ?*Expression {
+pub fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint_in : ?*ResolvedType, lookup : ?*MemberLookupResult) : ?*Expression {
 	if const out = lookup {
 		out.missing = false;
 		out.symbol = zero;
@@ -147,7 +147,9 @@ fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, e
 			if const imported = find_symbol(unit, id.base.token.value) { id.symbol = imported; }
 			const sym = resolve_symbol(c, unit, id.base.token.value, member.name.value, .CHECKED, no_type());
 			if sym.symbol == null {
-				error_format(c, expr.token, `{member.name.value} not found in {id.base.token.value}`);
+				if not report_private(c, unit, expr.token, id.base.token.value, member.name.value, no_type()) {
+					error_format(c, expr.token, `{member.name.value} not found in {id.base.token.value}`);
+				}
 				return null;
 			}
 			if sym.check_failed { return null; }
@@ -559,7 +561,7 @@ fn symbol_is_reflection_number(sym : *Symbol) : bool {
 }
 
 // `selected` is an already resolved symbol, or null.
-fn check_identifier_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType, first_arg_type : ?*ResolvedType, selected : ?*SymbolRef) : ?*Expression {
+pub fn check_identifier_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType, first_arg_type : ?*ResolvedType, selected : ?*SymbolRef) : ?*Expression {
 	const id = cast(expr, IdentifierExpression);
 	if id.symbol == null and id.slot == null {
 		if const resolved_fn = id.resolved_fn {
@@ -615,7 +617,10 @@ fn check_identifier_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 		error_ambiguous(c, unit, expr.token, id.base.token.value);
 		return null;
 	}
-	if not symbol_found(ref) { return error_expr_name(c, expr.token, "Unknown identifier ", id.base.token.value); }
+	if not symbol_found(ref) {
+		if report_private(c, unit, expr.token, "", id.base.token.value, no_type()) { return null; }
+		return error_expr_name(c, expr.token, "Unknown identifier ", id.base.token.value);
+	}
 	id.symbol = ref.symbol;
 
 	// fn identity(a : $T) : T { return a; }  fn get_identity() : fn(i32) : i32 { return identity; }
@@ -691,7 +696,7 @@ fn is_typeof_type_syntax(operand : *Expression) : bool {
 		or kind == .ARRAY_TYPE or kind == .SLICE_TYPE or kind == .NULLABLE_TYPE;
 }
 
-fn check_typeof_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
+pub fn check_typeof_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const typeof_expr = cast(expr, TypeofExpression);
 	if is_typeof_type_syntax(typeof_expr.operand) { return error_expr(c, expr.token, "typeof expects a value expression"); }
 	var operand = check_expr(c, unit, ctx, typeof_expr.operand, no_type()) else { return null; };
@@ -729,7 +734,7 @@ fn check_function_literal(c : *Checker, unit : *Unit, expr : *Expression) : ?*Ex
 	return expr;
 }
 
-fn check_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
+pub fn check_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
 	return check_expr_first(c, unit, ctx, expr, hint, null);
 }
 
@@ -920,7 +925,9 @@ fn check_assignable_identifier(c : *Checker, unit : *Unit, ctx : ?*FunctionCheck
 	}
 	const ref = resolve_symbol(c, unit, "", id.base.token.value, .CHECKED, no_type());
 	if not symbol_found(ref) {
-		error_name(c, expr.token, "Unknown identifier ", id.base.token.value);
+		if not report_private(c, unit, expr.token, "", id.base.token.value, no_type()) {
+			error_name(c, expr.token, "Unknown identifier ", id.base.token.value);
+		}
 		is_writable.* = false;
 		return null;
 	}
@@ -966,7 +973,7 @@ fn check_assignable_member(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCont
 	return expr;
 }
 
-fn check_assignable_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, is_writable : *bool) : ?*Expression {
+pub fn check_assignable_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, is_writable : *bool) : ?*Expression {
 	match expr.kind {
 		case .IDENTIFIER: return check_assignable_identifier(c, unit, ctx, expr, is_writable);
 		case .MEMBER: return check_assignable_member(c, unit, ctx, expr, is_writable);

@@ -5,20 +5,20 @@ import "ssa/cwriter"
 import "wasm/binary"
 
 // Indices among the helpers, which follow the imports in the function index space.
-def HELPER_TRAP = 0;       // (message, length) writes it to standard error and aborts
-def HELPER_PANIC = 1;      // (prefix, length, parts, count) writes the prefix and the slices
-def HELPER_ALLOC = 2;      // (result, size : i64, align : i64) as std:mem alloc
-def HELPER_FREE = 3;       // (slice)
-def HELPER_STRLEN = 4;     // (string) -> i64
-def HELPER_SLICE_EQ = 5;   // (a, b, element size, float size or 0) -> bool
-def HELPER_HOST_ALLOC = 6; // (size) -> pointer, for the host, e.g. to pass the arguments of main
-def HELPER_COUNT = 7;
+pub def HELPER_TRAP = 0;       // (message, length) writes it to standard error and aborts
+pub def HELPER_PANIC = 1;      // (prefix, length, parts, count) writes the prefix and the slices
+pub def HELPER_ALLOC = 2;      // (result, size : i64, align : i64) as std:mem alloc
+pub def HELPER_FREE = 3;       // (slice)
+pub def HELPER_STRLEN = 4;     // (string) -> i64
+pub def HELPER_SLICE_EQ = 5;   // (a, b, element size, float size or 0) -> bool
+pub def HELPER_HOST_ALLOC = 6; // (size) -> pointer, for the host, e.g. to pass the arguments of main
+pub def HELPER_COUNT = 7;
 
-def GLOBAL_STACK_POINTER = 0;
+pub def GLOBAL_STACK_POINTER = 0;
 def GLOBAL_HEAP_TOP = 1;
 
 // What the helpers refer to outside of themselves.
-struct WasmLinks {
+pub struct WasmLinks {
 	first_helper : u32; // function index of HELPER_TRAP
 	write_import : u32; // evox.write(file, data, length)
 	abort_import : u32; // evox.abort()
@@ -26,7 +26,7 @@ struct WasmLinks {
 	newline : u32;      // a '\n' in memory
 }
 
-fn helper_name(index : u32) : []const u8 {
+pub fn helper_name(index : u32) : []const u8 {
 	match index {
 		case HELPER_TRAP: return "evox_trap";
 		case HELPER_PANIC: return "evox_panic";
@@ -38,7 +38,7 @@ fn helper_name(index : u32) : []const u8 {
 	}
 }
 
-fn put_signature(w : *CWriter, params : []const u8, result : u8) : void {
+pub fn put_signature(w : *CWriter, params : []const u8, result : u8) : void {
 	put_byte(w, WT_FUNC);
 	put_sized(w, params);
 	if result == WT_EMPTY { put_uleb(w, 0); return; }
@@ -46,7 +46,7 @@ fn put_signature(w : *CWriter, params : []const u8, result : u8) : void {
 	put_byte(w, result);
 }
 
-fn helper_signature(w : *CWriter, index : u32) : void {
+pub fn helper_signature(w : *CWriter, index : u32) : void {
 	match index {
 		case HELPER_TRAP: put_signature(w, [WT_I32, WT_I32], WT_EMPTY);
 		case HELPER_PANIC: put_signature(w, [WT_I32, WT_I32, WT_I32, WT_I32], WT_EMPTY);
@@ -59,7 +59,7 @@ fn helper_signature(w : *CWriter, index : u32) : void {
 }
 
 // `locals` gets one value type per local that follows the parameters.
-fn helper_body(links : *const WasmLinks, index : u32, code : *CWriter, locals : *CWriter) : void {
+pub fn helper_body(links : *const WasmLinks, index : u32, code : *CWriter, locals : *CWriter) : void {
 	match index {
 		case HELPER_TRAP: trap_body(links, code);
 		case HELPER_PANIC: panic_body(links, code, locals);

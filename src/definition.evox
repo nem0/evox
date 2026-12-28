@@ -338,7 +338,7 @@ fn visit_statement(q : *DefinitionQuery, s : *Statement) : void {
 	}
 }
 
-fn find_definition(module : *Module, source_name : []const u8, line : u32, column : u32, out : *ex_definition_location) : bool {
+pub fn find_definition(module : *Module, source_name : []const u8, line : u32, column : u32, out : *ex_definition_location) : bool {
 	for ui in 0..module.units.size {
 		const unit = module.units.get(ui);
 		if not unit.path == source_name { continue; }

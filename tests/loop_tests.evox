@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn loop_tests() : void {
+pub fn loop_tests() : void {
 	compiles("BreakContinueTypecheck", "
 fn main() : i32 {
 	var i : i32 = 0;

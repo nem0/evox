@@ -86,7 +86,7 @@ fn main() : i32 {
 	if result.length == 4 { check(result[0] == 40 and result[1] == 0, "wrong atomic result in the VM"); }
 }
 
-fn atomic_tests() : void {
+pub fn atomic_tests() : void {
 	begin("AtomicOperationsNative");
 	t_AtomicOperationsNative();
 	end();

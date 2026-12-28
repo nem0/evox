@@ -12,19 +12,19 @@ import "ssa/emit_bc_layout"
 import "ssa/emit_bc_inst"
 import "ssa/emit_bc_fuse"
 
-struct JumpPatch {
+pub struct JumpPatch {
 	offset : u32; // byte offset of the instruction word (JUMP) or of the i32 operand
 	kind : u8;    // 0 = i32 relative byte offset at offset, 1 = JUMP s24 at offset
 }
 
-struct IndexedFusion {
+pub struct IndexedFusion {
 	base_alloca : u32;
 	index_val : u32;
 	length : u64;
 	elem_size : u32;
 }
 
-struct ActiveRegion {
+pub struct ActiveRegion {
 	kind : ssa.Opcode;
 	region_val : u32;
 	loop_header_offset : u32;
@@ -34,7 +34,7 @@ struct ActiveRegion {
 	invert_loop : bool;
 }
 
-struct BcEmitter {
+pub struct BcEmitter {
 	host : *ex_host;
 	scratch : *ex_arena;
 	mod : *ssa.Module;
@@ -65,11 +65,11 @@ struct BcEmitter {
 	call_arg_base : List(u32);
 }
 
-fn code_size(e : *BcEmitter) : u32 { return (e.code.size as u32) * 4; }
+pub fn code_size(e : *BcEmitter) : u32 { return (e.code.size as u32) * 4; }
 
-fn push_word(e : *BcEmitter, word : u32) : void { _ = e.code.push(word); }
+pub fn push_word(e : *BcEmitter, word : u32) : void { _ = e.code.push(word); }
 
-fn push_word64(e : *BcEmitter, value : u64) : void {
+pub fn push_word64(e : *BcEmitter, value : u64) : void {
 	push_word(e, (value & 0xffffffff) as u32);
 	push_word(e, (value >> 32) as u32);
 }
@@ -92,11 +92,11 @@ fn emit_word(e : *BcEmitter, word : u32) : void {
 	push_word(e, word);
 }
 
-fn abc(e : *BcEmitter, op : Op, a : u8, b : u8, c : u8) : void {
+pub fn abc(e : *BcEmitter, op : Op, a : u8, b : u8, c : u8) : void {
 	emit_word(e, insn_abc(op as u8, a, b, c));
 }
 
-fn ad(e : *BcEmitter, op : Op, a : u8, d : u16) : void {
+pub fn ad(e : *BcEmitter, op : Op, a : u8, d : u16) : void {
 	emit_word(e, insn_ad(op as u8, a, d));
 }
 
@@ -104,49 +104,49 @@ fn jump_word(s24 : i32) : u32 {
 	return insn_j(Op.JUMP as u8, s24);
 }
 
-fn emit_jump_placeholder(e : *BcEmitter) : JumpPatch {
+pub fn emit_jump_placeholder(e : *BcEmitter) : JumpPatch {
 	const offset = code_size(e);
 	emit_word(e, jump_word(0));
 	return JumpPatch { offset, 1 };
 }
 
-fn emit_cond_jump_placeholder(e : *BcEmitter, op : Op, reg : u8) : JumpPatch {
+pub fn emit_cond_jump_placeholder(e : *BcEmitter, op : Op, reg : u8) : JumpPatch {
 	abc(e, op, reg, 0, 0);
 	const operand = code_size(e);
 	push_word(e, 0);
 	return JumpPatch { operand, 0 };
 }
 
-fn patch_jump(e : *BcEmitter, patch : JumpPatch, target : u32) : void {
+pub fn patch_jump(e : *BcEmitter, patch : JumpPatch, target : u32) : void {
 	const word = e.code.at((patch.offset / 4) as i32);
 	const relative = (target as i32) - ((patch.offset + 4) as i32);
 	if patch.kind == 0 { word.* = relative as u32; }
 	else { word.* = jump_word(relative / 4); }
 }
 
-fn fits_in_reg(offset : u32) : bool {
+pub fn fits_in_reg(offset : u32) : bool {
 	return offset != 0xffffffff and (offset & 7) == 0 and (offset >> 3) < 256;
 }
 
-fn reg_of_off(offset : u32) : u8 {
+pub fn reg_of_off(offset : u32) : u8 {
 	if not fits_in_reg(offset) { panic("frame offset is not a register"); }
 	return (offset >> 3) as u8;
 }
 
-fn slot_of(e : *BcEmitter, value : u32) : u32 { return get_u32(&e.val_slot, value); }
+pub fn slot_of(e : *BcEmitter, value : u32) : u32 { return get_u32(&e.val_slot, value); }
 
-fn reg_of(e : *BcEmitter, value : u32) : u8 { return reg_of_off(slot_of(e, value)); }
+pub fn reg_of(e : *BcEmitter, value : u32) : u8 { return reg_of_off(slot_of(e, value)); }
 
-fn scratch_slot(e : *BcEmitter, offset : u32) : u32 {
+pub fn scratch_slot(e : *BcEmitter, offset : u32) : u32 {
 	if e.scratch_base == 0xffffffff { panic("no scratch space reserved"); }
 	return e.scratch_base + offset;
 }
 
-fn value_size(e : *BcEmitter, value : u32) : u32 {
+pub fn value_size(e : *BcEmitter, value : u32) : u32 {
 	return type_size(e, ssa.inst_at(e.fn_current, value).value_type);
 }
 
-fn load_reg(e : *BcEmitter, value : u32, scratch_index : u32) : u8 {
+pub fn load_reg(e : *BcEmitter, value : u32, scratch_index : u32) : u8 {
 	const offset = slot_of(e, value);
 	if fits_in_reg(offset) { return (offset >> 3) as u8; }
 	const temporary = scratch_slot(e, scratch_index * 8);
@@ -154,17 +154,17 @@ fn load_reg(e : *BcEmitter, value : u32, scratch_index : u32) : u8 {
 	return reg_of_off(temporary);
 }
 
-fn dst_reg(e : *BcEmitter, dst_off : u32, scratch_index : u32) : u8 {
+pub fn dst_reg(e : *BcEmitter, dst_off : u32, scratch_index : u32) : u8 {
 	if fits_in_reg(dst_off) { return (dst_off >> 3) as u8; }
 	return reg_of_off(scratch_slot(e, scratch_index * 8));
 }
 
-fn flush_dst(e : *BcEmitter, dst_off : u32, size : u32, scratch_index : u32) : void {
+pub fn flush_dst(e : *BcEmitter, dst_off : u32, size : u32, scratch_index : u32) : void {
 	if fits_in_reg(dst_off) { return; }
 	emit_copy(e, dst_off, scratch_slot(e, scratch_index * 8), size);
 }
 
-fn emit_copy(e : *BcEmitter, dst : u32, src : u32, size : u32) : void {
+pub fn emit_copy(e : *BcEmitter, dst : u32, src : u32, size : u32) : void {
 	if size == 0 or dst == src { return; }
 	if fits_in_reg(dst) and fits_in_reg(src) {
 		if size == 4 { abc(e, .MOV_32, (dst >> 3) as u8, (src >> 3) as u8, 0); return; }
@@ -180,7 +180,7 @@ fn emit_copy(e : *BcEmitter, dst : u32, src : u32, size : u32) : void {
 	push_word(e, size);
 }
 
-fn emit_load_const(e : *BcEmitter, dst_off : u32, tid : u32, bits : u64) : void {
+pub fn emit_load_const(e : *BcEmitter, dst_off : u32, tid : u32, bits : u64) : void {
 	const size = type_size(e, tid);
 	const r = dst_reg(e, dst_off, 0);
 	if size <= 4 {
@@ -204,7 +204,7 @@ fn emit_load_const(e : *BcEmitter, dst_off : u32, tid : u32, bits : u64) : void 
 	flush_dst(e, dst_off, size, 0);
 }
 
-fn emit_zero_fill(e : *BcEmitter, dst : u32, size : u32) : void {
+pub fn emit_zero_fill(e : *BcEmitter, dst : u32, size : u32) : void {
 	if size == 0 { return; }
 	if fits_in_reg(dst) {
 		if size == 4 { ad(e, .LOAD_I16, (dst >> 3) as u8, 0); return; }
@@ -219,14 +219,14 @@ fn overlaps(a : u32, a_size : u32, b : u32, b_size : u32) : bool {
 	return a < b + b_size and b < a + a_size;
 }
 
-struct PendingCopy {
+pub struct PendingCopy {
 	dst : u32;
 	src : u32;
 	size : u32;
 }
 
 // Copies all sources to their destinations as if simultaneously.
-fn emit_parallel_copy(e : *BcEmitter, copies : *List(PendingCopy)) : void {
+pub fn emit_parallel_copy(e : *BcEmitter, copies : *List(PendingCopy)) : void {
 	var pending : List(PendingCopy) = undefined;
 	pending.init(e.scratch);
 	for i in 0..copies.size {
@@ -272,7 +272,7 @@ fn emit_parallel_copy(e : *BcEmitter, copies : *List(PendingCopy)) : void {
 	}
 }
 
-fn ssa_type_to_ex_kind(k : ssa.TypeKind) : ex_type_kind {
+pub fn ssa_type_to_ex_kind(k : ssa.TypeKind) : ex_type_kind {
 	match k {
 		case .VOID: return .EX_TYPE_VOID;
 		case .BOOL: return .EX_TYPE_BOOL;
@@ -292,10 +292,10 @@ fn ssa_type_to_ex_kind(k : ssa.TypeKind) : ex_type_kind {
 	}
 }
 
-fn kind_byte(k : ex_type_kind) : u8 { return (k as i32) as u8; }
-fn kind_word(k : ex_type_kind) : u32 { return (k as i32) as u32; }
+pub fn kind_byte(k : ex_type_kind) : u8 { return (k as i32) as u8; }
+pub fn kind_word(k : ex_type_kind) : u32 { return (k as i32) as u32; }
 
-fn emit_block(e : *BcEmitter, block_id : u32) : void {
+pub fn emit_block(e : *BcEmitter, block_id : u32) : void {
 	const block = ssa.block_at(e.fn_current, block_id);
 	for i in 0..block.insts.size {
 		const id = block.insts.at(i).*;
@@ -492,7 +492,7 @@ fn copy_module_tables(host : *ex_host, mod : *ssa.Module, bc : *ex_bytecode) : v
 	bc.type_enum_value_capacity = bc.type_enum_value_count;
 }
 
-fn ssa_emit_bytecode(mod : *ssa.Module, host : *ex_host, scratch : *ex_arena, do_optimize : bool) : *ex_bytecode {
+pub fn ssa_emit_bytecode(mod : *ssa.Module, host : *ex_host, scratch : *ex_arena, do_optimize : bool) : *ex_bytecode {
 	const bc = alloc_zeroed(&host.arena, ex_bytecode);
 	bc.host = host as cptr;
 	bc.arena = (&host.arena) as cptr;

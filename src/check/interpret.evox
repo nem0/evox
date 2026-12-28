@@ -25,21 +25,21 @@ struct ComptimeLocal {
 	value : ComptimeValue;
 }
 
-struct ComptimeFrame {
+pub struct ComptimeFrame {
 	unit : *Unit;
 	locals : List(ComptimeLocal);
 }
 
-fn no_frame() : ?*ComptimeFrame { return null; }
+pub fn no_frame() : ?*ComptimeFrame { return null; }
 
-fn new_frame(unit : *Unit) : *ComptimeFrame {
+pub fn new_frame(unit : *Unit) : *ComptimeFrame {
 	const frame = alloc_zeroed(unit.arena, ComptimeFrame);
 	frame.unit = unit;
 	frame.locals.init(unit.arena);
 	return frame;
 }
 
-fn find_frame_local(optional : ?*ComptimeFrame, name : []const u8) : ?*ComptimeLocal {
+pub fn find_frame_local(optional : ?*ComptimeFrame, name : []const u8) : ?*ComptimeLocal {
 	var frame = optional else return null;
 	var i = frame.locals.size - 1;
 	while i >= 0 {
@@ -51,12 +51,12 @@ fn find_frame_local(optional : ?*ComptimeFrame, name : []const u8) : ?*ComptimeL
 }
 
 // The storage of a local that holds a value; a local holding a type has none.
-fn storage_of(local : *ComptimeLocal) : *u8 {
+pub fn storage_of(local : *ComptimeLocal) : *u8 {
 	const bytes = local.bytes else panic("compile-time local without storage");
 	return bytes;
 }
 
-fn add_frame_local(frame : *ComptimeFrame, name : []const u8, value : ComptimeValue) : void {
+pub fn add_frame_local(frame : *ComptimeFrame, name : []const u8, value : ComptimeValue) : void {
 	_ = frame.locals.push(ComptimeLocal { name, value.value, value.value_type, value });
 }
 
@@ -358,7 +358,7 @@ fn eval_if(c : *Checker, unit : *Unit, ifs : *IfStatement, frame : *ComptimeFram
 	return void_value();
 }
 
-fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame : *ComptimeFrame) : ComptimeValue {
+pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame : *ComptimeFrame) : ComptimeValue {
 	match statement.kind {
 		case .FOR: return eval_for(c, unit, cast(statement, ForStatement), frame);
 		case .WHILE:

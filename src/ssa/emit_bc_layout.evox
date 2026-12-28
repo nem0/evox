@@ -9,7 +9,7 @@ import "ssa/emit_bc"
 import "ssa/emit_bc_inst"
 import "ssa/emit_bc_fuse"
 
-def NO_SLOT = 0xffffffff;
+pub def NO_SLOT = 0xffffffff;
 
 struct LiveInterval {
 	offset : u32;
@@ -24,7 +24,7 @@ struct LoopRange {
 	body : u32;
 }
 
-struct LayoutState {
+pub struct LayoutState {
 	def_pos : List(u32);
 	last_use : List(u32);
 	ordered : List(u32);
@@ -33,29 +33,29 @@ struct LayoutState {
 	use_count : List(u32);
 }
 
-fn align_up(value : u32, alignment : u32) : u32 {
+pub fn align_up(value : u32, alignment : u32) : u32 {
 	return (value + alignment - 1) & ~(alignment - 1);
 }
 
-fn type_size(e : *BcEmitter, tid : u32) : u32 {
+pub fn type_size(e : *BcEmitter, tid : u32) : u32 {
 	const t = ssa.get_type(e.mod, tid);
 	return t.byte_size;
 }
 
-fn is_scalar_type(e : *BcEmitter, tid : u32) : bool {
+pub fn is_scalar_type(e : *BcEmitter, tid : u32) : bool {
 	const t = ssa.get_type(e.mod, tid);
 	return ssa.type_is_scalar(t.kind);
 }
 
-fn slot_alloc_size(e : *BcEmitter, tid : u32) : u32 {
+pub fn slot_alloc_size(e : *BcEmitter, tid : u32) : u32 {
 	const size = type_size(e, tid);
 	if size == 0 { return 0; }
 	return align_up(size, 8);
 }
 
-fn get_u32(list : *List(u32), index : u32) : u32 { return list.at(index as i32).*; }
+pub fn get_u32(list : *List(u32), index : u32) : u32 { return list.at(index as i32).*; }
 
-fn set_u32(list : *List(u32), index : u32, value : u32) : void {
+pub fn set_u32(list : *List(u32), index : u32, value : u32) : void {
 	const slot = list.at(index as i32);
 	slot.* = value;
 }
@@ -141,7 +141,7 @@ fn mark_pointer_use(e : *BcEmitter, f : *ssa.Function, value : u32) : void {
 	slot.* = true;
 }
 
-fn extra_of(f : *ssa.Function, inst : *ssa.Inst, index : u32) : u32 {
+pub fn extra_of(f : *ssa.Function, inst : *ssa.Inst, index : u32) : u32 {
 	return f.extra_vals.at((inst.extra_start + index) as i32).*;
 }
 
@@ -530,7 +530,7 @@ fn allocate_slots(e : *BcEmitter, f : *ssa.Function, ls : *LayoutState) : void {
 	}
 }
 
-fn layout_frame(e : *BcEmitter, f : *ssa.Function) : void {
+pub fn layout_frame(e : *BcEmitter, f : *ssa.Function) : void {
 	const n = f.insts.size;
 	reset_layout(e, n);
 	var ls : LayoutState = undefined;

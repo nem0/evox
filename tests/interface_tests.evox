@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn interface_tests() : void {
+pub fn interface_tests() : void {
 	returns("InterfaceBasicDispatch", "
 interface Counter {
 	fn add(n : i32) : void;
@@ -27,17 +27,17 @@ fn main() : i32 {
 
 	begin("InterfaceMultiModuleHeterogeneousArray");
 	file("iface", "
-interface Adder {
+pub interface Adder {
 	fn apply(x : i32) : i32;
 }
 	");
 	file("plus", "
-struct Plus { k : i32; }
-fn apply(self : *const Plus, x : i32) : i32 { return x + self.k; }
+pub struct Plus { k : i32; }
+pub fn apply(self : *const Plus, x : i32) : i32 { return x + self.k; }
 	");
 	file("times", "
-struct Times { k : i32; }
-fn apply(self : *const Times, x : i32) : i32 { return x * self.k; }
+pub struct Times { k : i32; }
+pub fn apply(self : *const Times, x : i32) : i32 { return x * self.k; }
 	");
 	load("
 import \"iface\" as iface
@@ -141,21 +141,21 @@ fn main() : i32 {
 
 	begin("InterfaceIsAndMatchDowncast");
 	file("shapes_iface", "
-interface Shape {
+pub interface Shape {
 	fn tag() : i32;
 }
 	");
 	file("circle", "
-struct Circle { r : i32; }
-fn tag(self : *const Circle) : i32 { return 1; }
+pub struct Circle { r : i32; }
+pub fn tag(self : *const Circle) : i32 { return 1; }
 	");
 	file("square", "
-struct Square { w : i32; }
-fn tag(self : *const Square) : i32 { return 2; }
+pub struct Square { w : i32; }
+pub fn tag(self : *const Square) : i32 { return 2; }
 	");
 	file("triangle", "
-struct Triangle { b : i32; }
-fn tag(self : *const Triangle) : i32 { return 3; }
+pub struct Triangle { b : i32; }
+pub fn tag(self : *const Triangle) : i32 { return 3; }
 	");
 	load("
 import \"shapes_iface\" as si

@@ -138,7 +138,7 @@ fn t_codegen_aggregates() : void {
 	check(cg_view("h", 1).text == "none", "string constant stored into a field");
 }
 
-fn codegen_tests() : void {
+pub fn codegen_tests() : void {
 	begin("CodegenConditions");
 	t_codegen_conditions();
 	end();

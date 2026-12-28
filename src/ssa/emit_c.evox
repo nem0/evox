@@ -12,14 +12,14 @@ import "ssa/typeinfo"
 import "ssa/cwriter"
 import "ssa/emit_c_body"
 
-struct ActiveRegion {
+pub struct ActiveRegion {
 	kind : ssa.Opcode;
 	region_val : u32;
 	body_block : u32;
 	end_used : bool;
 }
 
-struct UseInfo {
+pub struct UseInfo {
 	uses : u32;
 	unsafe_use : bool;
 	first_user : u32;
@@ -49,7 +49,7 @@ struct UsageFlags {
 	atomics : bool;
 }
 
-struct CEmitter {
+pub struct CEmitter {
 	export_macro : []const u8;
 	mod : *ssa.Module;
 	host : *ex_host;
@@ -65,7 +65,7 @@ struct CEmitter {
 	prim_on_line : [13]i32;
 }
 
-fn primitive_c_type(k : ssa.TypeKind) : []const u8 {
+pub fn primitive_c_type(k : ssa.TypeKind) : []const u8 {
 	match k {
 		case .VOID: return "void";
 		case .BOOL: return "bool";
@@ -85,7 +85,7 @@ fn primitive_c_type(k : ssa.TypeKind) : []const u8 {
 	}
 }
 
-fn unsigned_c_type(k : ssa.TypeKind) : []const u8 {
+pub fn unsigned_c_type(k : ssa.TypeKind) : []const u8 {
 	match k {
 		case .I8, .U8: return "u8";
 		case .I16, .U16: return "u16";
@@ -94,7 +94,7 @@ fn unsigned_c_type(k : ssa.TypeKind) : []const u8 {
 	}
 }
 
-fn int_bit_width(k : ssa.TypeKind) : u32 {
+pub fn int_bit_width(k : ssa.TypeKind) : u32 {
 	match k {
 		case .I8, .U8: return 8;
 		case .I16, .U16: return 16;
@@ -104,7 +104,7 @@ fn int_bit_width(k : ssa.TypeKind) : u32 {
 }
 
 // C name of a std:math builtin, or an empty view.
-fn builtin_math_c_name(name : []const u8) : []const u8 {
+pub fn builtin_math_c_name(name : []const u8) : []const u8 {
 	const bytes : []const u8 = "sin cos tan asin acos atan atan2 sqrt pow exp log hypot fmod floor ceil round";
 	var start : isize = 0;
 	const length = bytes.length;
@@ -147,7 +147,7 @@ fn suffixed(word : []const u8, is64 : bool) : []const u8 {
 	return "";
 }
 
-fn builtin_mem_c_name(name : []const u8) : []const u8 {
+pub fn builtin_mem_c_name(name : []const u8) : []const u8 {
 	if name == "alloc" { return "ex_c_mem_alloc"; }
 	if name == "free" { return "ex_c_mem_free"; }
 	if name == "bytes_from_ptr" { return "ex_c_bytes_from_ptr"; }
@@ -160,7 +160,7 @@ fn builtin_mem_c_name(name : []const u8) : []const u8 {
 	return "";
 }
 
-fn builtin_atomic_c_name(name : []const u8) : []const u8 {
+pub fn builtin_atomic_c_name(name : []const u8) : []const u8 {
 	match name {
 		case "atomic_load_i32": return "ex_c_atomic_load_i32";
 		case "atomic_load_i64": return "ex_c_atomic_load_i64";
@@ -179,8 +179,8 @@ fn builtin_atomic_c_name(name : []const u8) : []const u8 {
 	return "";
 }
 
-fn emit_type_of(e : *CEmitter, id : u32) : *ssa.Type { return ssa.get_type(e.mod, id); }
-fn function_at(e : *CEmitter, index : i32) : ?*ssa.Function { return e.mod.functions.at(index).*; }
+pub fn emit_type_of(e : *CEmitter, id : u32) : *ssa.Type { return ssa.get_type(e.mod, id); }
+pub fn function_at(e : *CEmitter, index : i32) : ?*ssa.Function { return e.mod.functions.at(index).*; }
 
 fn scan_builtin_call(e : *CEmitter, callee : *ssa.Function) : void {
 	const name = callee.name;
@@ -244,7 +244,7 @@ fn scan_usage(e : *CEmitter) : void {
 	}
 }
 
-fn write_type_name(e : *CEmitter, tid : u32) : void {
+pub fn write_type_name(e : *CEmitter, tid : u32) : void {
 	const t = emit_type_of(e, tid);
 	if t.kind == .AGGREGATE {
 		put(&e.w, "ex_t");
@@ -262,7 +262,7 @@ fn put_sanitized(w : *CWriter, text : []const u8) : void {
 	}
 }
 
-fn write_func_c_name(e : *CEmitter, f : *ssa.Function) : void {
+pub fn write_func_c_name(e : *CEmitter, f : *ssa.Function) : void {
 	if (f.is_export or f.is_extern) and f.name.length > 0 {
 		put_view(&e.w, f.name);
 		return;
@@ -832,12 +832,12 @@ fn is_valid_c_start(c : u8) : bool {
 	return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95;
 }
 
-fn write_param_c_name(e : *CEmitter, f : *ssa.Function, index : u32) : void {
+pub fn write_param_c_name(e : *CEmitter, f : *ssa.Function, index : u32) : void {
 	put(&e.w, "p");
 	put_u32(&e.w, index);
 }
 
-fn write_alloca_c_name(e : *CEmitter, f : *ssa.Function, inst_id : u32) : void {
+pub fn write_alloca_c_name(e : *CEmitter, f : *ssa.Function, inst_id : u32) : void {
 	put(&e.w, "a");
 	put_u32(&e.w, inst_id);
 }
@@ -895,7 +895,7 @@ fn is_small_inline_static(mod : *ssa.Module, f : *ssa.Function) : bool {
 	return count > 0;
 }
 
-fn emit_func_signature(e : *CEmitter, f : *ssa.Function, is_proto : bool) : void {
+pub fn emit_func_signature(e : *CEmitter, f : *ssa.Function, is_proto : bool) : void {
 	const w = &e.w;
 	if f.is_extern { put(w, "extern "); }
 	else if f.is_export { put(w, "EX_C_EXPORT "); }
@@ -990,7 +990,7 @@ export fn ex_self_ssa_emit_c_task(ud : cptr, index : u32, worker_idx : u32) : vo
 	chunk.* = EmitCChunk { w, start, we.w.size - start };
 }
 
-fn ssa_emit_c_stream(
+pub fn ssa_emit_c_stream(
 	mod : *ssa.Module,
 	host : *ex_host,
 	arena : *ex_arena,

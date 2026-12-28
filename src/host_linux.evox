@@ -16,11 +16,11 @@ struct PollFd {
 	revents : i16;
 }
 
-fn write_fd(fd : i32, data : cptr, length : u32) : void {
+pub fn write_fd(fd : i32, data : cptr, length : u32) : void {
 	if length > 0 { _ = write(fd, data, length as u64); }
 }
 
-fn exe_directory(buffer : []u8) : isize {
+pub fn exe_directory(buffer : []u8) : isize {
 	if buffer.length <= 1 { return 0; }
 	var length = readlink("/proc/self/exe", (buffer as []byte) as cptr, (buffer.length - 1) as u64) as isize;
 	if length <= 0 { return 0; }
@@ -28,7 +28,7 @@ fn exe_directory(buffer : []u8) : isize {
 	return length;
 }
 
-fn full_path(path : cptr, out : cptr, capacity : u32) : u32 {
+pub fn full_path(path : cptr, out : cptr, capacity : u32) : u32 {
 	if capacity == 0 { return 0; }
 	if realpath(path, out) != null {
 		const len = strlen(out as cstr);
@@ -40,29 +40,29 @@ fn full_path(path : cptr, out : cptr, capacity : u32) : u32 {
 	return src_len as u32;
 }
 
-fn run_process(command : cptr) : ?u32 {
+pub fn run_process(command : cptr) : ?u32 {
 	const status = system(command);
 	if status < 0 { return null; }
 	if (status & 0x7f) == 0 { return ((status >> 8) & 0xff) as u32; }
 	return 1;
 }
 
-fn lsp_write_stdout(data : cptr, size : u32) : u32 {
+pub fn lsp_write_stdout(data : cptr, size : u32) : u32 {
 	const written = write(1, data, size as u64);
 	return written > 0 ? written as u32 : 0;
 }
 
-fn lsp_read_stdin(data : cptr, size : u32) : u32 {
+pub fn lsp_read_stdin(data : cptr, size : u32) : u32 {
 	const n = read(0, data, size as u64);
 	return n > 0 ? n as u32 : 0;
 }
 
-fn lsp_stdin_available() : bool {
+pub fn lsp_stdin_available() : bool {
 	var pfd = PollFd { 0, 1, 0 }; // fd=0 (stdin), POLLIN=1
 	return poll((&pfd) as cptr, 1, 0) > 0;
 }
 
-fn watch_open(dir : cptr) : cptr { return null; }
-fn watch_wait(handle : cptr) : bool { return false; }
-fn watch_close(handle : cptr) : void {}
-fn file_mtime(path : cptr) : u64 { return 0; }
+pub fn watch_open(dir : cptr) : cptr { return null; }
+pub fn watch_wait(handle : cptr) : bool { return false; }
+pub fn watch_close(handle : cptr) : void {}
+pub fn file_mtime(path : cptr) : u64 { return 0; }

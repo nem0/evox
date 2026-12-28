@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn array_tests() : void {
+pub fn array_tests() : void {
 	compiles("ArrayOfEnums", "
 		enum State {
 			Idle,

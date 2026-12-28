@@ -60,7 +60,7 @@ fn t_CondWaitTimesOut() : void {
 	check(timed_out, "no timeout");
 }
 
-fn cond_tests() : void {
+pub fn cond_tests() : void {
 	begin("CondWakesWorkers");
 	t_CondWakesWorkers();
 	end();

@@ -155,7 +155,7 @@ struct MSwitch {
 	targets_count : u32;
 }
 
-struct MirFunc {
+pub struct MirFunc {
 	arena : *ex_arena;
 	insts : Vec(MInst) = undefined;
 	vregs : Vec(MVReg) = undefined;
@@ -178,7 +178,7 @@ struct MirFunc {
 	cur_if_depth : u8 = 0;
 }
 
-fn mir_init(mf : *MirFunc, arena : *ex_arena) : void {
+pub fn mir_init(mf : *MirFunc, arena : *ex_arena) : void {
 	mf.* = { .arena = arena };
 	mf.insts.init_cap(arena, 128);
 	mf.vregs.init_cap(arena, 64);
@@ -3317,7 +3317,7 @@ fn isel_defer_dead_memzeros(s : *ISel) : void {
 	}
 }
 
-fn mir_select_function(mod : *ssa.Module, f : *ssa.Function, mf : *MirFunc, ctx : *MirEmitCtx) : bool {
+pub fn mir_select_function(mod : *ssa.Module, f : *ssa.Function, mf : *MirFunc, ctx : *MirEmitCtx) : bool {
 	isel_forward_results(f);
 	isel_forward_loop_continues(f);
 	isel_forward_indices(mod, f);
@@ -3746,7 +3746,7 @@ struct MLoadCache {
 	dst : u32;
 }
 
-fn mir_peephole(mf : *MirFunc) : void {
+pub fn mir_peephole(mf : *MirFunc) : void {
 	const nv = mf.vregs.size;
 	const ni = mf.insts.size;
 	if ni == 0 { return; }
@@ -4340,7 +4340,7 @@ fn mir_extend_over_loops(mf : *MirFunc, scratch : *MirRegScratch) : void {
 
 // The tables of the register allocator. They are reused for one function after another, so they only
 // allocate while a function needs more than any before it.
-struct MirRegScratch {
+pub struct MirRegScratch {
 	label_pos : Vec(i32);
 	back_edges : Vec(MBackEdge);
 	by_target : Vec(MBackEdge);
@@ -4359,7 +4359,7 @@ struct MirRegScratch {
 	spill_taken : Vec(Vec(MInterval)); // may be longer than `spill_slots`, to reuse the lists
 }
 
-fn mir_reg_scratch(arena : *ex_arena) : *MirRegScratch {
+pub fn mir_reg_scratch(arena : *ex_arena) : *MirRegScratch {
 	const s = alloc_zeroed(arena, MirRegScratch);
 	s.label_pos.init(arena);
 	s.back_edges.init(arena);
@@ -4380,7 +4380,7 @@ fn mir_reg_scratch(arena : *ex_arena) : *MirRegScratch {
 	return s;
 }
 
-fn mir_regalloc(mf : *MirFunc, scratch : *MirRegScratch) : void {
+pub fn mir_regalloc(mf : *MirFunc, scratch : *MirRegScratch) : void {
 	const ni = mf.insts.size;
 	const nv = mf.vregs.size;
 	if nv == 0 { return; }
@@ -4717,7 +4717,7 @@ fn mir_pick_save_gpr(mf : *MirFunc, ins : *MInst) : i32 {
 	return R_RAX;
 }
 
-fn mir_rewrite_regs(mf : *MirFunc) : void {
+pub fn mir_rewrite_regs(mf : *MirFunc) : void {
 	const ni = mf.insts.size;
 	// Fast zero-spill path: rewrite in-place with zero allocation!
 	if not mf.has_spills {
@@ -4967,7 +4967,7 @@ fn mir_rewrite_regs(mf : *MirFunc) : void {
 	mf.insts = out;
 }
 
-fn mir_post_peephole(mf : *MirFunc) : void {
+pub fn mir_post_peephole(mf : *MirFunc) : void {
 	const ni = mf.insts.size;
 	if ni == 0 { return; }
 
@@ -5086,7 +5086,7 @@ struct MirSave {
 	code_end : u32;
 }
 
-struct MirSitePatch {
+pub struct MirSitePatch {
 	offset_pos : u32;
 	loc : u32;
 }
@@ -5100,7 +5100,7 @@ struct MirEmitResult {
 	ok : bool;
 }
 
-struct MirEmitCtx {
+pub struct MirEmitCtx {
 	mod : *ssa.Module;
 	arena : *ex_arena;
 	obj : *ObjFile;
@@ -5523,7 +5523,7 @@ fn me_site_has_loc(mod : *ssa.Module, loc : u32) : bool {
 	return loc != ssa.INVALID_LOC and loc < mod.locations.size as u32 and mod.locations.at(loc as i32).line > 0;
 }
 
-fn mir_emit_function(ctx : *MirEmitCtx, mf : *MirFunc, fn_index : i32) : MirEmitResult {
+pub fn mir_emit_function(ctx : *MirEmitCtx, mf : *MirFunc, fn_index : i32) : MirEmitResult {
 	const b = ctx.text;
 	var res : MirEmitResult = undefined;
 	res.save_count = 0;

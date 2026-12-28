@@ -167,7 +167,7 @@ extern fn exp(x : f64) : f64;
 extern fn log(x : f64) : f64;
 extern fn hypot(x : f64, y : f64) : f64;
 extern fn fmod(x : f64, y : f64) : f64;
-extern fn strlen(s : cstr) : u64;
+pub extern fn strlen(s : cstr) : u64;
 
 fn native_alloc(rt_ptr : cptr, frame : ex_call_frame) : void {
 	var rt : *ex_runtime = from_cptr(rt_ptr, ex_runtime);
@@ -443,7 +443,7 @@ fn rt_run_global_init(rt : *ex_runtime, bc : *ex_bytecode) : bool {
 	return true;
 }
 
-export fn ex_runtime_create(bc : *ex_bytecode, host : *ex_host, options : cptr) : ?*ex_runtime {
+pub export fn ex_runtime_create(bc : *ex_bytecode, host : *ex_host, options : cptr) : ?*ex_runtime {
 	var rt = rt_create_base(bc, host) else return null;
 	var enable_jit : bool = true;
 	if options != null {
@@ -460,7 +460,7 @@ export fn ex_runtime_create(bc : *ex_bytecode, host : *ex_host, options : cptr) 
 	return rt;
 }
 
-export fn ex_runtime_destroy(maybe_rt : ?*ex_runtime) : void {
+pub export fn ex_runtime_destroy(maybe_rt : ?*ex_runtime) : void {
 	const rt = maybe_rt else return;
 	var h : cptr = rt.host;
 	ex_jit_destroy(rt.jit, h);
@@ -470,7 +470,7 @@ export fn ex_runtime_destroy(maybe_rt : ?*ex_runtime) : void {
 	host_free(h, rt as cptr);
 }
 
-export fn ex_task_create(maybe_rt : ?*ex_runtime) : ?*ex_task {
+pub export fn ex_task_create(maybe_rt : ?*ex_runtime) : ?*ex_task {
 	const rt = maybe_rt else return null;
 	if rt.bytecode == null { return null; }
 	var h : cptr = rt.host;
@@ -503,7 +503,7 @@ export fn ex_task_create(maybe_rt : ?*ex_runtime) : ?*ex_task {
 	return task;
 }
 
-export fn ex_task_destroy(maybe_task : ?*ex_task) : void {
+pub export fn ex_task_destroy(maybe_task : ?*ex_task) : void {
 	const task = maybe_task else return;
 	var h : cptr = task.host;
 	host_free(h, task.call_stack);
@@ -512,12 +512,12 @@ export fn ex_task_destroy(maybe_task : ?*ex_task) : void {
 	host_free(h, task as cptr);
 }
 
-export fn ex_task_get_state(maybe_task : ?*ex_task) : ex_task_state {
+pub export fn ex_task_get_state(maybe_task : ?*ex_task) : ex_task_state {
 	const task = maybe_task else return .EX_TASK_FAILED;
 	return task.state;
 }
 
-export fn ex_task_result(maybe_task : ?*ex_task, maybe_size : ?*u32) : cptr {
+pub export fn ex_task_result(maybe_task : ?*ex_task, maybe_size : ?*u32) : cptr {
 	if const size = maybe_size { size.* = 0; }
 	const task = maybe_task else return null;
 	if task.result_size == 0 { return null; }
@@ -540,31 +540,31 @@ fn task_read_bytes(maybe_task : ?*ex_task, index : i32, dst : cptr, count : u32)
 	mem.memcpy(out, src);
 }
 
-export fn ex_task_to_bool(task : *ex_task, index : i32) : i32 {
+pub export fn ex_task_to_bool(task : *ex_task, index : i32) : i32 {
 	var v : u8 = 0;
 	task_read_bytes(task, index, (&v) as cptr, 1);
 	if v != 0 { return 1; }
 	return 0;
 }
 
-export fn ex_task_to_i8(task : *ex_task, index : i32) : i8 { var v : i8 = 0; task_read_bytes(task, index, (&v) as cptr, 1); return v; }
-export fn ex_task_to_u8(task : *ex_task, index : i32) : u8 { var v : u8 = 0; task_read_bytes(task, index, (&v) as cptr, 1); return v; }
-export fn ex_task_to_i16(task : *ex_task, index : i32) : i16 { var v : i16 = 0; task_read_bytes(task, index, (&v) as cptr, 2); return v; }
-export fn ex_task_to_u16(task : *ex_task, index : i32) : u16 { var v : u16 = 0; task_read_bytes(task, index, (&v) as cptr, 2); return v; }
-export fn ex_task_to_i32(task : *ex_task, index : i32) : i32 { var v : i32 = 0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
-export fn ex_task_to_u32(task : *ex_task, index : i32) : u32 { var v : u32 = 0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
-export fn ex_task_to_i64(task : *ex_task, index : i32) : i64 { var v : i64 = 0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
-export fn ex_task_to_u64(task : *ex_task, index : i32) : u64 { var v : u64 = 0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
-export fn ex_task_to_f32(task : *ex_task, index : i32) : f32 { var v : f32 = 0.0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
-export fn ex_task_to_f64(task : *ex_task, index : i32) : f64 { var v : f64 = 0.0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
+pub export fn ex_task_to_i8(task : *ex_task, index : i32) : i8 { var v : i8 = 0; task_read_bytes(task, index, (&v) as cptr, 1); return v; }
+pub export fn ex_task_to_u8(task : *ex_task, index : i32) : u8 { var v : u8 = 0; task_read_bytes(task, index, (&v) as cptr, 1); return v; }
+pub export fn ex_task_to_i16(task : *ex_task, index : i32) : i16 { var v : i16 = 0; task_read_bytes(task, index, (&v) as cptr, 2); return v; }
+pub export fn ex_task_to_u16(task : *ex_task, index : i32) : u16 { var v : u16 = 0; task_read_bytes(task, index, (&v) as cptr, 2); return v; }
+pub export fn ex_task_to_i32(task : *ex_task, index : i32) : i32 { var v : i32 = 0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
+pub export fn ex_task_to_u32(task : *ex_task, index : i32) : u32 { var v : u32 = 0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
+pub export fn ex_task_to_i64(task : *ex_task, index : i32) : i64 { var v : i64 = 0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
+pub export fn ex_task_to_u64(task : *ex_task, index : i32) : u64 { var v : u64 = 0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
+pub export fn ex_task_to_f32(task : *ex_task, index : i32) : f32 { var v : f32 = 0.0; task_read_bytes(task, index, (&v) as cptr, 4); return v; }
+pub export fn ex_task_to_f64(task : *ex_task, index : i32) : f64 { var v : f64 = 0.0; task_read_bytes(task, index, (&v) as cptr, 8); return v; }
 
-export fn ex_task_to_string(task : *ex_task, index : i32) : ex_string_view {
+pub export fn ex_task_to_string(task : *ex_task, index : i32) : ex_string_view {
 	var sl = ex_slice { null, 0 };
 	task_read_bytes(task, index, (&sl) as cptr, sizeof(ex_slice) as u32);
 	return ex_string_view { sl.data as cstr, sl.length };
 }
 
-export fn ex_task_to_ptr(task : *ex_task, index : i32) : cptr {
+pub export fn ex_task_to_ptr(task : *ex_task, index : i32) : cptr {
 	var p : cptr = null;
 	task_read_bytes(task, index, (&p) as cptr, 8);
 	return p;
@@ -607,14 +607,14 @@ export fn ex_jit_slice_equal(lhs_ptr : cptr, rhs_ptr : cptr, element_size : u32,
 	return rt_slice_equal(lhs_ptr, rhs_ptr, element_size, element_kind);
 }
 
-export fn ex_runtime_set_native_resolver(maybe_rt : ?*ex_runtime, resolver : cptr, userdata : cptr) : ex_result {
+pub export fn ex_runtime_set_native_resolver(maybe_rt : ?*ex_runtime, resolver : cptr, userdata : cptr) : ex_result {
 	const rt = maybe_rt else return .EX_RESULT_INVALID_ARGUMENT;
 	rt.native_resolver = resolver;
 	rt.native_resolver_userdata = userdata;
 	return .EX_RESULT_OK;
 }
 
-export fn ex_result_string(maybe_rt : ?*ex_runtime, maybe_frame_ptr : ?*ex_call_frame, value : ex_string_view) : void {
+pub export fn ex_result_string(maybe_rt : ?*ex_runtime, maybe_frame_ptr : ?*ex_call_frame, value : ex_string_view) : void {
 	const rt = maybe_rt else return;
 	const frame_ptr = maybe_frame_ptr else return;
 	var out = ex_slice { null, 0 };
@@ -632,7 +632,7 @@ export fn ex_result_string(maybe_rt : ?*ex_runtime, maybe_frame_ptr : ?*ex_call_
 	dst_sl.* = out;
 }
 
-export fn ex_runtime_find_function(maybe_rt : ?*ex_runtime, unit_path : ex_string_view, name : ex_string_view) : i32 {
+pub export fn ex_runtime_find_function(maybe_rt : ?*ex_runtime, unit_path : ex_string_view, name : ex_string_view) : i32 {
 	const rt = maybe_rt else return -1;
 	if rt.bytecode == null { return -1; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -656,7 +656,7 @@ export fn ex_arg_read_string(maybe_frame_ptr : ?*ex_call_frame) : ex_string_view
 	return ex_string_view { sl.data as cstr, sl.length };
 }
 
-export fn ex_function_result_kind(maybe_rt : ?*ex_runtime, func_idx : u32) : ex_type_kind {
+pub export fn ex_function_result_kind(maybe_rt : ?*ex_runtime, func_idx : u32) : ex_type_kind {
 	const rt = maybe_rt else return .EX_TYPE_INVALID;
 	if rt.bytecode == null { return .EX_TYPE_INVALID; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -665,7 +665,7 @@ export fn ex_function_result_kind(maybe_rt : ?*ex_runtime, func_idx : u32) : ex_
 	return f.return_kind;
 }
 
-export fn ex_function_result_type(maybe_rt : ?*ex_runtime, func_idx : u32) : cptr {
+pub export fn ex_function_result_type(maybe_rt : ?*ex_runtime, func_idx : u32) : cptr {
 	const rt = maybe_rt else return null;
 	if rt.bytecode == null { return null; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -675,7 +675,7 @@ export fn ex_function_result_type(maybe_rt : ?*ex_runtime, func_idx : u32) : cpt
 	return element_at(bc.type_info, f.return_type_index) as cptr;
 }
 
-export fn ex_bytecode_runtime_result_kind(maybe_rt : ?*ex_runtime, function_name : ex_string_view) : ex_type_kind {
+pub export fn ex_bytecode_runtime_result_kind(maybe_rt : ?*ex_runtime, function_name : ex_string_view) : ex_type_kind {
 	const rt = maybe_rt else return .EX_TYPE_INVALID;
 	if rt.bytecode == null { return .EX_TYPE_INVALID; }
 	var bc : *ex_bytecode = from_cptr(rt.bytecode, ex_bytecode);
@@ -2147,7 +2147,7 @@ fn rt_call_fn(task : *ex_task, fn_bc : *ex_function_bc, args : cptr, args_size :
 	return res;
 }
 
-export fn ex_call(maybe_task : ?*ex_task, name : ex_string_view, args : cptr, args_size : u32) : ex_call_result {
+pub export fn ex_call(maybe_task : ?*ex_task, name : ex_string_view, args : cptr, args_size : u32) : ex_call_result {
 	const task = maybe_task else return .EX_CALL_RESULT_INVALID_ARGUMENT;
 	if task.executing or task.is_suspended { return .EX_CALL_RESULT_INVALID_STATE; }
 	var bc : *ex_bytecode = from_cptr(task.bytecode, ex_bytecode);
@@ -2156,7 +2156,7 @@ export fn ex_call(maybe_task : ?*ex_task, name : ex_string_view, args : cptr, ar
 	return rt_call_fn(task, rt_fn_ptr(bc, idx), args, args_size);
 }
 
-export fn ex_call_function(maybe_task : ?*ex_task, func_idx : u32, args : cptr, args_size : u32) : ex_call_result {
+pub export fn ex_call_function(maybe_task : ?*ex_task, func_idx : u32, args : cptr, args_size : u32) : ex_call_result {
 	const task = maybe_task else return .EX_CALL_RESULT_INVALID_ARGUMENT;
 	if task.executing or task.is_suspended { return .EX_CALL_RESULT_INVALID_STATE; }
 	var bc : *ex_bytecode = from_cptr(task.bytecode, ex_bytecode);
@@ -2164,13 +2164,13 @@ export fn ex_call_function(maybe_task : ?*ex_task, func_idx : u32, args : cptr, 
 	return rt_call_fn(task, rt_fn_ptr(bc, func_idx), args, args_size);
 }
 
-export fn ex_task_resume_suspended(maybe_task : ?*ex_task) : ex_call_result {
+pub export fn ex_task_resume_suspended(maybe_task : ?*ex_task) : ex_call_result {
 	const task = maybe_task else return .EX_CALL_RESULT_INVALID_ARGUMENT;
 	if not task.is_suspended { return .EX_CALL_RESULT_NOT_SUSPENDED; }
 	return vm_execute(task, from_cptr(task.suspended_frame.function, ex_function_bc), (&task.suspended_frame) as cptr, 0);
 }
 
-export fn ex_task_resume(maybe_task : ?*ex_task, type_ptr : cptr, data : cptr, size : u32) : ex_call_result {
+pub export fn ex_task_resume(maybe_task : ?*ex_task, type_ptr : cptr, data : cptr, size : u32) : ex_call_result {
 	const task = maybe_task else return .EX_CALL_RESULT_INVALID_ARGUMENT;
 	if task.executing { return .EX_CALL_RESULT_ALREADY_EXECUTING; }
 	if not task.is_suspended { return .EX_CALL_RESULT_NOT_SUSPENDED; }

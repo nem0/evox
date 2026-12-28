@@ -114,7 +114,7 @@ fn main() : i32 {
 	expect_i32(110);
 }
 
-fn slices_tests() : void {
+pub fn slices_tests() : void {
 	returns("RegisterAllocatorPreservesValuesAcrossCalls", "
 fn add_one(value : i32) : i32 { return value + 1; }
 fn main() : i32 {

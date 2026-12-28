@@ -5,7 +5,7 @@ struct MathCase64 { name : []const u8; expected : f64; }
 
 fn t_ImportedFunctionErrorIsNotReplacedByCallError() : void {
 	file("lib", "
-fn update() : void {
+pub fn update() : void {
 	missing();
 }
 	");
@@ -110,8 +110,8 @@ fn pi64() : f64 { return math.pi; }
 
 fn t_ImportedUntypedComptimeNumericRuntime() : void {
 	file("consts", "
-comptime pi = 3.14159265358979323846;
-comptime n = 7;
+pub comptime pi = 3.14159265358979323846;
+pub comptime n = 7;
 	");
 	load("
 import \"consts\" as c
@@ -136,7 +136,7 @@ fn t_RootFileNameMatchesImportWithoutExtension() : void {
 	file("other", "
 import \"root\" as root
 
-fn stats(kind : root.Kind) : i32 {
+pub fn stats(kind : root.Kind) : i32 {
 	match kind {
 		case .A: return 1;
 		case .B: return 2;
@@ -148,7 +148,7 @@ fn stats(kind : root.Kind) : i32 {
 	load("
 import \"other\" as other
 
-enum Kind { A, B }
+pub enum Kind { A, B }
 
 fn get(kind : Kind) : i32 {
 	return other.stats(kind);
@@ -163,7 +163,7 @@ fn main() : i32 {
 	expect_i32(2);
 }
 
-fn import_tests() : void {
+pub fn import_tests() : void {
 	rejects("MissingImportFails", "
 import \"missing\"
 
@@ -185,7 +185,7 @@ fn main() : i32 {
 	", "main", 100);
 
 	file("a", "
-var value : i32 = 0;
+pub var value : i32 = 0;
 	");
 	compiles("UnaliasedImportedVariableIsAssignable", "
 import \"a\"
@@ -196,7 +196,7 @@ fn main() : void {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
@@ -210,12 +210,12 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
@@ -229,7 +229,7 @@ fn main() : i32 {
 	");
 
 	file("math", "
-fn foo() : i32 {
+pub fn foo() : i32 {
 	return 2;
 }
 	");
@@ -246,7 +246,7 @@ fn main() : i32 {
 	");
 
 	file("math", "
-const value : i32 = 2;
+pub const value : i32 = 2;
 	");
 	rejects("UnaliasedImportCollidesWithLocalVariableUse", "
 import \"math\"
@@ -259,7 +259,7 @@ fn main() : i32 {
 	");
 
 	file("math", "
-fn foo() : i32 {
+pub fn foo() : i32 {
 	return 2;
 }
 	");
@@ -276,12 +276,12 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
@@ -296,12 +296,12 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
@@ -316,7 +316,7 @@ fn main() : i32 {
 	");
 
 	file("a", "
-enum Color : u8 { RED }
+pub enum Color : u8 { RED }
 	");
 	rejects("AliasedUnknownEnumMemberAtCompileTimeFails", "
 import \"a\" as a
@@ -327,7 +327,7 @@ fn main() : void {}
 	");
 
 	file("a", "
-enum Color : u8 { BLUE }
+pub enum Color : u8 { BLUE }
 	");
 	rejects("TypeNameAlsoDeclaredInImportIsAmbiguous", "
 import \"a\"
@@ -339,7 +339,7 @@ fn main() : void {}
 	");
 
 	file("a", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 	");
 	returns("ImportConst", "
 import \"a\" as x
@@ -350,7 +350,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("native", "
-extern struct Padded {
+pub extern struct Padded {
 	a : i8;
 	b : i64;
 }
@@ -365,7 +365,7 @@ fn main() : i64 {
 	", "main", 42);
 
 	file("a", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 	");
 	rejects("QualifiedNonFunctionCallFails", "
 import \"a\" as a
@@ -382,10 +382,10 @@ fn main() : i32 {
 	file("a", "
 import \"b\" as helper
 
-fn get() : i32 { return helper.value; }
+pub fn get() : i32 { return helper.value; }
 	");
 	file("b", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 	");
 	rejects("UnaliasedImportDoesNotLeakItsOwnImportAliases", "
 import \"a\"
@@ -398,10 +398,10 @@ fn main() : i32 {
 	file("a", "
 import \"b\" as helper
 
-fn get() : i32 { return helper.value; }
+pub fn get() : i32 { return helper.value; }
 	");
 	file("b", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 	");
 	rejects("UnaliasedImportAliasMemberInStructLiteralDoesNotCrash", "
 import \"a\"
@@ -416,20 +416,20 @@ fn main() : i32 {
 
 	file("a", "
 import \"base\"
-fn get_value() : i32 {
+pub fn get_value() : i32 {
 	return value;
 }
 	");
 	file("b", "
 import \"base\"
-fn get_value() : i32 {
+pub fn get_value() : i32 {
 	return value;
 }
 	");
 	file("base", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 
-fn foo() : void {}
+pub fn foo() : void {}
 	");
 	compiles("DiamondImportTypechecks", "
 import \"a\" as a
@@ -441,12 +441,12 @@ fn main() : i32 {
 	");
 
 	file("a", "
-fn one() : i32 {
+pub fn one() : i32 {
 	return 1;
 }
 	");
 	file("b", "
-fn two() : i32 {
+pub fn two() : i32 {
 	return 2;
 }
 	");
@@ -460,7 +460,7 @@ fn main() : i32 {
 	");
 
 	file("lib", "
-fn get_value() : i32 {
+pub fn get_value() : i32 {
 	return 42;
 }
 	");
@@ -475,11 +475,11 @@ fn main() : i32 {
 	file("a", "
 import \"b\"
 
-fn use_a() : void {
+pub fn use_a() : void {
 }
 	");
 	file("b", "
-fn get_value() : i32 {
+pub fn get_value() : i32 {
 	return 42;
 }
 	");
@@ -492,9 +492,9 @@ fn main() : i32 {
 	");
 
 	file("core:imgui", "
-fn textUnformatted(text : []const u8) : void {}
-fn button(label : []const u8) : bool { return false; }
-fn endWindow() : void {}
+pub fn textUnformatted(text : []const u8) : void {}
+pub fn button(label : []const u8) : bool { return false; }
+pub fn endWindow() : void {}
 	");
 	rejects("ImportAliasMissingMemberReportsMemberName", "
 import \"core:imgui\" as imgui
@@ -505,12 +505,12 @@ fn main() : void {
 	");
 
 	file("b", "
-fn get_value() : i32 {
+pub fn get_value() : i32 {
 	return value;
 }
 	");
 	file("c", "
-const value : i32 = 42;
+pub const value : i32 = 42;
 	");
 	rejects("ImportsAreNotTransitiveAcrossModules", "
 import \"b\" as b
@@ -524,10 +524,10 @@ fn main() : i32 {
 	file("a", "
 import \"b\"
 
-fn load() : i32 { return 1; }
+pub fn load() : i32 { return 1; }
 	");
 	file("b", "
-fn load() : i32 { return 2; }
+pub fn load() : i32 { return 2; }
 	");
 	compiles("ImportAliasDoesNotReExportImportedSymbols", "
 import \"a\" as a
@@ -538,10 +538,10 @@ fn main() : i32 {
 	");
 
 	file("a", "
-fn foo() : i32 { return 1; }
+pub fn foo() : i32 { return 1; }
 	");
 	file("b", "
-fn foo() : i32 { return 2; }
+pub fn foo() : i32 { return 2; }
 	");
 	rejects("ImportSymbolCollisionFails", "
 import \"a\"
@@ -554,14 +554,14 @@ fn main() : i32 {
 	file("a", "
 import \"b\"
 
-fn use_a() : void {
+pub fn use_a() : void {
 }
 	");
 	file("b", "
 import \"c\"
 	");
 	file("c", "
-struct C {
+pub struct C {
 	x : i32;
 }
 	");
@@ -574,12 +574,12 @@ fn main() : void {
 	");
 
 	file("math_a", "
-fn one() : i32 {
+pub fn one() : i32 {
 	return 1;
 }
 	");
 	file("math_b", "
-fn two() : i32 {
+pub fn two() : i32 {
 	return 2;
 }
 	");
@@ -595,14 +595,14 @@ fn main() : i32 {
 	file("a", "
 import \"b\" as b
 
-fn in_a() : i32 {
+pub fn in_a() : i32 {
 	return b.in_b();
 }
 	");
 	file("b", "
 import \"a\"
 
-fn in_b() : i32 {
+pub fn in_b() : i32 {
 	return 2;
 }
 	");
@@ -617,21 +617,21 @@ fn main() : i32 {
 	file("a", "
 import \"b\" as b
 
-fn value() : i32 {
+pub fn value() : i32 {
 	return b.value();
 }
 	");
 	file("b", "
 import \"c\" as c
 
-fn value() : i32 {
+pub fn value() : i32 {
 	return c.value();
 }
 	");
 	file("c", "
 import \"a\" as a
 
-fn value() : i32 {
+pub fn value() : i32 {
 	return 3;
 }
 	");
@@ -646,19 +646,19 @@ fn main() : i32 {
 	file("a", "
 import \"b\" as b
 
-struct AValue {
+pub struct AValue {
 	value : i32;
 }
 
-fn read() : AValue {
+pub fn read() : AValue {
 	return AValue { b.value };
 }
 	");
 	file("b", "
 import \"a\" as a
 
-const value : i32 = 7;
-fn read_a(v : a.AValue) : i32 {
+pub const value : i32 = 7;
+pub fn read_a(v : a.AValue) : i32 {
 	return v.value;
 }
 	");
@@ -672,11 +672,11 @@ fn main() : i32 {
 
 	file("a", "
 import \"b\" as b
-comptime value : i32 = b.value;
+pub comptime value : i32 = b.value;
 	");
 	file("b", "
 import \"a\" as a
-comptime value : i32 = a.value;
+pub comptime value : i32 = a.value;
 	");
 	rejects("CyclicComptimeDefinitionStillFails", "
 import \"a\"
@@ -689,16 +689,16 @@ fn main() : i32 {
 	// e.destroy() = 2 (qualified), x.destroy() = 7 (method syntax prefers the
 	// receiver type's unit), destroy(x) = 3 (plain call stays lexical)
 	file("entity_mod", "
-struct Entity {
+pub struct Entity {
 	id : i32;
 }
 
-fn destroy(x : Entity) : i32 {
+pub fn destroy(x : Entity) : i32 {
 	return x.id;
 }
 	");
 	file("helper_mod", "
-fn destroy() : i32 {
+pub fn destroy() : i32 {
 	return 2;
 }
 	");
@@ -718,11 +718,11 @@ fn main() : i32 {
 
 	// x.destroy() binds to entity_mod.destroy (receiver's unit), not the local fn
 	file("entity_mod", "
-struct Entity {
+pub struct Entity {
 	id : i32;
 }
 
-fn destroy(x : Entity) : i32 {
+pub fn destroy(x : Entity) : i32 {
 	return x.id;
 }
 	");
@@ -740,7 +740,7 @@ fn main() : i32 {
 	", "main", 7);
 
 	file("entity_mod", "
-struct Entity {
+pub struct Entity {
 	id : i32;
 }
 	");
@@ -758,14 +758,14 @@ fn main() : i32 {
 	");
 
 	file("entity_mod", "
-struct Entity {
+pub struct Entity {
 	id : i32;
 }
 	");
 	file("helper_mod", "
 import \"entity_mod\" as entity
 
-fn destroy(x : entity.Entity) : i32 {
+pub fn destroy(x : entity.Entity) : i32 {
 	return x.id;
 }
 	");
@@ -781,11 +781,11 @@ fn main() : i32 {
 
 	file("world", "
 import \"entity\"
-struct World { world : i32; }
-extern fn createEntity(w : World) : Entity;
+pub struct World { world : i32; }
+pub extern fn createEntity(w : World) : Entity;
 	");
 	file("entity", "
-struct Entity { index : i32; }
+pub struct Entity { index : i32; }
 	");
 	compiles("ImportAliasEntityResolution", "
 import \"world\" as world
@@ -799,11 +799,11 @@ fn main() : i32 {
 	");
 
 	file("entity", "
-struct Entity {
+pub struct Entity {
 	value : i32;
 }
 
-fn add(entity : Entity, amount : i32) : i32 {
+pub fn add(entity : Entity, amount : i32) : i32 {
 	return entity.value + amount;
 }
 	");
@@ -819,10 +819,10 @@ fn main() : i32 {
 	");
 
 	file("a", "
-extern fn foo() : i32;
+pub extern fn foo() : i32;
 	");
 	file("b", "
-extern fn foo() : i32;
+pub extern fn foo() : i32;
 	");
 	rejects("ImportExternFnDuplicateUsed", "
 import \"a\"
@@ -834,10 +834,10 @@ fn main() : i32 {
 	");
 
 	file("a", "
-extern fn foo() : i32;
+pub extern fn foo() : i32;
 	");
 	file("b", "
-extern fn foo() : i32;
+pub extern fn foo() : i32;
 	");
 	compiles("ImportExternFnDuplicateNotUsed", "
 import \"a\"
@@ -847,10 +847,10 @@ fn main() : i32 { return 0; }
 	");
 
 	file("world", "
-extern fn createEntity() : Entity;
+pub extern fn createEntity() : Entity;
 	");
 	file("entity", "
-struct Entity { index : i32; }
+pub struct Entity { index : i32; }
 	");
 	rejects("ImportAliasExternFnReturnTypeRequiresDirectImport", "
 import \"entity\" as entity
@@ -863,12 +863,12 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
@@ -886,12 +886,12 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-fn sum(v : Vec2, offset : i32) : i32 {
+pub fn sum(v : Vec2, offset : i32) : i32 {
 	return v.x + v.y + offset;
 }
 	");
@@ -909,20 +909,20 @@ fn main() : i32 {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
 	file("state", "
-enum State {
+pub enum State {
 	Idle,
 	Running
 }
-fn is_running(state : State) : bool {
+pub fn is_running(state : State) : bool {
 	return state == .Running;
 }
 	");
@@ -942,9 +942,9 @@ fn main() : i32 {
 	// A local fn whose first parameter cannot take the UFCS receiver must not
 	// shadow the same-named fn from the receiver type's unit.
 	file("arr", "
-struct Array { size : isize; }
+pub struct Array { size : isize; }
 
-fn init(array : Array) : void {}
+pub fn init(array : Array) : void {}
 	");
 	compiles("UfcsNotShadowedByLocalFunctionWithSameName", "
 import \"arr\" as arr
@@ -960,7 +960,7 @@ fn main() : void {
 
 	// an array comptime of another unit can be indexed and measured through the namespace (it needs an address, not only a value)
 	file("a", "
-comptime values : [3]i32 = [10, 20, 30];
+pub comptime values : [3]i32 = [10, 20, 30];
 	");
 	returns("ImportedComptimeArrayIndexAndLength", "
 import \"a\" as x
@@ -971,8 +971,8 @@ fn main() : i32 {
 	", "main", 320);
 
 	file("a", "
-struct Step { name : []const u8; n : i32; }
-comptime steps = [
+pub struct Step { name : []const u8; n : i32; }
+pub comptime steps = [
 	Step { \"ab\", 5 },
 	Step { \"cde\", 7 }
 ];
@@ -987,7 +987,7 @@ fn main() : i32 {
 	", "main", 9);
 
 	file("a", "
-enum Color : u8 { RED, GREEN, BLUE }
+pub enum Color : u8 { RED, GREEN, BLUE }
 	");
 	returns("AliasedEnumMemberAtCompileTime", "
 import \"a\" as a
@@ -1004,7 +1004,19 @@ fn main() : i32 {
 	t_ImportedFunctionErrorIsNotReplacedByCallError();
 	end();
 	begin("ImportResolverRejectsImportFails");
-	t_ImportResolverRejectsImportFails();
+	t_PrivateDeclarationsAreNotImported();
+	end();
+	begin("CoreMathImportRuntime");
+		t_PrivateNameIsReported();
+	end();
+	begin("CoreMathImportRuntime");
+		t_PrivateNamesDoNotCollide();
+	end();
+	begin("CoreMathImportRuntime");
+		t_OnlyDeclarationsCanBePub();
+	end();
+	begin("CoreMathImportRuntime");
+		t_ImportResolverRejectsImportFails();
 	end();
 	begin("CoreMathImportRuntime");
 	t_CoreMathImportRuntime();
@@ -1017,8 +1029,8 @@ fn main() : i32 {
 	end();
 
 	file("win_impl", "
-struct Handle { id : i32; }
-fn open() : Handle { return Handle { 42 }; }
+pub struct Handle { id : i32; }
+pub fn open() : Handle { return Handle { 42 }; }
 	");
 	returns("DefConditionalImportTernarySkipsUnselected", "
 enum Target { Windows, Wasm }
@@ -1034,7 +1046,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("fast_impl", "
-fn compute(x : i32) : i32 { return x * 2; }
+pub fn compute(x : i32) : i32 { return x * 2; }
 	");
 	returns("DefConditionalImportPathExpression", "
 def USE_FAST = true;
@@ -1046,11 +1058,11 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("dep_leaf", "
-fn leaf() : i32 { return 7; }
+pub fn leaf() : i32 { return 7; }
 	");
 	file("dep_mid", "
 import \"dep_leaf\" as l
-fn mid() : i32 { return l.leaf() * 6; }
+pub fn mid() : i32 { return l.leaf() * 6; }
 	");
 	returns("DefImportLoadsTransitiveDependencies", "
 def m = import(\"dep_mid\");
@@ -1075,7 +1087,7 @@ fn main() : i32 {
 	", "main", 1);
 
 	file("linux_impl", "
-fn answer() : i32 { return 99; }
+pub fn answer() : i32 { return 99; }
 	");
 	target_os = 1;
 	returns("TargetLinuxSelectsLinuxBranch", "
@@ -1109,4 +1121,59 @@ fn main() : i32 {
 	return target.os == .Linux ? 99 : 0;
 }
 	");
+}
+
+const private_library = "
+struct Hidden { x : i32; }
+enum Mode { A }
+def limit = 3;
+const fixed = 4;
+var counter : i32 = 0;
+fn secret() : i32 { return 1; }
+pub struct Box { x : i32; }
+operator -(a : Box, b : Box) : Box { return Box { a.x - b.x }; }
+fn peek(b : Box) : i32 { return b.x; }
+pub fn visible() : i32 { return secret() + limit + fixed; }
+";
+
+fn private_is_rejected(source : []const u8) : void {
+	file("lib", private_library);
+	print_diagnostics = false;
+	must_reject(source);
+	print_diagnostics = true;
+}
+
+fn t_PrivateDeclarationsAreNotImported() : void {
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tvar h : Hidden = undefined;\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tconst m = Mode.A;\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tconst n = limit;\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tconst n = fixed;\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tcounter = 1;\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\t_ = secret();\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tconst b = Box { 1 } - Box { 2 };\n}\n");
+	private_is_rejected("import \"lib\"\nfn main() : void {\n\tconst b = Box { 1 }; _ = b.peek();\n}\n");
+}
+
+fn t_PrivateNameIsReported() : void {
+	file("lib", private_library);
+	print_diagnostics = false;
+	must_reject("import \"lib\" as lib\nfn main() : void { _ = lib.secret(); }");
+	print_diagnostics = true;
+	check(diagnosed("secret is private to lib, declare it pub to use it here"), "the private function is not reported");
+}
+
+fn t_PrivateNamesDoNotCollide() : void {
+	file("lib", private_library);
+	returns("PrivateNamesDoNotCollide", "
+import \"lib\"
+fn secret() : i32 { return 100; }
+fn main() : i32 { return secret() + visible(); }
+	", "main", 108);
+}
+
+fn t_OnlyDeclarationsCanBePub() : void {
+	print_diagnostics = false;
+	must_reject("pub import \"std:math\"\nfn main() : void {}");
+	must_reject("fn main() : void { pub var x = 1; }");
+	print_diagnostics = true;
 }

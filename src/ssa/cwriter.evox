@@ -4,17 +4,17 @@ import "std:mem" as mem
 import "capi_types"
 import "base"
 
-struct CWriter {
+pub struct CWriter {
 	arena : *ex_arena;
 	buf : []u8;
 	size : i64;
 }
 
-fn cw_text(w : *const CWriter) : []const u8 {
+pub fn cw_text(w : *const CWriter) : []const u8 {
 	return w.buf[0:w.size];
 }
 
-fn cw_init_cap(w : *CWriter, arena : *ex_arena, initial_cap : i64) : void {
+pub fn cw_init_cap(w : *CWriter, arena : *ex_arena, initial_cap : i64) : void {
 	const cap = initial_cap > 64 ? initial_cap : 64;
 	w.arena = arena;
 	w.size = 0;
@@ -38,13 +38,13 @@ fn cw_reserve(w : *CWriter, extra : i64) : void {
 	if needed > (w.buf.length as i64) { cw_grow(w, needed); }
 }
 
-fn put_byte(w : *CWriter, c : u8) : void {
+pub fn put_byte(w : *CWriter, c : u8) : void {
 	cw_reserve(w, 1);
 	w.buf[w.size] = c;
 	w.size += 1;
 }
 
-fn put_view(w : *CWriter, text : []const u8) : void {
+pub fn put_view(w : *CWriter, text : []const u8) : void {
 	if text.length <= 0 { return; }
 	const length = text.length as i64;
 	cw_reserve(w, length);
@@ -52,16 +52,16 @@ fn put_view(w : *CWriter, text : []const u8) : void {
 	w.size += length;
 }
 
-fn put(w : *CWriter, text : []const u8) : void { put_view(w, text); }
+pub fn put(w : *CWriter, text : []const u8) : void { put_view(w, text); }
 
-fn nl(w : *CWriter) : void { put_byte(w, '\n'); }
+pub fn nl(w : *CWriter) : void { put_byte(w, '\n'); }
 
-fn ln(w : *CWriter, text : []const u8) : void {
+pub fn ln(w : *CWriter, text : []const u8) : void {
 	put(w, text);
 	nl(w);
 }
 
-fn put_u64(w : *CWriter, value : u64) : void {
+pub fn put_u64(w : *CWriter, value : u64) : void {
 	if value < 10 {
 		put_byte(w, (48 + value) as u8);
 		return;
@@ -101,7 +101,7 @@ fn put_u64(w : *CWriter, value : u64) : void {
 	w.size += count;
 }
 
-fn put_i64(w : *CWriter, value : i64) : void {
+pub fn put_i64(w : *CWriter, value : i64) : void {
 	if value >= 0 {
 		put_u64(w, value as u64);
 		return;
@@ -110,9 +110,9 @@ fn put_i64(w : *CWriter, value : i64) : void {
 	put_u64(w, ((-(value + 1)) as u64) + 1);
 }
 
-fn put_u32(w : *CWriter, value : u32) : void { put_u64(w, value as u64); }
+pub fn put_u32(w : *CWriter, value : u32) : void { put_u64(w, value as u64); }
 
-fn put_hex(w : *CWriter, value : u64, width : i32) : void {
+pub fn put_hex(w : *CWriter, value : u64, width : i32) : void {
 	if width <= 0 { return; }
 	const n = width as i64;
 	cw_reserve(w, n);

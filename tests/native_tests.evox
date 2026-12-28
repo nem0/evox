@@ -363,12 +363,12 @@ fn main() : i32 {
 
 fn t_ExternImport() : void {
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
 
-extern fn sum(v : Vec2) : i32;
+pub extern fn sum(v : Vec2) : i32;
 	");
 	native("sum", native_add as cptr);
 	load("
@@ -389,10 +389,10 @@ fn main() : i32 {
 
 fn t_ExternFnSecondImportCorrectIndex() : void {
 	file("lib_a", "
-extern fn add(x : i32, y : i32) : i32;
+pub extern fn add(x : i32, y : i32) : i32;
 	");
 	file("lib_b", "
-extern fn mul(x : i32, y : i32) : i32;
+pub extern fn mul(x : i32, y : i32) : i32;
 	");
 	native_in("lib_a", "add", native_add as cptr);
 	native_in("lib_b", "mul", native_mul as cptr);
@@ -469,7 +469,7 @@ fn main() : i32 {
 	expect_i32(110);
 }
 
-fn native_tests() : void {
+pub fn native_tests() : void {
 	begin("StructExtern");
 	t_StructExtern();
 	end();

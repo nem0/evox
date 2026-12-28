@@ -20,13 +20,15 @@ import "check/operators"
 import "check/call"
 import "check/stmt"
 
+def COMPTIME_STACK_SIZE = 1048576;
+
 // Compile-time calls and template instantiations recurse on the compiler's own stack. How much a level
 // takes depends on the code in it, so what is left of the stack is checked rather than the depth. A
 // part is kept for whatever runs between two checks: walking a type which the recursion built takes
 // more the deeper it got, so the part is relative to the size of the stack.
 def MIN_STACK_MARGIN = 131072;
 
-fn abort_comptime(c : *Checker, token : Token, message : []const u8) : void {
+pub fn abort_comptime(c : *Checker, token : Token, message : []const u8) : void {
 	if c.comptime_aborted { return; }
 	c.comptime_aborted = true;
 	// Hitting a limit is fatal even during a speculative, diagnostics-suppressed fold.
@@ -36,7 +38,7 @@ fn abort_comptime(c : *Checker, token : Token, message : []const u8) : void {
 	c.suppress_errors = previous;
 }
 
-fn out_of_stack(c : *Checker, token : Token) : bool {
+pub fn out_of_stack(c : *Checker, token : Token) : bool {
 	var left : u64 = 0;
 	var size : u64 = 0;
 	os.stack_limits(&left, &size);
@@ -67,7 +69,7 @@ fn reserve_comptime_bytes(c : *Checker, size : u64) : ?*u8 {
 	return result;
 }
 
-fn copy_comptime_value(c : *Checker, value_type : *ResolvedType, bytes : cptr, size : u32) : ComptimeValue {
+pub fn copy_comptime_value(c : *Checker, value_type : *ResolvedType, bytes : cptr, size : u32) : ComptimeValue {
 	var value = reserve_comptime_bytes(c, size as u64) else { return no_value(); };
 	_ = store_bytes(value, bytes, size);
 	return value_of(value_type, value);
@@ -93,18 +95,18 @@ fn untyped_float_result(c : *Checker, value : f64) : ComptimeValue {
 	return primitive_value(c, .UNTYPED_FLOAT, (&bits) as cptr);
 }
 
-fn make_comptime_enum_result(c : *Checker, value_type : *ResolvedType, value : u64) : ComptimeValue {
+pub fn make_comptime_enum_result(c : *Checker, value_type : *ResolvedType, value : u64) : ComptimeValue {
 	var bits = value;
 	return copy_comptime_value(c, value_type, (&bits) as cptr, type_byte_size(value_type));
 }
 
-fn enum_member_value(en : *EnumResolvedType, index : i32) : u64 {
+pub fn enum_member_value(en : *EnumResolvedType, index : i32) : u64 {
 	if index >= 0 and index < en.decl.cached_values.size { return en.decl.cached_values.get(index); }
 	return index as u64;
 }
 
 // The comptime value stored at `bytes`; a stored type is the type itself.
-fn value_at(value_type : *ResolvedType, bytes : *u8) : ComptimeValue {
+pub fn value_at(value_type : *ResolvedType, bytes : *u8) : ComptimeValue {
 	if value_type.kind != .META { return value_of(value_type, bytes); }
 	return type_value(read_type(bytes));
 }
@@ -124,7 +126,7 @@ fn write_comptime_value(destination : *u8, t : *ResolvedType, value : ComptimeVa
 	copy_bytes(destination, bytes_of(value), type_byte_size(t));
 }
 
-fn comptime_value_matches_expected(c : *Checker, value : ComptimeValue, optional : ?*ResolvedType) : bool {
+pub fn comptime_value_matches_expected(c : *Checker, value : ComptimeValue, optional : ?*ResolvedType) : bool {
 	const expected = optional else return value.kind == .TYPE;
 	if expected.kind == .META { return value.kind == .TYPE; }
 	if value.kind == .TYPE { return false; }
@@ -203,7 +205,7 @@ fn coerce_to_union(c : *Checker, value : ComptimeValue, target : *ResolvedType) 
 	return value_of(target, bytes);
 }
 
-fn coerce_comptime_value(c : *Checker, value : ComptimeValue, target : *ResolvedType) : ComptimeValue {
+pub fn coerce_comptime_value(c : *Checker, value : ComptimeValue, target : *ResolvedType) : ComptimeValue {
 	if value.value_type == target { return value; }
 	if target.kind == .NULLABLE { return coerce_to_nullable(c, value, target); }
 	if target.kind == .UNION { return coerce_to_union(c, value, target); }
@@ -216,14 +218,14 @@ fn coerce_comptime_value(c : *Checker, value : ComptimeValue, target : *Resolved
 	return no_value();
 }
 
-fn as_type_value(c : *Checker, result : ComptimeValue, token : Token) : ?*ResolvedType {
+pub fn as_type_value(c : *Checker, result : ComptimeValue, token : Token) : ?*ResolvedType {
 	if result.kind == .FAILURE { return no_type(); }
 	if result.kind == .TYPE { return resolved_or_null(result.value_type); }
 	error_format(c, token, `Expected a type, got a value of type {result.value_type}`);
 	return no_type();
 }
 
-fn eval_type(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings) : ?*ResolvedType {
+pub fn eval_type(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings) : ?*ResolvedType {
 	return as_type_value(c, eval_comptime(c, unit, expr, ctx, bindings, no_frame(), no_type()), expr.token);
 }
 
@@ -231,7 +233,7 @@ fn eval_type_in(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Function
 	return as_type_value(c, eval_comptime(c, unit, expr, ctx, bindings, frame, no_type()), expr.token);
 }
 
-fn eval_quietly(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : ComptimeValue {
+pub fn eval_quietly(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : ComptimeValue {
 	c.suppress_errors += 1;
 	const value = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type());
 	c.suppress_errors -= 1;
@@ -246,7 +248,7 @@ fn eval_quietly_in(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 }
 
 // Folds `expr` without diagnostics into expr.comptime_value, if it folds.
-fn fold_into(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : void {
+pub fn fold_into(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : void {
 	c.suppress_errors += 1;
 	const saved = c.comptime_stack_used;
 	const folded = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type());
@@ -272,11 +274,11 @@ fn int_value_of(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64
 	return true;
 }
 
-fn eval_comptime_int_value(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64) : bool {
+pub fn eval_comptime_int_value(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64) : bool {
 	return int_value_of(c, unit, expr, out_value, no_bindings(), no_context());
 }
 
-fn check_expr_for_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, target : ?*ResolvedType) : ?*ResolvedType {
+pub fn check_expr_for_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, target : ?*ResolvedType) : ?*ResolvedType {
 	var t = check_expr(c, unit, ctx, expr, target) else { return no_type(); };
 	var mutable_slice = false;
 	if const wanted = target { mutable_slice = wanted.kind == .SLICE and not cast(wanted, SliceResolvedType).is_const; }
@@ -298,7 +300,7 @@ fn check_expr_for_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 }
 
 // `sizeof(T)` / `alignof(T)`.
-fn resolve_sizeof_value(c : *Checker, unit : *Unit, sz : *SizeofExpression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings) : bool {
+pub fn resolve_sizeof_value(c : *Checker, unit : *Unit, sz : *SizeofExpression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings) : bool {
 	const operand = eval_comptime(c, unit, sz.type_expr, ctx, bindings, no_frame(), no_type());
 	if failed(operand) { return false; }
 	var measured = as_type_value(c, operand, sz.type_expr.token) else { return false; };
@@ -540,7 +542,7 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 			if ctx != null { is_local = find_local(ctx, name) != null; }
 			if not is_local {
 				if ref.ambiguous { error_ambiguous(c, unit, call.callee.token, name); }
-				else { error_name(c, call.callee.token, "Unknown symbol ", name); }
+				else if not report_private(c, unit, call.callee.token, "", name, no_type()) { error_name(c, call.callee.token, "Unknown symbol ", name); }
 			}
 		}
 		return no_value();
@@ -704,7 +706,9 @@ fn eval_member(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionC
 	}
 	const ref = resolve_symbol(c, unit, qualifier, member.name.value, .CHECKED, no_type());
 	if not symbol_found(ref) {
-		error_name(c, expr.token, "Unknown symbol ", member.name.value);
+		if not report_private(c, unit, expr.token, qualifier, member.name.value, no_type()) {
+			error_name(c, expr.token, "Unknown symbol ", member.name.value);
+		}
 		return no_value();
 	}
 	if symbol_of(ref).kind != .COMPTIME {
@@ -801,18 +805,18 @@ fn eval_bracket(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Function
 	return no_value();
 }
 
-fn is_signed_integer_kind(kind : TypeKind) : bool {
+pub fn is_signed_integer_kind(kind : TypeKind) : bool {
 	return kind == .I8 or kind == .I16 or kind == .I32 or kind == .I64 or kind == .ISIZE or kind == .UNTYPED_INT;
 }
 
-fn read_raw(p : *u8, size : u32) : u64 {
+pub fn read_raw(p : *u8, size : u32) : u64 {
 	var raw : u64 = 0;
 	read_bytes(p, (&raw) as cptr, size as i64);
 	return raw;
 }
 
 // A negative signed count is reported separately so that it is treated as over-wide.
-fn comptime_shift_count(value : ComptimeValue, negative : *bool) : u64 {
+pub fn comptime_shift_count(value : ComptimeValue, negative : *bool) : u64 {
 	const size = type_byte_size(value.value_type);
 	var raw = read_raw(bytes_of(value), size);
 	negative.* = false;
@@ -826,7 +830,7 @@ fn comptime_shift_count(value : ComptimeValue, negative : *bool) : u64 {
 }
 
 // Counts >= the bit width are defined: `<<` and logical `>>` give 0, arithmetic `>>` 0 or -1.
-fn comptime_shift(left : bool, is_signed : bool, size : u32, raw_in : u64, negative_count : bool, count : u64) : u64 {
+pub fn comptime_shift(left : bool, is_signed : bool, size : u32, raw_in : u64, negative_count : bool, count : u64) : u64 {
 	const width = (size * 8) as u64;
 	const all : u64 = 0xffffffffffffffff;
 	const mask = size >= 8 ? all : ((1 as u64) << width) - 1;
@@ -1269,7 +1273,9 @@ fn eval_identifier(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 		return no_value();
 	}
 	if not symbol_found(ref) {
-		error_name(c, token, "Unknown symbol ", id.base.token.value);
+		if not report_private(c, unit, token, "", id.base.token.value, no_type()) {
+			error_name(c, token, "Unknown symbol ", id.base.token.value);
+		}
 		return no_value();
 	}
 	const symbol = symbol_of(ref);
@@ -1300,7 +1306,7 @@ fn eval_identifier(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 	return copy_comptime_value(c, symbol.resolved_type, symbol_bytes, symbol.comptime_byte_size);
 }
 
-fn eval_comptime(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame, hint : ?*ResolvedType) : ComptimeValue {
+pub fn eval_comptime(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame, hint : ?*ResolvedType) : ComptimeValue {
 	if reserve_comptime_bytes(c, 0) == null or out_of_stack(c, expr.token) { return no_value(); }
 	match expr.kind {
 		case .CONSTANT:

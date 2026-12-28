@@ -381,7 +381,7 @@ fn t_SsaPruneRegionValuesPreservesUncompactedTerminatorOperands() : void {
 	}
 }
 
-fn ssa_ir_tests() : void {
+pub fn ssa_ir_tests() : void {
 	begin("ComptimeFunctionParameterCallIsDirect");
 	t_ComptimeFunctionParameterCallIsDirect();
 	end();

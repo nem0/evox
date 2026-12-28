@@ -5,17 +5,17 @@ import "base"
 import "capi_types"
 
 // Heap allocated, so it can outlive any arena. Free with buf_free.
-struct Buffer {
+pub struct Buffer {
 	buf : []u8;
 	size : i64;
 }
 
-fn buf_text(b : *const Buffer) : []const u8 {
+pub fn buf_text(b : *const Buffer) : []const u8 {
 	if b.size == 0 { return ""; }
 	return b.buf[0:b.size];
 }
 
-fn buf_reserve(b : *Buffer, needed : i64) : void {
+pub fn buf_reserve(b : *Buffer, needed : i64) : void {
 	if needed <= (b.buf.length as i64) { return; }
 	var capacity : i64 = (b.buf.length as i64) < 64 ? 64 : b.buf.length as i64;
 	while capacity < needed { capacity *= 2; }
@@ -26,19 +26,19 @@ fn buf_reserve(b : *Buffer, needed : i64) : void {
 	b.buf = memory as []u8;
 }
 
-fn buf_add(b : *Buffer, text : []const u8) : void {
+pub fn buf_add(b : *Buffer, text : []const u8) : void {
 	if text.length == 0 { return; }
 	buf_reserve(b, b.size + (text.length as i64));
 	mem.memcpy(b.buf[b.size : b.size + (text.length as i64)] as []byte, text as []const byte);
 	b.size += text.length as i64;
 }
 
-fn buf_add_char(b : *Buffer, c : u8) : void {
+pub fn buf_add_char(b : *Buffer, c : u8) : void {
 	var one : [1]u8 = [c];
 	buf_add(b, one[0:1]);
 }
 
-fn buf_add_int(b : *Buffer, value : i64) : void {
+pub fn buf_add_int(b : *Buffer, value : i64) : void {
 	var digits : [24]u8 = undefined;
 	var i : i32 = 24;
 	var v : u64 = value < 0 ? (0 as u64) - (value as u64) : value as u64;
@@ -53,26 +53,26 @@ fn buf_add_int(b : *Buffer, value : i64) : void {
 }
 
 // Replaces the contents. `text` must not point into the buffer.
-fn buf_set(b : *Buffer, text : []const u8) : void {
+pub fn buf_set(b : *Buffer, text : []const u8) : void {
 	b.size = 0;
 	buf_add(b, text);
 }
 
 // Removes `count` bytes from the front.
-fn buf_consume(b : *Buffer, count : i64) : void {
+pub fn buf_consume(b : *Buffer, count : i64) : void {
 	const rest = b.size - count;
 	if rest > 0 { mem.memmove(b.buf[0:rest] as []byte, b.buf[count : count + rest] as []byte); }
 	b.size = rest > 0 ? rest : 0;
 }
 
-fn buf_free(b : *Buffer) : void {
+pub fn buf_free(b : *Buffer) : void {
 	if b.buf.length > 0 { mem.free(b.buf as []byte); }
 	b.buf = zero;
 	b.size = 0;
 }
 
 // Appends `text` as a quoted JSON string.
-fn buf_add_quoted(b : *Buffer, text : []const u8) : void {
+pub fn buf_add_quoted(b : *Buffer, text : []const u8) : void {
 	const hex = "0123456789abcdef";
 	buf_add_char(b, '"');
 	for c in text {
@@ -102,7 +102,7 @@ enum JsonKind : u8 {
 	OBJECT
 }
 
-struct Json {
+pub struct Json {
 	kind : JsonKind;
 	boolean : bool;
 	number : i64;       // the integer part of a number
@@ -316,13 +316,13 @@ fn json_parse_value(p : *JsonParser) : ?*Json {
 }
 
 // Null if `source` is not valid JSON. The result refers to `source` and `arena`.
-fn json_parse(source : []const u8, arena : *ex_arena) : ?*Json {
+pub fn json_parse(source : []const u8, arena : *ex_arena) : ?*Json {
 	var p = JsonParser { source, 0, arena, 0, false };
 	return json_parse_value(&p);
 }
 
 // The member of an object, null if there is none or `node` is not an object.
-fn json_get(node : ?*Json, key : []const u8) : ?*Json {
+pub fn json_get(node : ?*Json, key : []const u8) : ?*Json {
 	const object = node else return null;
 	if object.kind != .OBJECT { return null; }
 	var child = object.first;
@@ -334,12 +334,12 @@ fn json_get(node : ?*Json, key : []const u8) : ?*Json {
 	return null;
 }
 
-fn json_string(node : ?*Json) : []const u8 {
+pub fn json_string(node : ?*Json) : []const u8 {
 	const value = node else return "";
 	return value.kind == .STRING ? value.text : "";
 }
 
-fn json_int(node : ?*Json) : i64 {
+pub fn json_int(node : ?*Json) : i64 {
 	const value = node else return 0;
 	return value.kind == .NUMBER ? value.number : 0 as i64;
 }

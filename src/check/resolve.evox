@@ -28,7 +28,7 @@ enum LookupPolicy : i32 {
 }
 
 // `check_failed` is set only under CHECKED when the symbol was found but did not check.
-struct SymbolRef {
+pub struct SymbolRef {
 	owner : ?*Unit;
 	symbol : ?*Symbol;
 	ambiguous : bool;
@@ -36,27 +36,63 @@ struct SymbolRef {
 }
 
 // The symbol of a reference for which symbol_found() holds.
-fn symbol_of(ref : SymbolRef) : *Symbol {
+pub fn symbol_of(ref : SymbolRef) : *Symbol {
 	const symbol = ref.symbol else panic("unresolved symbol reference");
 	return symbol;
 }
 
 // The declaring unit of a reference for which symbol_found() holds.
-fn owner_of(ref : SymbolRef) : *Unit {
+pub fn owner_of(ref : SymbolRef) : *Unit {
 	const owner = ref.owner else panic("unresolved symbol reference");
 	return owner;
 }
 
-fn symbol_found(ref : SymbolRef) : bool {
+pub fn symbol_found(ref : SymbolRef) : bool {
 	return ref.symbol != null and not ref.ambiguous and not ref.check_failed;
 }
 
-fn find_symbol(unit : *Unit, name : []const u8) : ?*Symbol {
+pub fn find_symbol(unit : *Unit, name : []const u8) : ?*Symbol {
 	return find_symbol_in(unit, name);
 }
 
+// Like find_symbol, but from `from`: the private symbols of another unit are not found.
+pub fn find_visible_symbol(from : *Unit, owner : *Unit, name : []const u8) : ?*Symbol {
+	const symbol = find_symbol(owner, name) else return null;
+	if (owner as cptr) != (from as cptr) {
+		if symbol.is_private { return null; }
+		symbol.used_outside = true;
+	}
+	return symbol;
+}
+
+fn report_private_in(c : *Checker, unit : *Unit, owner : *Unit, token : Token, name : []const u8) : bool {
+	const symbol = find_symbol(owner, name) else return false;
+	if not symbol.is_private or (owner as cptr) == (unit as cptr) { return false; }
+	error_format(c, token, `{name} is private to {owner.path}, declare it pub to use it here`);
+	return true;
+}
+
+// Explains a failed lookup when a private symbol of another unit has the name. The units searched
+// are the aliased one, or else `receiver`'s namespace and the unaliased imports.
+pub fn report_private(c : *Checker, unit : *Unit, token : Token, qualifier : []const u8, name : []const u8, receiver : ?*ResolvedType) : bool {
+	if qualifier.length > 0 {
+		const owner = find_imported_unit_by_alias(c, unit, qualifier) else return false;
+		return report_private_in(c, unit, owner, token, name);
+	}
+	if const namespace_unit = find_type_namespace_unit(receiver) {
+		if report_private_in(c, unit, namespace_unit, token, name) { return true; }
+	}
+	for i in 0..unit.imports.size {
+		const entry = unit.imports.at(i);
+		if entry.alias.length > 0 { continue; }
+		const imported_unit = entry.unit else continue;
+		if report_private_in(c, unit, imported_unit, token, name) { return true; }
+	}
+	return false;
+}
+
 // True when the symbol occupies runtime storage in the global data segment.
-fn symbol_has_global_storage(sym : *Symbol) : bool {
+pub fn symbol_has_global_storage(sym : *Symbol) : bool {
 	const expression = sym.expression else return false;
 	if sym.kind == .COMPTIME { return false; }
 	if is_kind(sym.resolved_type, .META) { return false; }
@@ -64,7 +100,7 @@ fn symbol_has_global_storage(sym : *Symbol) : bool {
 	return kind != .FUNCTION and kind != .STRUCT and kind != .ENUM;
 }
 
-fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u8) : ?*Unit {
+pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u8) : ?*Unit {
 	for i in 0..unit.imports.size {
 		const imported = unit.imports.at(i);
 		if imported.alias == alias { return imported.unit; }
@@ -83,7 +119,7 @@ fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u8) :
 	return null;
 }
 
-fn find_type_namespace_unit(optional : ?*ResolvedType) : ?*Unit {
+pub fn find_type_namespace_unit(optional : ?*ResolvedType) : ?*Unit {
 	const t = optional else return null;
 	match t.kind {
 		case .STRUCT: return cast(t, StructResolvedType).decl.cached_owner;
@@ -127,7 +163,7 @@ fn ensure_lookup_table(unit : *Unit) : void {
 		const imported_unit = entry.unit else continue;
 		for si in 0..imported_unit.symbols.size {
 			const sym = imported_unit.symbols.at(si);
-			if sym.kind == .IMPORT { continue; }
+			if sym.kind == .IMPORT or sym.is_private { continue; }
 			const h = hash_string_view(sym.name);
 			var slot = h & mask;
 			while true {
@@ -149,11 +185,11 @@ fn ensure_lookup_table(unit : *Unit) : void {
 
 // A bare name is ambiguous when it matches several declarations across the current module
 // and unaliased imports. A qualified lookup is confined to the aliased unit.
-fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name : []const u8, policy : LookupPolicy, first_arg_type : ?*ResolvedType) : SymbolRef {
+pub fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name : []const u8, policy : LookupPolicy, first_arg_type : ?*ResolvedType) : SymbolRef {
 	var ref : SymbolRef = zero;
 	if qualifier.length > 0 {
 		if const owner = find_imported_unit_by_alias(c, unit, qualifier) {
-			if const candidate = find_symbol(owner, name) { ref = SymbolRef { owner, candidate, false, false }; }
+			if const candidate = find_visible_symbol(unit, owner, name) { ref = SymbolRef { owner, candidate, false, false }; }
 		}
 	}
 	else {
@@ -178,11 +214,12 @@ fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name : []c
 		// ADL applies only when no local or unaliased-import match exists
 		if ref.symbol == null and not ref.ambiguous and first_arg_type != null {
 			if const namespace_unit = find_type_namespace_unit(first_arg_type) {
-				if const candidate = find_symbol(namespace_unit, name) { ref = SymbolRef { namespace_unit, candidate, false, false }; }
+				if const candidate = find_visible_symbol(unit, namespace_unit, name) { ref = SymbolRef { namespace_unit, candidate, false, false }; }
 			}
 		}
 	}
 	const symbol = ref.symbol else return ref;
+	if (owner_of(ref) as cptr) != (unit as cptr) { symbol.used_outside = true; }
 
 	if policy == .CHECKED {
 		if not check_symbol(c, owner_of(ref), symbol) { ref.check_failed = true; }
@@ -191,7 +228,7 @@ fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name : []c
 }
 
 // Reports a bare name matched by several declarations, listing the modules which declare it.
-fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const u8) : void {
+pub fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const u8) : void {
 	if not err_at(c, token) { return; }
 	err(c, "Ambiguous identifier ");
 	err_view(c, name);
@@ -206,7 +243,7 @@ fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const u8)
 		if entry.alias.length > 0 { continue; }
 		const imported_unit = entry.unit else continue;
 		const candidate = find_symbol(imported_unit, name) else { continue; };
-		if candidate.kind == .IMPORT { continue; }
+		if candidate.kind == .IMPORT or candidate.is_private { continue; }
 		err(c, separator);
 		err_view(c, imported_unit.path);
 		separator = " and ";
@@ -215,7 +252,7 @@ fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const u8)
 	err_end(c);
 }
 
-fn resolve_symbol_expr(c : *Checker, unit : *Unit, expression : *Expression) : SymbolRef {
+pub fn resolve_symbol_expr(c : *Checker, unit : *Unit, expression : *Expression) : SymbolRef {
 	var qualifier = "";
 	var name = "";
 	if expression.kind == .IDENTIFIER { name = cast(expression, IdentifierExpression).base.token.value; }
@@ -243,7 +280,7 @@ fn fail_symbol(sym : *Symbol) : bool {
 	return false;
 }
 
-fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
+pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	if sym.check_state == .CHECKED { return true; }
 	if sym.check_state == .FAILED { return false; }
 	// A declaration is checked on first use, which can be inside a speculative (suppressed)
@@ -295,9 +332,9 @@ fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:target" {
 		match target {
-			case .WINDOWS: return "enum OS { Windows, Linux, Wasm }\ndef os = OS.Windows;\n";
-			case .LINUX: return "enum OS { Windows, Linux, Wasm }\ndef os = OS.Linux;\n";
-			case .WASM: return "enum OS { Windows, Linux, Wasm }\ndef os = OS.Wasm;\n";
+			case .WINDOWS: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Windows;\n";
+			case .LINUX: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Linux;\n";
+			case .WASM: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Wasm;\n";
 		}
 	}
 	if path == "std:atomic" { return embed("../../std/atomic.evox"); }
@@ -310,10 +347,11 @@ fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:os/linux" { return embed("../../std/os/linux.evox"); }
 	if path == "std:os/wasm" { return embed("../../std/os/wasm.evox"); }
 	if path == "std:hotpatch" { return embed("../../std/hotpatch.evox"); }
+	if path == "std:fs" { return embed("../../std/fs.evox"); }
 	return "";
 }
 
-extern struct ImportResolver {
+pub extern struct ImportResolver {
 	resolve : extern fn(user_data : cptr, path : ex_string_view, alias : ex_string_view, source : *ex_string_view) : bool;
 	user_data : cptr;
 }
@@ -471,7 +509,7 @@ fn resolve_embeds(c : *Checker, resolver : ?*ImportResolver) : bool {
 	return true;
 }
 
-fn load_dynamic_import(c : *Checker, importer : *Unit, raw_path : []const u8, token : Token) : ?*Unit {
+pub fn load_dynamic_import(c : *Checker, importer : *Unit, raw_path : []const u8, token : Token) : ?*Unit {
 	const path = copy_string(c.module.arena, raw_path);
 	for k in 0..c.module.units.size {
 		const candidate = c.module.units.get(k);
@@ -504,7 +542,7 @@ fn load_dynamic_import(c : *Checker, importer : *Unit, raw_path : []const u8, to
 	return loaded;
 }
 
-fn resolve_imports_parallel(c : *Checker, resolver : ?*ImportResolver) : bool {
+pub fn resolve_imports_parallel(c : *Checker, resolver : ?*ImportResolver) : bool {
 	return resolve_import_waves(c, resolver) and resolve_embeds(c, resolver);
 }
 
@@ -617,7 +655,7 @@ fn attach_operator(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 			const existing = decl.operators.at(k);
 			if existing.op == op and existing.function == function { attached = true; }
 		}
-		if not attached { _ = decl.operators.push(StructOperator { op, function }); }
+		if not attached { _ = decl.operators.push(StructOperator { op, function, sym.is_private ? unit as cptr : null }); }
 		break;
 	}
 	return true;
@@ -805,7 +843,7 @@ export fn ex_self_typecheck_unit_task(ud : cptr, index : u32, worker_idx : u32) 
 	raw_element_at(ctx.aborted as cptr, index, u8).* = local_c.comptime_aborted ? 1 as u8 : 0 as u8;
 }
 
-fn typecheck_units(c : *Checker) : bool {
+pub fn typecheck_units(c : *Checker) : bool {
 	// Phase 1: attach operator signatures to their host structs; bodies may use operators.
 	var phase1_ok = true;
 	for u in 0..c.module.units.size {
@@ -952,7 +990,7 @@ fn typecheck_units(c : *Checker) : bool {
 	return not c.comptime_aborted;
 }
 
-fn collect_native_symbols(module : *Module) : void {
+pub fn collect_native_symbols(module : *Module) : void {
 	for u in 0..module.units.size {
 		const unit = module.units.get(u);
 		unit.native_symbols.truncate(0);

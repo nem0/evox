@@ -219,7 +219,7 @@ fn nmsub_f32(x : f32) : f32 { return -(x * 4.0) - 2.0; }
 	expect_f32(-14.0);
 }
 
-fn operator_tests() : void {
+pub fn operator_tests() : void {
 	compiles("TernaryOperatorBasic", "
 fn main() : i32 {
 	var x = 5;
@@ -1079,11 +1079,11 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("math", "
-struct Meters {
+pub struct Meters {
 	value : f32;
 }
 
-operator +(a : Meters, b : Meters) : Meters {
+pub operator +(a : Meters, b : Meters) : Meters {
 	return Meters { a.value + b.value };
 }
 	");
@@ -1098,11 +1098,11 @@ fn main() : Meters {
 	");
 
 	file("math", "
-struct Meters {
+pub struct Meters {
 	value : f32;
 }
 
-operator +(a : Meters, b : Meters) : Meters {
+pub operator +(a : Meters, b : Meters) : Meters {
 	return Meters { a.value + b.value };
 }
 	");
@@ -1117,11 +1117,11 @@ fn main() : math.Meters {
 	");
 
 	file("math", "
-struct Meters {
+pub struct Meters {
 	value : f32;
 }
 
-operator +(a : Meters, b : Meters) : Meters {
+pub operator +(a : Meters, b : Meters) : Meters {
 	return Meters { a.value + b.value };
 }
 	");
@@ -1135,12 +1135,12 @@ fn main() : void {
 	");
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : f32;
 	y : f32;
 }
 
-operator *(a : f32, b : Vec2) : Vec2 {
+pub operator *(a : f32, b : Vec2) : Vec2 {
 	return Vec2 { a * b.x, a * b.y };
 }
 	");

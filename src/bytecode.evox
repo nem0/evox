@@ -6,12 +6,12 @@ import "capi_types"
 import "base"
 
 def EX_TYPE_INDEX_NONE = 0xffffffff;
-def EX_MAX_CALL_DEPTH = 4096;
+pub def EX_MAX_CALL_DEPTH = 4096;
 def BYTECODE_IMAGE_MAGIC = 0x43425845;
 def BYTECODE_IMAGE_VERSION = 6;
 
 // Runtime allocations go through the host's allocator. The default heap is used only when the host has none.
-fn host_alloc(host_ptr : cptr, size : u64, align : u64) : cptr {
+pub fn host_alloc(host_ptr : cptr, size : u64, align : u64) : cptr {
 	if host_ptr != null {
 		var h : *ex_host = from_cptr(host_ptr, ex_host);
 		if h.allocator.allocate != null {
@@ -21,7 +21,7 @@ fn host_alloc(host_ptr : cptr, size : u64, align : u64) : cptr {
 	return mem.alloc(size as isize, align as isize) as cptr;
 }
 
-fn host_free(host_ptr : cptr, ptr : cptr) : void {
+pub fn host_free(host_ptr : cptr, ptr : cptr) : void {
 	if ptr == null { return; }
 	if host_ptr != null {
 		var h : *ex_host = from_cptr(host_ptr, ex_host);
@@ -34,28 +34,28 @@ fn host_free(host_ptr : cptr, ptr : cptr) : void {
 	mem.free(mem.bytes_from_ptr(ptr, 0));
 }
 
-fn insn_abc(op : u8, a : u8, b : u8, c : u8) : u32 {
+pub fn insn_abc(op : u8, a : u8, b : u8, c : u8) : u32 {
 	return (op as u32) | ((a as u32) << 8) | ((b as u32) << 16) | ((c as u32) << 24);
 }
 
-fn insn_ad(op : u8, a : u8, d : u16) : u32 {
+pub fn insn_ad(op : u8, a : u8, d : u16) : u32 {
 	return (op as u32) | ((a as u32) << 8) | ((d as u32) << 16);
 }
 
-fn insn_j(op : u8, s24 : i32) : u32 {
+pub fn insn_j(op : u8, s24 : i32) : u32 {
 	return (op as u32) | (((s24 as u32) & 0x00ffffff) << 8);
 }
 
-fn dec_op(insn : u32) : Op { return (insn & 0xff) as u8 as Op; }
-fn dec_a(insn : u32) : u8 { return ((insn >> 8) & 0xff) as u8; }
-fn dec_b(insn : u32) : u8 { return ((insn >> 16) & 0xff) as u8; }
-fn dec_c(insn : u32) : u8 { return ((insn >> 24) & 0xff) as u8; }
-fn dec_u16(insn : u32) : u16 { return ((insn >> 16) & 0xffff) as u16; }
-fn dec_s16(insn : u32) : i16 { return ((insn >> 16) & 0xffff) as i16; }
-fn dec_s8c(insn : u32) : i8 { return ((insn >> 24) & 0xff) as i8; }
-fn dec_s24(insn : u32) : i32 { return (insn as i32) >> 8; }
+pub fn dec_op(insn : u32) : Op { return (insn & 0xff) as u8 as Op; }
+pub fn dec_a(insn : u32) : u8 { return ((insn >> 8) & 0xff) as u8; }
+pub fn dec_b(insn : u32) : u8 { return ((insn >> 16) & 0xff) as u8; }
+pub fn dec_c(insn : u32) : u8 { return ((insn >> 24) & 0xff) as u8; }
+pub fn dec_u16(insn : u32) : u16 { return ((insn >> 16) & 0xffff) as u16; }
+pub fn dec_s16(insn : u32) : i16 { return ((insn >> 16) & 0xffff) as i16; }
+pub fn dec_s8c(insn : u32) : i8 { return ((insn >> 24) & 0xff) as i8; }
+pub fn dec_s24(insn : u32) : i32 { return (insn as i32) >> 8; }
 
-fn op_extra_words(op : Op) : u32 {
+pub fn op_extra_words(op : Op) : u32 {
 	if op == .LOAD_CONST_32 or op == .FRAME_PTR or op == .GLOBAL_PTR or op == .CONST_PTR or op == .LOAD_INDEXED_32 or op == .LOAD_INDEXED_64 or op == .STORE_INDEXED_32 or op == .STORE_INDEXED_64 or op == .MADD_F32 or op == .MADD_F64 or op == .MSUB_F32 or op == .MSUB_F64 or op == .NMADD_F32 or op == .NMADD_F64 or op == .NMSUB_F32 or op == .NMSUB_F64 or op == .CAST or op == .JZ or op == .JNZ or op == .PANIC {
 		return 1;
 	}
@@ -78,7 +78,7 @@ fn op_extra_words(op : Op) : u32 {
 	return 0;
 }
 
-enum Op : u8 {
+pub enum Op : u8 {
 	INVALID = 0,
 	LOAD_I16,
 	LOAD_I16_64,
@@ -236,44 +236,44 @@ enum ex_function_kind : i32 {
 	EX_FUNCTION_NATIVE
 }
 
-enum ex_debug_pause_reason : i32 {
+pub enum ex_debug_pause_reason : i32 {
 	EX_DEBUG_PAUSE_BREAKPOINT = 0,
 	EX_DEBUG_PAUSE_STEP,
 	EX_DEBUG_PAUSE_ERROR,
 	EX_DEBUG_PAUSE_YIELD
 }
 
-enum ex_debug_action : i32 {
+pub enum ex_debug_action : i32 {
 	EX_DEBUG_CONTINUE = 0,
 	EX_DEBUG_STEP_INTO,
 	EX_DEBUG_STEP_OVER,
 	EX_DEBUG_STEP_OUT
 }
 
-extern struct ex_debug_location {
+pub extern struct ex_debug_location {
 	source_name : ex_string_view;
 	line : u32;
 	column : u32;
 }
 
-extern struct ex_debug_event {
+pub extern struct ex_debug_event {
 	reason : ex_debug_pause_reason;
 	location : ex_debug_location;
 	message : ex_string_view;
 }
 
-extern struct ex_bytecode_location {
+pub extern struct ex_bytecode_location {
 	unit_index : u32;
 	line : u32;
 	column : u32;
 }
 
-extern struct ex_bytecode_source_map_entry {
+pub extern struct ex_bytecode_source_map_entry {
 	code_offset : u32;
 	location_index : u32;
 }
 
-extern struct ex_type_field_info {
+pub extern struct ex_type_field_info {
 	name : ex_string_view;
 	type_index : u32;
 	offset : u32;
@@ -281,17 +281,17 @@ extern struct ex_type_field_info {
 	attribute_count : u32;
 }
 
-extern struct ex_type_attribute_info {
+pub extern struct ex_type_attribute_info {
 	type_index : u32;
 	value : cptr;
 }
 
-extern struct ex_type_enum_value_info {
+pub extern struct ex_type_enum_value_info {
 	name : ex_string_view;
 	value_bits : u64;
 }
 
-extern struct ex_type {
+pub extern struct ex_type {
 	bytecode : cptr;
 	kind : ex_type_kind;
 	byte_size : u32;
@@ -311,7 +311,7 @@ extern struct ex_type {
 	name : ex_string_view;
 }
 
-extern struct ex_bytecode_local_debug_entry {
+pub extern struct ex_bytecode_local_debug_entry {
 	name : ex_string_view;
 	offset : u32;
 	byte_size : u32;
@@ -319,7 +319,7 @@ extern struct ex_bytecode_local_debug_entry {
 	scope_begin_offset : u32;
 }
 
-extern struct ex_function_bc {
+pub extern struct ex_function_bc {
 	name : ex_string_view;
 	unit_path : ex_string_view;
 	kind : ex_function_kind;
@@ -338,7 +338,7 @@ extern struct ex_function_bc {
 	local_count : u32;
 }
 
-extern struct ex_bytecode_global_debug_entry {
+pub extern struct ex_bytecode_global_debug_entry {
 	name : ex_string_view;
 	unit_index : u32;
 	offset : u32;
@@ -346,17 +346,17 @@ extern struct ex_bytecode_global_debug_entry {
 	type_index : u32;
 }
 
-extern struct ex_bytecode_breakpoint {
+pub extern struct ex_bytecode_breakpoint {
 	code : cptr;
 }
 
-extern struct ex_bytecode_unit {
+pub extern struct ex_bytecode_unit {
 	source_name : ex_string_view;
 	first_import : u32;
 	import_count : u32;
 }
 
-extern struct ex_bytecode {
+pub extern struct ex_bytecode {
 	units : ?*ex_bytecode_unit;
 	unit_count : u32;
 	unit_imports : ?*u32;
@@ -398,21 +398,21 @@ extern struct ex_bytecode {
 	breakpoint_capacity : u32;
 }
 
-extern struct runtime_call_frame {
+pub extern struct runtime_call_frame {
 	function : cptr;
 	ip : cptr;
 	frame : cptr;
 	stack_top : cptr;
 }
 
-extern struct runtime_restore_point {
+pub extern struct runtime_restore_point {
 	frame : cptr;
 	stack_top : cptr;
 	result_size : u32;
 	call_depth : u32;
 }
 
-extern struct ex_runtime {
+pub extern struct ex_runtime {
 	host : cptr;
 	bytecode : cptr;
 	arena : cptr;
@@ -428,7 +428,7 @@ extern struct ex_runtime {
 	jit : cptr;
 }
 
-extern struct ex_task {
+pub extern struct ex_task {
 	runtime : cptr;
 	host : cptr;
 	bytecode : cptr;
@@ -459,7 +459,7 @@ extern struct ex_task {
 	panic_message : cptr; // the joined message of the last panic with several arguments
 }
 
-fn bytecode_relocate_const_data(bc : *ex_bytecode, data : cptr, to_pointers : bool) : void {
+pub fn bytecode_relocate_const_data(bc : *ex_bytecode, data : cptr, to_pointers : bool) : void {
 	if bc.const_reloc_count == 0 or bc.const_relocs == null or data == null {
 		return;
 	}
@@ -480,7 +480,7 @@ fn bytecode_relocate_const_data(bc : *ex_bytecode, data : cptr, to_pointers : bo
 	}
 }
 
-export fn ex_bytecode_destroy(maybe_bc : ?*ex_bytecode) : void {
+pub export fn ex_bytecode_destroy(maybe_bc : ?*ex_bytecode) : void {
 	const bc = maybe_bc else return;
 	if bc.breakpoints != null {
 		host_free(bc.host, cptr_of(bc.breakpoints));
@@ -490,25 +490,25 @@ export fn ex_bytecode_destroy(maybe_bc : ?*ex_bytecode) : void {
 	}
 }
 
-export fn ex_bytecode_type_count(maybe_bc : ?*ex_bytecode) : u32 {
+pub export fn ex_bytecode_type_count(maybe_bc : ?*ex_bytecode) : u32 {
 	const bc = maybe_bc else return 0;
 	return bc.type_info_count;
 }
 
-export fn ex_bytecode_type(maybe_bc : ?*ex_bytecode, index : u32) : cptr {
+pub export fn ex_bytecode_type(maybe_bc : ?*ex_bytecode, index : u32) : cptr {
 	const bc = maybe_bc else return null;
 	if index >= bc.type_info_count { return null; }
 	return element_at(bc.type_info, index) as cptr;
 }
 
-export fn ex_type_from_any(maybe_rt : ?*ex_runtime, value : cptr) : cptr {
+pub export fn ex_type_from_any(maybe_rt : ?*ex_runtime, value : cptr) : cptr {
 	const rt = maybe_rt else return null;
 	if value == null { return null; }
 	var idx_ptr : *u32 = from_cptr(((value as u64) + 8) as cptr, u32);
 	return ex_bytecode_type(from_cptr(rt.bytecode, ex_bytecode), idx_ptr.*);
 }
 
-export fn ex_primitive_type_from_kind(maybe_rt : ?*ex_runtime, kind : ex_type_kind) : cptr {
+pub export fn ex_primitive_type_from_kind(maybe_rt : ?*ex_runtime, kind : ex_type_kind) : cptr {
 	var is_prim : bool = false;
 	if kind == .EX_TYPE_VOID or kind == .EX_TYPE_BOOL or kind == .EX_TYPE_I8 or kind == .EX_TYPE_U8 or kind == .EX_TYPE_I16 or kind == .EX_TYPE_U16 or kind == .EX_TYPE_I32 or kind == .EX_TYPE_U32 or kind == .EX_TYPE_I64 or kind == .EX_TYPE_U64 or kind == .EX_TYPE_F32 or kind == .EX_TYPE_F64 or kind == .EX_TYPE_CPTR {
 		is_prim = true;
@@ -524,12 +524,12 @@ export fn ex_primitive_type_from_kind(maybe_rt : ?*ex_runtime, kind : ex_type_ki
 	return null;
 }
 
-export fn ex_type_attribute_count(maybe_t : ?*ex_type) : u32 {
+pub export fn ex_type_attribute_count(maybe_t : ?*ex_type) : u32 {
 	const t = maybe_t else return 0;
 	return t.attribute_count;
 }
 
-export fn ex_type_attribute_value(maybe_t : ?*ex_type, attribute_index : u32) : ex_attribute {
+pub export fn ex_type_attribute_value(maybe_t : ?*ex_type, attribute_index : u32) : ex_attribute {
 	const t = maybe_t else return ex_attribute { null, null };
 	if t.bytecode == null or attribute_index >= t.attribute_count {
 		return ex_attribute { null, null };
@@ -544,7 +544,7 @@ export fn ex_type_attribute_value(maybe_t : ?*ex_type, attribute_index : u32) : 
 	return ex_attribute { attr_type, info.value };
 }
 
-export fn ex_type_struct_field_attribute_count(maybe_t : ?*ex_type, field_index : u32) : u32 {
+pub export fn ex_type_struct_field_attribute_count(maybe_t : ?*ex_type, field_index : u32) : u32 {
 	const t = maybe_t else return 0;
 	if t.kind != .EX_TYPE_STRUCT or t.bytecode == null or field_index >= t.field_count {
 		return 0;
@@ -555,7 +555,7 @@ export fn ex_type_struct_field_attribute_count(maybe_t : ?*ex_type, field_index 
 	return f.attribute_count;
 }
 
-export fn ex_type_struct_field_attribute_value(maybe_t : ?*ex_type, field_index : u32, attribute_index : u32) : ex_attribute {
+pub export fn ex_type_struct_field_attribute_value(maybe_t : ?*ex_type, field_index : u32, attribute_index : u32) : ex_attribute {
 	const t = maybe_t else return ex_attribute { null, null };
 	if t.kind != .EX_TYPE_STRUCT or t.bytecode == null or field_index >= t.field_count {
 		return ex_attribute { null, null };
@@ -705,7 +705,7 @@ fn bc_valid_range(first : u32, n : u32, count : u32) : bool {
 	return n == 0 or ((first as u64) + (n as u64) <= (count as u64));
 }
 
-export fn ex_bytecode_save(maybe_bc : ?*ex_bytecode, write_fn : cptr, userdata : cptr) : ex_result {
+pub export fn ex_bytecode_save(maybe_bc : ?*ex_bytecode, write_fn : cptr, userdata : cptr) : ex_result {
 	const bc = maybe_bc else return .EX_RESULT_INVALID_ARGUMENT;
 	if write_fn == null {
 		return .EX_RESULT_INVALID_ARGUMENT;
@@ -859,7 +859,7 @@ export fn ex_bytecode_save(maybe_bc : ?*ex_bytecode, write_fn : cptr, userdata :
 	return .EX_RESULT_OK;
 }
 
-export fn ex_bytecode_load(maybe_host : ?*ex_host, data : cptr, size : u64) : ?*ex_bytecode {
+pub export fn ex_bytecode_load(maybe_host : ?*ex_host, data : cptr, size : u64) : ?*ex_bytecode {
 	const host = maybe_host else return null;
 	if host.arena.allocate == null or data == null {
 		return null;

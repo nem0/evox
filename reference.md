@@ -15,6 +15,7 @@ See the [benchmark results](benchmarks/results.md) for current performance compa
 - [Quick example](#quick-example)
 - [Declarations](#declarations)
 	- [Imports](#imports)
+	- [Visibility](#visibility)
 	- [Structs](#structs)
 		- [Extern structs](#extern-structs)
 		- [Attributes](#attributes)
@@ -131,6 +132,7 @@ fn main() : void {
 }
 ```
 
+- Top-level declarations are private to their unit unless marked `pub` (see [Visibility](#visibility)).
 - A unit contains top-level `import`, `comptime` (or its alias `def`), `struct`, `extern struct`, `interface`, `enum`, `fn`, `extern fn`, and variable declarations.
 - Whitespace is not significant.
 - A UTF-8 byte order mark at the start of a unit is ignored.
@@ -204,6 +206,44 @@ import "b"
 // b.evox
 import "a" // cyclic imports are allowed
 ```
+
+### Visibility
+
+A top-level declaration is private to the file which declares it. `pub` makes it visible to the files which import that one.
+
+```cpp
+// counter.evox
+pub struct Counter { value : i32; }
+
+var total : i32 = 0;              // private
+
+fn record() : void { total += 1; } // private
+
+pub fn bump(c : *Counter) : void {
+	c.value += 1;
+	record();
+}
+```
+
+```cpp
+// main.evox
+import "counter"
+
+fn main() : void {
+	var c : Counter = Counter { 0 };
+	c.bump();
+	record(); // compile-time error: record is private to counter
+}
+```
+
+Rules:
+
+- `pub` applies to `fn`, `coro`, `extern fn`, `export fn`, `struct`, `extern struct`, `interface`, `enum`, `def` / `comptime`, `const`, `var` and `operator`; attributes come before it, `#tag pub struct S { ... }`
+- private declarations are invisible to every form of lookup from another file: bare and alias-qualified names, [argument-dependent lookup](#argument-dependent-lookup), [UFCS](#ufcs), operator overloads and interface implementations
+- a private name never makes a name from another file ambiguous
+- struct fields and enum members are not declarations of their own, they are accessible wherever the type is, and a value of a private type can be used through a `pub` function which returns it
+- `export` is about linkage and `pub` about other Evox files; neither implies the other
+- imports cannot be `pub`: they are not transitive
 
 ### Structs
 
@@ -2987,6 +3027,30 @@ fn main() : i32 {
 - `f32` is printed with up to 7 significant digits and `f64` with up to 15.
 - Output is not buffered. It goes to the standard output of the process, not through `ex_host`.
 
+## Files
+
+`std:fs` reads, writes and lists files. It works only in programs made by `evoxc build`, on Windows.
+
+```cpp
+import "std:fs" as fs
+import "std:mem" as mem
+
+fn copy_all(from : []const u8, to : []const u8) : void {
+	fs.create_directories(to);
+	var directory = fs.open_directory(from) else return;
+	defer fs.close_directory(&directory);
+	var entry : fs.Entry = zero;
+	while fs.next_entry(&directory, &entry) {
+		// entry.name is valid until the next call
+	}
+}
+```
+
+* `read_file(path)` returns the whole file, release it with `mem.free`. It is empty if the file is empty, 2 GB or more, or can't be read.
+* `write_file(path, data)` creates or overwrites a file.
+* `open_file`, `file_size`, `read_at` and `close_file` read parts of a file.
+* `file_exists`, `create_directory`, `create_directories` and `set_current_directory`.
+
 ## Thread-local storage
 
 `std:os` keeps one pointer per thread in each slot. Like the rest of `std:os`, it works only in programs made by `evoxc build`.
@@ -3039,6 +3103,20 @@ fn set_ready() : void {
 - `cond_wait_timeout(c, m, milliseconds) : bool` also gives up after the time, returning false.
 - `cond_signal(c)` wakes one waiting thread, `cond_broadcast(c)` all of them.
 - A mutex is owned by a thread. Unlock it before `switch_to_fiber`.
+
+## Command line
+
+`os.args()` of `std:os` is a coroutine that yields the arguments of the program, without its name, as `[]const u8`. Each yielded slice is only valid until the next iteration (or until the loop ends); copy it to keep it longer. It works only in programs made by `evoxc build`, on wasm it yields nothing.
+
+```cpp
+import "std:io" as io
+import "std:os" as os
+
+fn main() : i32 {
+	for arg in os.args() { io.print(arg); }
+	return 0;
+}
+```
 
 ## Windows and events
 
@@ -3792,6 +3870,12 @@ core:vec3: line 28, column 14: Arithmetic operands must have the same type
 
 
 ## Design decisions
+
+- top-level declarations are private unless marked `pub` (see [Visibility](#visibility))
+	- the intended API of a file is visible in its source: a reader does not have to guess which declarations are meant for other files and which are helpers
+	- helpers can be renamed, changed or removed without breaking other files
+	- private names do not collide with names from other files
+	- private by default, so exposing something is a deliberate act; the same convention as Zig and Rust
 
 - type factories use ordinary function-call syntax
 	- generic types are functions returning `type`, so nested types read naturally as `Box(Pair(i32))`

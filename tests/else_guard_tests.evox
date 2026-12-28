@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn else_guard_tests() : void {
+pub fn else_guard_tests() : void {
 	returns("ElseGuardNullableReturnValueRuntime", "
 fn maybe(present : bool) : ?i32 {
 	if present { return 17; }

@@ -38,7 +38,7 @@ fn make_comptime_value_expression(c : *Checker, unit : *Unit, arg : ComptimeValu
 }
 
 // A zeroed expression node with its default field values.
-fn new_expr_in(arena : *ex_arena, T : comptime type, kind : ExpressionKind) : *T {
+pub fn new_expr_in(arena : *ex_arena, T : comptime type, kind : ExpressionKind) : *T {
 	const node = alloc_zeroed(arena, T);
 	const header = cast(node, Expression);
 	header.kind = kind;
@@ -48,7 +48,7 @@ fn new_expr_in(arena : *ex_arena, T : comptime type, kind : ExpressionKind) : *T
 	return node;
 }
 
-fn new_statement_in(arena : *ex_arena, T : comptime type, kind : StatementKind) : *T {
+pub fn new_statement_in(arena : *ex_arena, T : comptime type, kind : StatementKind) : *T {
 	const node = alloc_zeroed(arena, T);
 	const header = cast(node, Statement);
 	header.kind = kind;
@@ -91,7 +91,7 @@ fn clone_attributes(c : *Checker, unit : *Unit, attributes : ?*List(Attribute), 
 	return result;
 }
 
-fn clone_function(c : *Checker, unit : *Unit, source : *FunctionExpression, bindings : ?*TemplateBindings) : *FunctionExpression {
+pub fn clone_function(c : *Checker, unit : *Unit, source : *FunctionExpression, bindings : ?*TemplateBindings) : *FunctionExpression {
 	const function = new_expr_in(unit.arena, FunctionExpression, .FUNCTION);
 	function.params.init(unit.arena);
 	function.template_function_instances.init(unit.arena);
@@ -138,7 +138,7 @@ fn clone_name(c : *Checker, unit : *Unit, src : *Expression, bindings : ?*Templa
 	return cast(name, Expression);
 }
 
-fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings : ?*TemplateBindings) : *Expression {
+pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings : ?*TemplateBindings) : *Expression {
 	const arena = unit.arena;
 	var out : ?*Expression = null;
 	match src.kind {
@@ -396,7 +396,7 @@ fn clone_block(c : *Checker, unit : *Unit, src : *BlockStatement, bindings : ?*T
 	return cast(clone_statement(c, unit, cast(src, Statement), bindings), BlockStatement);
 }
 
-fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : ?*TemplateBindings) : *Statement {
+pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : ?*TemplateBindings) : *Statement {
 	const arena = unit.arena;
 	var out : ?*Statement = null;
 	match src.kind {

@@ -12,7 +12,7 @@ import "check/core"
 import "check/comptime"
 import "ssa/ir" as ssa
 
-struct TypeInfoBuilder {
+pub struct TypeInfoBuilder {
 	str_arena : *ex_arena;
 	scratch : *ex_arena;
 	mod : *ssa.Module;
@@ -33,7 +33,7 @@ struct TypeInfoBuilder {
 
 def EX_TYPE_INDEX_NONE_VALUE = 0xffffffff;
 
-fn new_type_info_builder(str_arena : *ex_arena, scratch : *ex_arena, mod : *ssa.Module) : *TypeInfoBuilder {
+pub fn new_type_info_builder(str_arena : *ex_arena, scratch : *ex_arena, mod : *ssa.Module) : *TypeInfoBuilder {
 	const b = alloc_zeroed(scratch, TypeInfoBuilder);
 	b.str_arena = str_arena;
 	b.scratch = scratch;
@@ -51,7 +51,7 @@ fn host_alloc(host : *ex_host, size : u64, alignment : u64) : cptr {
 	return host.arena.allocate(host.arena.user_data, size, alignment);
 }
 
-fn copy_to_arena(arena : *ex_arena, src : []const u8) : []const u8 {
+pub fn copy_to_arena(arena : *ex_arena, src : []const u8) : []const u8 {
 	if src.length <= 0 { return ""; }
 	const memory = arena.allocate(arena.user_data, src.length as u64, 1);
 	mem.memcpy(mem.bytes_from_ptr(memory, src.length as i64), src as []const byte);
@@ -72,7 +72,7 @@ fn copy_qualified_name(arena : *ex_arena, unit_path : []const u8, name : []const
 	return make_string(memory, total);
 }
 
-fn struct_field_type_at(st : *StructResolvedType, index : i32) : ?*ResolvedType {
+pub fn struct_field_type_at(st : *StructResolvedType, index : i32) : ?*ResolvedType {
 	if index >= 0 and index < st.fields.size {
 		const field = st.fields.at(index);
 		if is_resolved(field.value_type) { return field.value_type; }
@@ -84,7 +84,7 @@ fn struct_field_type_at(st : *StructResolvedType, index : i32) : ?*ResolvedType 
 	return no_type();
 }
 
-fn to_ex_type_kind(kind : TypeKind) : ex_type_kind {
+pub fn to_ex_type_kind(kind : TypeKind) : ex_type_kind {
 	match kind {
 		case .VOID: return .EX_TYPE_VOID;
 		case .BOOL: return .EX_TYPE_BOOL;
@@ -298,7 +298,7 @@ fn intern_ptr_insert(b : *TypeInfoBuilder, t : *ResolvedType, index : u32) : voi
 }
 
 // Structurally equal types share one index; the pointer table only skips hashing pointers already seen.
-fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
+pub fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
 	b.intern_calls += 1;
 	const known = intern_ptr_find(b, t);
 	if known != 0xffffffff { return known; }
@@ -373,7 +373,7 @@ fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
 	return self_index as u32;
 }
 
-fn commit_type_info(b : *TypeInfoBuilder) : void {
+pub fn commit_type_info(b : *TypeInfoBuilder) : void {
 	for i in 0..b.types.size { _ = b.mod.type_info.push(b.types.at(i).*); }
 	for i in 0..b.attributes.size { _ = b.mod.type_attributes.push(b.attributes.at(i).*); }
 	for i in 0..b.fields.size { _ = b.mod.type_fields.push(b.fields.at(i).*); }

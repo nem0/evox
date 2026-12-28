@@ -7,8 +7,7 @@
 
 import "std:math" as math
 
-const pi = 3.14159265358979323846;
-const solar_mass = 4.0 * pi * pi;
+const solar_mass = 4.0 * math.pi * math.pi;
 const days_per_year = 365.24;
 
 struct Body {

@@ -41,7 +41,7 @@ struct TypeCacheEntry {
 	ssa_type : u32;
 }
 
-struct LowerOptions {
+pub struct LowerOptions {
 	dedup_types : bool;  // merge structurally equal SSA types (C / release native)
 	debug_info : bool;   // record units, locations, local AllocaMeta, global_debug, named structs
 	copy_strings : bool; // copy names/strings to host.arena so bytecode outlives scratch
@@ -49,7 +49,7 @@ struct LowerOptions {
 	skip_global_init_userdata : cptr = null;
 }
 
-struct Lowerer {
+pub struct Lowerer {
 	host : *ex_host;
 	scratch : *ex_arena;
 	// Where the current function's growing tables live: `scratch`, or a reusable arena while lowering one.
@@ -82,7 +82,7 @@ struct Lowerer {
 	i32_type : *ResolvedType;
 }
 
-fn new_lowerer(host : *ex_host, scratch : *ex_arena, mod : *ssa.Module, type_info : *TypeInfoBuilder) : *Lowerer {
+pub fn new_lowerer(host : *ex_host, scratch : *ex_arena, mod : *ssa.Module, type_info : *TypeInfoBuilder) : *Lowerer {
 	const l = alloc_zeroed(scratch, Lowerer);
 	l.host = host;
 	l.scratch = scratch;
@@ -269,7 +269,7 @@ fn lower_type_compound(l : *Lowerer, rt : *ResolvedType) : u32 {
 	}
 }
 
-fn lower_type(l : *Lowerer, optional : ?*ResolvedType) : u32 {
+pub fn lower_type(l : *Lowerer, optional : ?*ResolvedType) : u32 {
 	const rt = optional else return ssa.TYPE_VOID;
 	const k = rt.kind;
 	if k == .POINTER or k == .CPTR or k == .CSTR { return ssa.TYPE_PTR; }
@@ -288,7 +288,7 @@ fn lower_type(l : *Lowerer, optional : ?*ResolvedType) : u32 {
 	return lower_type_compound(l, rt);
 }
 
-fn emit(l : *Lowerer, inst : ssa.Inst) : u32 {
+pub fn emit(l : *Lowerer, inst : ssa.Inst) : u32 {
 	if l.block_terminated { return ssa.INVALID_VAL; }
 	const v = ssa.add_inst(l.fn_out, l.cur_block, inst, l.cur_loc);
 	if ssa.op_is_terminator(inst.op) { l.block_terminated = true; }
@@ -301,12 +301,12 @@ fn emit_const(l : *Lowerer, op : ssa.Opcode, value_type : u32, bits : u64) : u32
 	return emit(l, inst);
 }
 
-fn emit_const_int(l : *Lowerer, value_type : u32, value : u64) : u32 { return emit_const(l, .CONST_INT, value_type, value); }
-fn emit_const_bool(l : *Lowerer, value : bool) : u32 { return emit_const(l, .CONST_BOOL, ssa.TYPE_BOOL, value ? 1 : 0); }
-fn emit_const_float(l : *Lowerer, value_type : u32, bits : u64) : u32 { return emit_const(l, .CONST_FLOAT, value_type, bits); }
-fn emit_const_zero(l : *Lowerer, value_type : u32) : u32 { return emit(l, ssa.make_inst(.CONST_ZERO, value_type)); }
+pub fn emit_const_int(l : *Lowerer, value_type : u32, value : u64) : u32 { return emit_const(l, .CONST_INT, value_type, value); }
+pub fn emit_const_bool(l : *Lowerer, value : bool) : u32 { return emit_const(l, .CONST_BOOL, ssa.TYPE_BOOL, value ? 1 : 0); }
+pub fn emit_const_float(l : *Lowerer, value_type : u32, bits : u64) : u32 { return emit_const(l, .CONST_FLOAT, value_type, bits); }
+pub fn emit_const_zero(l : *Lowerer, value_type : u32) : u32 { return emit(l, ssa.make_inst(.CONST_ZERO, value_type)); }
 
-fn emit_alloca(l : *Lowerer, value_type : u32, name : []const u8, ast_type : ?*ResolvedType, is_param : bool) : u32 {
+pub fn emit_alloca(l : *Lowerer, value_type : u32, name : []const u8, ast_type : ?*ResolvedType, is_param : bool) : u32 {
 	var inst = ssa.make_inst(.ALLOCA, ssa.TYPE_PTR);
 	inst.aux_u32 = value_type;
 	if is_param { inst.flags |= ssa.ALLOCA_IS_PARAM; }
@@ -341,18 +341,18 @@ fn emit_alloca(l : *Lowerer, value_type : u32, name : []const u8, ast_type : ?*R
 	return v;
 }
 
-fn emit_temp(l : *Lowerer, value_type : u32, ast_type : ?*ResolvedType) : u32 {
+pub fn emit_temp(l : *Lowerer, value_type : u32, ast_type : ?*ResolvedType) : u32 {
 	return emit_alloca(l, value_type, "", ast_type, false);
 }
 
-fn emit_load(l : *Lowerer, ptr : u32, value_type : u32, offset : u32) : u32 {
+pub fn emit_load(l : *Lowerer, ptr : u32, value_type : u32, offset : u32) : u32 {
 	var inst = ssa.make_inst(.LOAD, value_type);
 	inst.op0 = ptr;
 	inst.aux_u32 = offset;
 	return emit(l, inst);
 }
 
-fn emit_store(l : *Lowerer, ptr : u32, value : u32, offset : u32) : void {
+pub fn emit_store(l : *Lowerer, ptr : u32, value : u32, offset : u32) : void {
 	var inst = ssa.make_inst(.STORE, ssa.TYPE_VOID);
 	inst.op0 = ptr;
 	inst.op1 = value;
@@ -360,7 +360,7 @@ fn emit_store(l : *Lowerer, ptr : u32, value : u32, offset : u32) : void {
 	_ = emit(l, inst);
 }
 
-fn emit_op(l : *Lowerer, op : ssa.Opcode, value_type : u32, op0 : u32, op1 : u32, aux : u32) : u32 {
+pub fn emit_op(l : *Lowerer, op : ssa.Opcode, value_type : u32, op0 : u32, op1 : u32, aux : u32) : u32 {
 	var inst = ssa.make_inst(op, value_type);
 	inst.op0 = op0;
 	inst.op1 = op1;
@@ -368,35 +368,35 @@ fn emit_op(l : *Lowerer, op : ssa.Opcode, value_type : u32, op0 : u32, op1 : u32
 	return emit(l, inst);
 }
 
-fn emit_unary(l : *Lowerer, op : ssa.Opcode, value_type : u32, operand : u32) : u32 {
+pub fn emit_unary(l : *Lowerer, op : ssa.Opcode, value_type : u32, operand : u32) : u32 {
 	return emit_op(l, op, value_type, operand, ssa.INVALID_VAL, 0);
 }
 
-fn emit_binary(l : *Lowerer, op : ssa.Opcode, value_type : u32, lhs : u32, rhs : u32) : u32 {
+pub fn emit_binary(l : *Lowerer, op : ssa.Opcode, value_type : u32, lhs : u32, rhs : u32) : u32 {
 	return emit_op(l, op, value_type, lhs, rhs, 0);
 }
 
-fn emit_ptr_offset(l : *Lowerer, ptr : u32, offset : u32) : u32 {
+pub fn emit_ptr_offset(l : *Lowerer, ptr : u32, offset : u32) : u32 {
 	if offset == 0 { return ptr; }
 	return emit_op(l, .PTR_OFFSET, ssa.TYPE_PTR, ptr, ssa.INVALID_VAL, offset);
 }
 
-fn value_type_of(l : *Lowerer, value : u32) : u32 {
+pub fn value_type_of(l : *Lowerer, value : u32) : u32 {
 	const inst = ssa.inst_at(l.fn_out, value);
 	return inst.value_type;
 }
 
-fn emit_cast(l : *Lowerer, value : u32, dst_type : u32) : u32 {
+pub fn emit_cast(l : *Lowerer, value : u32, dst_type : u32) : u32 {
 	if value == ssa.INVALID_VAL { return value; }
 	if value_type_of(l, value) == dst_type { return value; }
 	return emit_unary(l, .CAST, dst_type, value);
 }
 
-fn emit_extract(l : *Lowerer, aggregate : u32, field_type : u32, offset : u32) : u32 {
+pub fn emit_extract(l : *Lowerer, aggregate : u32, field_type : u32, offset : u32) : u32 {
 	return emit_op(l, .EXTRACT, field_type, aggregate, ssa.INVALID_VAL, offset);
 }
 
-fn materialize_to_ptr(l : *Lowerer, value : u32, value_type : u32) : u32 {
+pub fn materialize_to_ptr(l : *Lowerer, value : u32, value_type : u32) : u32 {
 	const slot = emit_temp(l, value_type, no_type());
 	emit_store(l, slot, value, 0);
 	return slot;
@@ -424,7 +424,7 @@ fn str_table_grow(l : *Lowerer) : void {
 	}
 }
 
-fn intern_string(l : *Lowerer, text : []const u8) : u32 {
+pub fn intern_string(l : *Lowerer, text : []const u8) : u32 {
 	if l.str_hashes.length == 0 or l.str_count * 2 >= (l.str_hashes.length as u32) { str_table_grow(l); }
 	const h = hash_str_bytes(text);
 	const hashes = l.str_hashes;
@@ -507,7 +507,7 @@ fn relocate_const_slices(l : *Lowerer, t : *ResolvedType, offset : u32) : void {
 	}
 }
 
-fn emit_comptime_bytes(l : *Lowerer, bytes : *u8, size : u32, rt : *ResolvedType, as_rvalue : bool) : u32 {
+pub fn emit_comptime_bytes(l : *Lowerer, bytes : *u8, size : u32, rt : *ResolvedType, as_rvalue : bool) : u32 {
 	const tid = lower_type(l, rt);
 	const kind = ssa.get_type(l.mod, tid).kind;
 	if as_rvalue and ssa.type_is_scalar(kind) {
@@ -537,9 +537,9 @@ fn emit_terminator(l : *Lowerer, op : ssa.Opcode, depth : u32, vals : ?*List(u32
 	_ = emit(l, inst);
 }
 
-fn emit_yield_none(l : *Lowerer) : void { emit_terminator(l, .YIELD_BLOCK, 0, null); }
+pub fn emit_yield_none(l : *Lowerer) : void { emit_terminator(l, .YIELD_BLOCK, 0, null); }
 
-fn emit_yield_value(l : *Lowerer, value : u32) : void {
+pub fn emit_yield_value(l : *Lowerer, value : u32) : void {
 	if l.block_terminated { return; }
 	var inst = ssa.make_inst(.YIELD_BLOCK, ssa.TYPE_VOID);
 	inst.extra_count = 1;
@@ -547,19 +547,19 @@ fn emit_yield_value(l : *Lowerer, value : u32) : void {
 	_ = emit(l, inst);
 }
 
-fn emit_break(l : *Lowerer, depth : u32) : void { emit_terminator(l, .BREAK, depth, null); }
-fn emit_continue(l : *Lowerer, depth : u32) : void { emit_terminator(l, .CONTINUE, depth, null); }
+pub fn emit_break(l : *Lowerer, depth : u32) : void { emit_terminator(l, .BREAK, depth, null); }
+pub fn emit_continue(l : *Lowerer, depth : u32) : void { emit_terminator(l, .CONTINUE, depth, null); }
 
-fn emit_return(l : *Lowerer, value : u32) : void {
+pub fn emit_return(l : *Lowerer, value : u32) : void {
 	if l.block_terminated { return; }
 	var inst = ssa.make_inst(.RETURN, ssa.TYPE_VOID);
 	inst.op0 = value;
 	_ = emit(l, inst);
 }
 
-fn emit_unreachable(l : *Lowerer) : void { _ = emit(l, ssa.make_inst(.UNREACHABLE, ssa.TYPE_VOID)); }
+pub fn emit_unreachable(l : *Lowerer) : void { _ = emit(l, ssa.make_inst(.UNREACHABLE, ssa.TYPE_VOID)); }
 
-fn emit_defers(l : *Lowerer, mark : i32) : void {
+pub fn emit_defers(l : *Lowerer, mark : i32) : void {
 	var i = l.defers.size - 1;
 	while i >= mark {
 		if l.block_terminated { break; }
@@ -574,14 +574,14 @@ struct SavedBlock {
 	terminated : bool;
 }
 
-fn enter_block(l : *Lowerer, block : u32) : SavedBlock {
+pub fn enter_block(l : *Lowerer, block : u32) : SavedBlock {
 	const saved = SavedBlock { l.cur_block, l.block_terminated };
 	l.cur_block = block;
 	l.block_terminated = false;
 	return saved;
 }
 
-fn leave_block(l : *Lowerer, saved : SavedBlock) : void {
+pub fn leave_block(l : *Lowerer, saved : SavedBlock) : void {
 	l.cur_block = saved.block;
 	l.block_terminated = saved.terminated;
 }
@@ -593,7 +593,7 @@ struct IfBlocks {
 }
 
 // Emits an IF with `result_type` results (or none when ssa.TYPE_VOID).
-fn open_if(l : *Lowerer, cond : u32, result_type : u32, has_else : bool) : IfBlocks {
+pub fn open_if(l : *Lowerer, cond : u32, result_type : u32, has_else : bool) : IfBlocks {
 	const if_val = l.fn_out.insts.size as u32;
 	const then_block = ssa.create_block(l.vec_arena, l.fn_out, l.cur_block, if_val);
 	var else_block : u32 = ssa.INVALID_BLOCK;
@@ -611,7 +611,7 @@ fn open_if(l : *Lowerer, cond : u32, result_type : u32, has_else : bool) : IfBlo
 }
 
 // Emits a LOOP or BLOCK and returns its body block.
-fn open_region(l : *Lowerer, op : ssa.Opcode) : u32 {
+pub fn open_region(l : *Lowerer, op : ssa.Opcode) : u32 {
 	const region_val = l.fn_out.insts.size as u32;
 	const body = ssa.create_block(l.vec_arena, l.fn_out, l.cur_block, region_val);
 	var inst = ssa.make_inst(op, ssa.TYPE_VOID);
@@ -620,18 +620,18 @@ fn open_region(l : *Lowerer, op : ssa.Opcode) : u32 {
 	return body;
 }
 
-fn region_result(l : *Lowerer, region : u32, value_type : u32) : u32 {
+pub fn region_result(l : *Lowerer, region : u32, value_type : u32) : u32 {
 	return emit_op(l, .REGION_RESULT, value_type, region, ssa.INVALID_VAL, 0);
 }
 
-fn push_region(l : *Lowerer, kind : ssa.Opcode, label : []const u8, is_body : bool, is_expanded : bool, is_synthetic : bool) : void {
+pub fn push_region(l : *Lowerer, kind : ssa.Opcode, label : []const u8, is_body : bool, is_expanded : bool, is_synthetic : bool) : void {
 	_ = l.regions.push(RegionEntry { kind, label, l.defers.size, is_body, is_expanded, is_synthetic });
 }
 
-fn pop_region(l : *Lowerer) : void { l.regions.size -= 1; }
+pub fn pop_region(l : *Lowerer) : void { l.regions.size -= 1; }
 
 // `op` NE tests for a value, EQ for null.
-fn emit_nullable_test(l : *Lowerer, nullable : u32, payload : *ResolvedType, op : ssa.Opcode) : u32 {
+pub fn emit_nullable_test(l : *Lowerer, nullable : u32, payload : *ResolvedType, op : ssa.Opcode) : u32 {
 	if payload.kind == .INTERFACE {
 		const data_ptr = emit_extract(l, nullable, ssa.TYPE_PTR, 0);
 		return emit_binary(l, op, ssa.TYPE_BOOL, data_ptr, emit_const_int(l, ssa.TYPE_PTR, 0));
@@ -644,12 +644,12 @@ fn emit_nullable_test(l : *Lowerer, nullable : u32, payload : *ResolvedType, op 
 	return emit_binary(l, op, ssa.TYPE_BOOL, flag, zero_flag);
 }
 
-fn emit_nullable_unwrap(l : *Lowerer, nullable : u32, payload : *ResolvedType, dest_type : u32) : u32 {
+pub fn emit_nullable_unwrap(l : *Lowerer, nullable : u32, payload : *ResolvedType, dest_type : u32) : u32 {
 	if is_pointer_payload(payload) { return nullable; }
 	return emit_extract(l, nullable, dest_type, nullable_payload_offset(payload));
 }
 
-fn payload_offset(optional : ?*ResolvedType, requested : *ResolvedType) : u32 {
+pub fn payload_offset(optional : ?*ResolvedType, requested : *ResolvedType) : u32 {
 	const storage = optional else return 0;
 	if not is_resolved(requested) { return 0; }
 	if storage.kind == .UNION and requested.kind != .UNION { return 4; }
@@ -704,7 +704,7 @@ fn emit_interface_vtable_ptr(l : *Lowerer, vt : *InterfaceVTable) : u32 {
 	return emit_op(l, .CONST_PTR, ssa.TYPE_PTR, ssa.INVALID_VAL, ssa.INVALID_VAL, vt.const_offset);
 }
 
-fn emit_interface_type_eq(l : *Lowerer, iface_val : u32, target_ptr_type : *ResolvedType) : u32 {
+pub fn emit_interface_type_eq(l : *Lowerer, iface_val : u32, target_ptr_type : *ResolvedType) : u32 {
 	const vtable_ptr = emit_extract(l, iface_val, ssa.TYPE_PTR, 8);
 	const actual_tid = emit_load(l, vtable_ptr, ssa.TYPE_U32, 0);
 	const target_ptr = cast(target_ptr_type, PointerResolvedType);
@@ -724,7 +724,7 @@ fn make_interface_value(l : *Lowerer, data_ptr : u32, vtable_ptr : u32, target_t
 	return emit_load(l, slot, iface_tid, 0);
 }
 
-fn lower_implicit_conversion(l : *Lowerer, expr : *Expression, target_type : *ResolvedType) : u32 {
+pub fn lower_implicit_conversion(l : *Lowerer, expr : *Expression, target_type : *ResolvedType) : u32 {
 	if expr.kind == .ZERO or expr.kind == .UNDEFINED { return emit_const_zero(l, lower_type(l, target_type)); }
 
 	if target_type.kind == .INTERFACE and is_resolved(expr.resolved_type) {
@@ -828,7 +828,7 @@ fn convert_union(l : *Lowerer, value : u32, source : *ResolvedType, dest : *Reso
 	return emit_load(l, dst_slot, dest_tid, 0);
 }
 
-fn convert_value(l : *Lowerer, value : u32, source : *ResolvedType, dest : *ResolvedType) : u32 {
+pub fn convert_value(l : *Lowerer, value : u32, source : *ResolvedType, dest : *ResolvedType) : u32 {
 	if types_equal(source, dest) { return value; }
 	const dest_tid = lower_type(l, dest);
 	if dest.kind == .UNION {
@@ -844,7 +844,7 @@ fn convert_value(l : *Lowerer, value : u32, source : *ResolvedType, dest : *Reso
 	return value;
 }
 
-fn find_lower_local(l : *Lowerer, name : []const u8) : ?*LocalVar {
+pub fn find_lower_local(l : *Lowerer, name : []const u8) : ?*LocalVar {
 	var i = l.locals.size - 1;
 	while i >= 0 {
 		const local = l.locals.at(i);
@@ -854,11 +854,11 @@ fn find_lower_local(l : *Lowerer, name : []const u8) : ?*LocalVar {
 	return null;
 }
 
-fn add_lower_local(l : *Lowerer, name : []const u8, slot : u32, ast_type : *ResolvedType, ssa_type : u32, is_ref : bool) : void {
+pub fn add_lower_local(l : *Lowerer, name : []const u8, slot : u32, ast_type : *ResolvedType, ssa_type : u32, is_ref : bool) : void {
 	_ = l.locals.push(LocalVar { name, slot, ast_type, ssa_type, is_ref });
 }
 
-fn identifier_storage_type(l : *Lowerer, expr : *Expression) : *ResolvedType {
+pub fn identifier_storage_type(l : *Lowerer, expr : *Expression) : *ResolvedType {
 	const id = cast(expr, IdentifierExpression);
 	if const local = find_lower_local(l, id.base.token.value) { return local.ast_type; }
 	if const symbol = id.symbol { if symbol.slot.storage == .GLOBAL { return symbol.slot.value_type; } }

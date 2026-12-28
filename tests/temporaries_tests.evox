@@ -65,7 +65,7 @@ fn copy_unchanged(x : i64) : i64 {
 	return g_probes[2].a + g_probes[2].b * 10 + g_probes[2].c * 100 + g_probes[2].d * 1000;
 }
 
-fn temporaries_tests() : void {
+pub fn temporaries_tests() : void {
 	rejects("TemporaryFieldAssignmentFails", "
 struct Data {
 	value : i32;

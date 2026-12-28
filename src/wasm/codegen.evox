@@ -1806,7 +1806,7 @@ fn write_module(e : *WasmEmitter, exports : *WasmExports, out : *CWriter) : void
 }
 
 // The module needs its locations collected. Returns false if it uses something wasm lacks here.
-fn ssa_emit_wasm(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, write_fn : cptr, userdata : cptr) : bool {
+pub fn ssa_emit_wasm(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, write_fn : cptr, userdata : cptr) : bool {
 	var e : WasmEmitter = undefined;
 	e.mod = mod;
 	e.host = host;

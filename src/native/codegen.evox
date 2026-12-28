@@ -877,7 +877,7 @@ fn emit_hp_apply(m : *NatModule, hp : *NativeHotpatch) : void {
 	unwind(m, start, b.size, 40, prolog, null, 0);
 }
 
-struct NativeExe {
+pub struct NativeExe {
 	dlls : Vec([]const u8);
 	static_libs : Vec([]const u8); // the `.lib` files named by `extern`, each once
 	lib_write : cptr;
@@ -1027,7 +1027,7 @@ fn import_library(m : *NatModule, exe : *NativeExe) : void {
 	if m.ok and not implib_write(&imports, exe.lib_write, exe.lib_userdata) { m.ok = false; }
 }
 
-fn ssa_emit_native_parallel(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, worker_out : ?*ex_arena, worker_scratch : ?*ex_arena, worker_count : u32, write_fn : cptr, userdata : cptr, exe : ?*NativeExe, debug : ?*NativeDebug, hp : ?*NativeHotpatch) : bool {
+pub fn ssa_emit_native_parallel(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, worker_out : ?*ex_arena, worker_scratch : ?*ex_arena, worker_count : u32, write_fn : cptr, userdata : cptr, exe : ?*NativeExe, debug : ?*NativeDebug, hp : ?*NativeHotpatch) : bool {
 	var m : NatModule = undefined;
 	m.mod = mod;
 	m.host = host;

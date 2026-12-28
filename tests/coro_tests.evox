@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn coro_tests() : void {
+pub fn coro_tests() : void {
 	returns("CoroBasicSuspendAndDone", "
 var steps : i32 = 0;
 

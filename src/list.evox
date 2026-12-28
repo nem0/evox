@@ -6,7 +6,7 @@ import "std:math" as math
 import "capi_types"
 import "base"
 
-fn List(T : comptime type) : type {
+pub fn List(T : comptime type) : type {
 	return struct {
 		bin0 : cptr;
 		extra_bins : cptr;
@@ -16,7 +16,7 @@ fn List(T : comptime type) : type {
 	};
 }
 
-fn init(list : *List($T), arena : *ex_arena) : void {
+pub fn init(list : *List($T), arena : *ex_arena) : void {
 	list.bin0 = null;
 	list.extra_bins = null;
 	list.arena = arena;
@@ -48,7 +48,7 @@ fn list_grow(list : *List($T), bin : i32) : cptr {
 	return mem_ptr;
 }
 
-fn at(list : *const List($T), index : i32) : *T {
+pub fn at(list : *const List($T), index : i32) : *T {
 	if (index as u32) >= (list.size as u32) { panic("list index out of bounds"); }
 	if (index as u32) < 4 {
 		return from_cptr(((list.bin0 as u64) + array_bytes(T, index)) as cptr, T);
@@ -59,7 +59,7 @@ fn at(list : *const List($T), index : i32) : *T {
 	return from_cptr(((base as u64) + array_bytes(T, inner)) as cptr, T);
 }
 
-fn push(list : *List($T), value : T) : *T {
+pub fn push(list : *List($T), value : T) : *T {
 	const index = list.size;
 	var base : cptr = null;
 	var inner : i32 = index;
@@ -77,5 +77,5 @@ fn push(list : *List($T), value : T) : *T {
 }
 
 fn back(list : *const List($T)) : *T { return list.at(list.size - 1); }
-fn truncate(list : *List($T), size : i32) : void { list.size = size; }
-fn get(list : *const List($T), index : i32) : T { return list.at(index).*; }
+pub fn truncate(list : *List($T), size : i32) : void { list.size = size; }
+pub fn get(list : *const List($T), index : i32) : T { return list.at(index).*; }

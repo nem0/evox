@@ -105,7 +105,7 @@ fn main() : void {
 	check(is_no_attribute(ex_type_struct_field_attribute_value(value_type, 0, 0)), "field attribute of a primitive");
 }
 
-fn attributes_tests() : void {
+pub fn attributes_tests() : void {
 	compiles("AttributesCanBeAttachedToStructsAndFields", "
 struct tag {
 	value : i32;

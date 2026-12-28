@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn designated_initializer_tests() : void {
+pub fn designated_initializer_tests() : void {
 	returns("DesignatedInitializerExplicitTypeUsesFieldNames", "
 struct Record {
 	first : i32;
@@ -321,9 +321,9 @@ fn main() : i32 {
 	", "main", 3066);
 
 	file("defs", "
-comptime SENTINEL : u32 = 35;
+pub comptime SENTINEL : u32 = 35;
 
-struct Inst {
+pub struct Inst {
 	op : u32;
 	op0 : u32 = SENTINEL;
 }

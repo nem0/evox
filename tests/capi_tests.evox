@@ -179,15 +179,15 @@ fn t_ModuleDefinitionAtChoosesLaterLocalDeclaration() : void {
 fn t_ModuleDefinitionAtImportedFieldAccess() : void {
 	open_module();
 	defer close_module();
-	file("lib", "struct Element { ptr : cptr; }\nextern fn setVisible(object : Element, show : bool) : void;\n");
+	file("lib", "pub struct Element { ptr : cptr; }\npub extern fn setVisible(object : Element, show : bool) : void;\n");
 	compile_root("import \"lib\" as lib;\nfn main() : void {\n    var elem : lib.Element = undefined;\n    elem.setVisible(true);\n}\n", "main.evox");
-	expect_definition("main.evox", 3, 10, "lib", 1, 10, 10);
+	expect_definition("main.evox", 3, 10, "lib", 1, 14, 10);
 }
 
 fn t_ModuleDefinitionAtImportAlias() : void {
 	open_module();
 	defer close_module();
-	file("lib", "struct Element { value : i32; }\n");
+	file("lib", "pub struct Element { value : i32; }\n");
 	compile_root("import \"lib\" as lib;\nfn main() : void {\n    var elem : lib.Element = undefined;\n}\n", "alias_main.evox");
 	expect_definition("alias_main.evox", 2, 15, "alias_main.evox", 0, 16, 3);
 }
@@ -202,9 +202,9 @@ fn t_ModuleDefinitionAtAttribute() : void {
 fn t_ModuleDefinitionAtImportedAttribute() : void {
 	open_module();
 	defer close_module();
-	file("ld", "struct Data { value : i32; }\n");
+	file("ld", "pub struct Data { value : i32; }\n");
 	compile_root("import \"ld\" as ld;\n#[ld.Data { 1 }]\nstruct Main { value : i32; }\n", "main.evox");
-	expect_definition("main.evox", 1, 5, "ld", 0, 7, 4);
+	expect_definition("main.evox", 1, 5, "ld", 0, 11, 4);
 }
 
 fn t_ModuleDefinitionAtForVariable() : void {
@@ -331,7 +331,7 @@ fn t_ModuleDefinitionAtSurvivesSourceFree() : void {
 fn t_MultipleRootsInOneModule() : void {
 	open_module();
 	defer close_module();
-	file("common", "var counter : i32 = 0;\nfn bump() : i32 { counter = counter + 1; return counter; }\n");
+	file("common", "pub var counter : i32 = 0;\npub fn bump() : i32 { counter = counter + 1; return counter; }\n");
 	compile_root("import \"common\" as common\nfn main() : i32 { return common.bump(); }\nfn only_in_a() : i32 { return 7; }\n", "a.evox");
 	compile_root("import \"common\" as common\nfn main() : i32 { return common.bump() * 10; }\n", "b.evox");
 	// "common" is imported by both roots but parsed once
@@ -358,7 +358,7 @@ fn t_MultipleRootsInOneModule() : void {
 	}
 }
 
-fn capi_tests() : void {
+pub fn capi_tests() : void {
 	begin("CallReturnsSpecificResults");
 	t_CallReturnsSpecificResults();
 	end();

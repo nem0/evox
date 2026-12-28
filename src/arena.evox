@@ -69,7 +69,7 @@ export fn ex_default_arena_restore(user_data : cptr, ptr : cptr) : void {
 	arena.cursor = new_cursor;
 }
 
-export fn ex_default_arena_create(out : *ex_arena) : void {
+pub export fn ex_default_arena_create(out : *ex_arena) : void {
 	out.allocate = null;
 	out.restore = null;
 	out.user_data = null;
@@ -112,7 +112,7 @@ export fn ex_default_arena_create(out : *ex_arena) : void {
 	out.* = arena.arena;
 }
 
-export fn ex_default_arena_destroy(maybe_arena : ?*ex_arena) : void {
+pub export fn ex_default_arena_destroy(maybe_arena : ?*ex_arena) : void {
 	const arena = maybe_arena else return;
 	const raw = arena.user_data;
 	if raw == null { return; }

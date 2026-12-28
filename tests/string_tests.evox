@@ -15,7 +15,7 @@ fn foo(s : []const u8) : void {} fn main() : void { foo(`\\q`); }
 	");
 }
 
-fn string_tests() : void {
+pub fn string_tests() : void {
 	returns("StringLiteralIsConstU8Slice", "
 fn main() : i32 {
 	const text : []const u8 = \"Lumix\";

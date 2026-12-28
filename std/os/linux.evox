@@ -60,44 +60,44 @@ def SYS_FUTEX : i64 = 202;
 def FUTEX_WAIT_PRIVATE : i32 = 128;
 def FUTEX_WAKE_PRIVATE : i32 = 129;
 
-struct Library {
+pub struct Library {
 	handle : cptr;
 }
 
-fn load_library(path : cstr) : ?Library {
+pub fn load_library(path : cstr) : ?Library {
 	const handle = dlopen(path, RTLD_NOW);
 	if handle == null { return null; }
 	return Library { handle };
 }
 
-fn free_library(library : Library) : void { _ = dlclose(library.handle); }
-fn get_symbol(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
+pub fn free_library(library : Library) : void { _ = dlclose(library.handle); }
+pub fn get_symbol(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
 
 // Windowing stubs (X11/Wayland not implemented yet).
-fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
-fn close_window(window : cptr) : void {}
-fn poll_event(event : *os.Event) : bool { return false; }
-fn wait_event(event : *os.Event) : bool { return false; }
+pub fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
+pub fn close_window(window : cptr) : void {}
+pub fn poll_event(event : *os.Event) : bool { return false; }
+pub fn wait_event(event : *os.Event) : bool { return false; }
 
-fn ticks() : u64 {
+pub fn ticks() : u64 {
 	var ts : Timespec = zero;
 	_ = clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (ts.tv_sec as u64) * 1000000000 + (ts.tv_nsec as u64);
 }
 
-fn ticks_per_second() : u64 { return 1000000000; }
+pub fn ticks_per_second() : u64 { return 1000000000; }
 
-fn page_size() : u64 {
+pub fn page_size() : u64 {
 	const s = sysconf(_SC_PAGESIZE);
 	return s > 0 ? s as u64 : 4096;
 }
 
-fn cpu_count() : u32 {
+pub fn cpu_count() : u32 {
 	const n = sysconf(_SC_NPROCESSORS_ONLN);
 	return n > 0 ? n as u32 : 1;
 }
 
-fn stack_limits(left : *u64, size : *u64) : void {
+pub fn stack_limits(left : *u64, size : *u64) : void {
 	var attr : PthreadAttr = zero;
 	var low : cptr = null;
 	var stack_size : u64 = 0;
@@ -117,34 +117,34 @@ fn stack_limits(left : *u64, size : *u64) : void {
 	}
 }
 
-fn reserve(size : u64) : cptr {
+pub fn reserve(size : u64) : cptr {
 	const p = mmap(null, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	return (p as u64) == MAP_FAILED ? null : p;
 }
 
-fn commit(address : cptr, size : u64) : bool {
+pub fn commit(address : cptr, size : u64) : bool {
 	return mprotect(address, size, PROT_READ | PROT_WRITE) == 0;
 }
 
-fn release(address : cptr, size : u64) : void {
+pub fn release(address : cptr, size : u64) : void {
 	if address != null { _ = munmap(address, size); }
 }
 
-fn alloc_exec(size : u64) : cptr {
+pub fn alloc_exec(size : u64) : cptr {
 	const p = mmap(null, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	return (p as u64) == MAP_FAILED ? null : p;
 }
 
-fn protect_exec(address : cptr, size : u64) : bool {
+pub fn protect_exec(address : cptr, size : u64) : bool {
 	return mprotect(address, size, PROT_READ | PROT_EXEC) == 0;
 }
 
-fn free_exec(address : cptr, size : u64) : void {
+pub fn free_exec(address : cptr, size : u64) : void {
 	if address != null { _ = munmap(address, size); }
 }
 
 // Zero-initialized futex mutex stored in the 8-byte handle slot (0 = unlocked, 1 = locked, 2 = contended).
-fn lock(handle : *cptr) : void {
+pub fn lock(handle : *cptr) : void {
 	const state = (handle as cptr) as ?*i32 else return;
 	if atomic.compare_exchange(state, 0, 1) { return; }
 	while true {
@@ -154,7 +154,7 @@ fn lock(handle : *cptr) : void {
 	}
 }
 
-fn unlock(handle : *cptr) : void {
+pub fn unlock(handle : *cptr) : void {
 	const state = (handle as cptr) as ?*i32 else return;
 	if atomic.exchange(state, 0) == 2 {
 		_ = syscall(SYS_FUTEX, handle as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
@@ -162,7 +162,7 @@ fn unlock(handle : *cptr) : void {
 }
 
 // Zero-initialized futex condition variable (sequence counter in the 8-byte handle slot).
-fn cond_wait(condition : *cptr, handle : *cptr) : void {
+pub fn cond_wait(condition : *cptr, handle : *cptr) : void {
 	const seq = (condition as cptr) as ?*i32 else return;
 	const before = atomic.load(seq);
 	unlock(handle);
@@ -170,7 +170,7 @@ fn cond_wait(condition : *cptr, handle : *cptr) : void {
 	lock(handle);
 }
 
-fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool {
+pub fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool {
 	const seq = (condition as cptr) as ?*i32 else return false;
 	const before = atomic.load(seq);
 	var ts = Timespec { (milliseconds / 1000) as i64, ((milliseconds % 1000) as i64) * 1000000 };
@@ -181,29 +181,29 @@ fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bo
 	return rc != -110;
 }
 
-fn cond_signal(condition : *cptr) : void {
+pub fn cond_signal(condition : *cptr) : void {
 	const seq = (condition as cptr) as ?*i32 else return;
 	_ = atomic.add(seq, 1);
 	_ = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
 }
 
-fn cond_broadcast(condition : *cptr) : void {
+pub fn cond_broadcast(condition : *cptr) : void {
 	const seq = (condition as cptr) as ?*i32 else return;
 	_ = atomic.add(seq, 1);
 	_ = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAKE_PRIVATE, 0x7fffffff, null, null, 0);
 }
 
-struct Fiber {
+pub struct Fiber {
 	handle : cptr;
 }
 
-fn convert_thread_to_fiber() : ?Fiber { return null; }
-fn convert_fiber_to_thread() : void {}
-fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber { return null; }
-fn switch_to_fiber(fiber : Fiber) : void {}
-fn delete_fiber(fiber : Fiber) : void {}
+pub fn convert_thread_to_fiber() : ?Fiber { return null; }
+pub fn convert_fiber_to_thread() : void {}
+pub fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber { return null; }
+pub fn switch_to_fiber(fiber : Fiber) : void {}
+pub fn delete_fiber(fiber : Fiber) : void {}
 
-struct Thread {
+pub struct Thread {
 	handle : u64;
 }
 
@@ -235,7 +235,7 @@ export fn evox_os_thread_start(param : cptr) : cptr {
 	return null;
 }
 
-fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
+pub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
 	const start = new_start(data, entry) else return null;
 	var tid : u64 = 0;
 	var rc : i32 = 0;
@@ -255,25 +255,106 @@ fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?
 	return Thread { tid };
 }
 
-fn join_thread(thread : Thread) : void { _ = pthread_join(thread.handle, null); }
-fn close_thread(thread : Thread) : void { _ = pthread_detach(thread.handle); }
+pub fn join_thread(thread : Thread) : void { _ = pthread_join(thread.handle, null); }
+pub fn close_thread(thread : Thread) : void { _ = pthread_detach(thread.handle); }
 
-fn set_thread_affinity(thread : Thread, mask : u64) : bool {
+pub fn set_thread_affinity(thread : Thread, mask : u64) : bool {
 	var m = mask;
 	return pthread_setaffinity_np(thread.handle, sizeof(u64) as u64, &m) == 0;
 }
 
-fn sleep(milliseconds : u32) : void {
+pub fn sleep(milliseconds : u32) : void {
 	var ts = Timespec { (milliseconds / 1000) as i64, ((milliseconds % 1000) as i64) * 1000000 };
 	_ = nanosleep(&ts, null);
 }
 
-fn tls_alloc() : ?u32 {
+pub fn tls_alloc() : ?u32 {
 	var key : u32 = 0;
 	if pthread_key_create(&key, null) != 0 { return null; }
 	return key;
 }
 
-fn tls_free(index : u32) : void { _ = pthread_key_delete(index); }
-fn tls_get(index : u32) : cptr { return pthread_getspecific(index); }
-fn tls_set(index : u32, value : cptr) : void { _ = pthread_setspecific(index, value); }
+pub fn tls_free(index : u32) : void { _ = pthread_key_delete(index); }
+pub fn tls_get(index : u32) : cptr { return pthread_getspecific(index); }
+pub fn tls_set(index : u32, value : cptr) : void { _ = pthread_setspecific(index, value); }
+
+extern fn open(path : cstr, flags : i32) : i32;
+extern fn read(fd : i32, buffer : *u8, count : u64) : i64;
+extern fn close(fd : i32) : i32;
+
+fn read_cmdline_chunk(fd : i32, stack_buf : []u8, heap : *[]u8, used : *isize) : bool {
+	if heap.*.length == 0 {
+		if used.* == stack_buf.length {
+			var next = mem.alloc(stack_buf.length * 2, 1) as []u8;
+			mem.memcpy((next[0:used.*]) as []byte, (stack_buf[0:used.*]) as []const byte);
+			heap.* = next;
+		} else {
+			const n = read(fd, &stack_buf[used.*], (stack_buf.length - used.*) as u64);
+			if n <= 0 { return false; }
+			used.* += n as isize;
+			return true;
+		}
+	}
+	if used.* == heap.*.length {
+		const new_cap = heap.*.length * 2;
+		var next = mem.alloc(new_cap, 1) as []u8;
+		mem.memcpy((next[0:used.*]) as []byte, (heap.*[0:used.*]) as []const byte);
+		mem.free(heap.* as []byte);
+		heap.* = next;
+	}
+	const n = read(fd, &heap.*[used.*], (heap.*.length - used.*) as u64);
+	if n <= 0 { return false; }
+	used.* += n as isize;
+	return true;
+}
+
+fn as_const(s : []const u8) : []const u8 { return s; }
+
+// /proc/self/cmdline has the arguments, each ends with a zero, the first is the program
+pub coro args() yields []const u8 : void {
+	const fd = open("/proc/self/cmdline", 0);
+	if fd < 0 { return; }
+	defer _ = close(fd);
+
+	var stack_buf : [4096]u8 = undefined;
+	var heap : []u8 = null;
+	defer if heap.length > 0 { mem.free(heap as []byte); }
+
+	var used : isize = 0;
+	var skipped_program = false;
+	while read_cmdline_chunk(fd, stack_buf[:], &heap, &used) {
+		var start : isize = 0;
+		for i in 0..used {
+			const c = heap.length > 0 ? heap[i] : stack_buf[i];
+			if c != 0 { continue; }
+			if skipped_program {
+				if heap.length > 0 {
+					yield as_const(heap[start:i]);
+				} else {
+					yield as_const(stack_buf[start:i]);
+				}
+			} else {
+				skipped_program = true;
+			}
+			start = i + 1;
+		}
+		if start > 0 {
+			const remaining = used - start;
+			if remaining > 0 {
+				if heap.length > 0 {
+					mem.memmove((heap[0:remaining]) as []byte, (heap[start:used]) as []const byte);
+				} else {
+					mem.memmove((stack_buf[0:remaining]) as []byte, (stack_buf[start:used]) as []const byte);
+				}
+			}
+			used = remaining;
+		}
+	}
+	if used > 0 and skipped_program {
+		if heap.length > 0 {
+			yield as_const(heap[0:used]);
+		} else {
+			yield as_const(stack_buf[0:used]);
+		}
+	}
+}

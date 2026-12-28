@@ -8,9 +8,9 @@ import "base"
 import "check/core"
 import "std:os" as os
 
-def NO_INDEX = 0xffffffff;
+pub def NO_INDEX = 0xffffffff;
 
-enum TypeKind : i32 {
+pub enum TypeKind : i32 {
 	INVALID,
 	VOID,
 	BOOL,
@@ -45,43 +45,43 @@ enum TypeKind : i32 {
 	IMPORT
 }
 
-struct ResolvedType {
+pub struct ResolvedType {
 	kind : TypeKind;
 }
 
 // The type of a node or symbol before it is checked. Fields of type *ResolvedType start as this
 // object, so they are never null; `?*ResolvedType` expresses a type that may be missing.
 var g_unresolved_type = ResolvedType { .INVALID };
-fn unresolved_type() : *ResolvedType { return &g_unresolved_type; }
-fn is_resolved(t : *ResolvedType) : bool { return t.kind != .INVALID; }
-fn or_unresolved(t : ?*ResolvedType) : *ResolvedType {
+pub fn unresolved_type() : *ResolvedType { return &g_unresolved_type; }
+pub fn is_resolved(t : *ResolvedType) : bool { return t.kind != .INVALID; }
+pub fn or_unresolved(t : ?*ResolvedType) : *ResolvedType {
 	if const found = t { return found; }
 	return unresolved_type();
 }
-fn resolved_or_null(t : *ResolvedType) : ?*ResolvedType {
+pub fn resolved_or_null(t : *ResolvedType) : ?*ResolvedType {
 	if t.kind == .INVALID { return null; }
 	return t;
 }
 
-struct MetaType {
+pub struct MetaType {
 	base : ResolvedType;
 	inner : *ResolvedType;
 	// Runtime `type` values occupy one u32 slot.
 	runtime : bool;
 }
 
-struct EnumResolvedType {
+pub struct EnumResolvedType {
 	base : ResolvedType;
 	decl : *EnumExpression;
 	backing_type : *ResolvedType;
 }
 
-struct ResolvedStructField {
+pub struct ResolvedStructField {
 	value_type : *ResolvedType;
 	offset : u32;
 }
 
-struct StructResolvedType {
+pub struct StructResolvedType {
 	base : ResolvedType;
 	decl : *StructExpression;
 	fields : Vec(ResolvedStructField);
@@ -91,18 +91,18 @@ struct StructResolvedType {
 	layout_waiters : ?*LayoutWaiter; // structs to lay out again once this one is
 }
 
-struct LayoutWaiter {
+pub struct LayoutWaiter {
 	dependent : *StructResolvedType;
 	next : ?*LayoutWaiter;
 }
 
-struct FunctionResolvedParam {
+pub struct FunctionResolvedParam {
 	name : []const u8;
 	value_type : *ResolvedType;
 	is_comptime : bool;
 }
 
-struct FunctionResolvedType {
+pub struct FunctionResolvedType {
 	base : ResolvedType;
 	params : Vec(FunctionResolvedParam);
 	return_type : *ResolvedType;
@@ -111,19 +111,19 @@ struct FunctionResolvedType {
 	is_extern : bool;
 }
 
-struct PointerResolvedType {
+pub struct PointerResolvedType {
 	base : ResolvedType;
 	inner : *ResolvedType;
 	is_const : bool;
 }
 
-struct ArrayResolvedType {
+pub struct ArrayResolvedType {
 	base : ResolvedType;
 	element_type : *ResolvedType;
 	size : i64;
 }
 
-struct TupleResolvedType {
+pub struct TupleResolvedType {
 	base : ResolvedType;
 	elements : Vec(*ResolvedType);
 	offsets : Vec(u32);
@@ -131,28 +131,28 @@ struct TupleResolvedType {
 	alignment : u32;
 }
 
-struct SliceResolvedType {
+pub struct SliceResolvedType {
 	base : ResolvedType;
 	element_type : *ResolvedType;
 	is_const : bool;
 }
 
-struct NullableResolvedType {
+pub struct NullableResolvedType {
 	base : ResolvedType;
 	inner : *ResolvedType;
 }
 
-struct UnionResolvedType {
+pub struct UnionResolvedType {
 	base : ResolvedType;
 	members : Vec(*ResolvedType);
 }
 
-struct InterfaceResolvedMethod {
+pub struct InterfaceResolvedMethod {
 	name : []const u8;
 	fn_type : *FunctionResolvedType;
 }
 
-struct InterfaceResolvedType {
+pub struct InterfaceResolvedType {
 	base : ResolvedType;
 	decl : *InterfaceExpression;
 	methods : Vec(InterfaceResolvedMethod);
@@ -166,7 +166,7 @@ enum ComptimeKind : i32 {
 	UNIT
 }
 
-struct ComptimeValue {
+pub struct ComptimeValue {
 	kind : ComptimeKind = .FAILURE;
 	value_type : *ResolvedType = unresolved_type(); // value type, or the represented type when kind == TYPE
 	value : ?*u8 = null; // scalar value bytes if kind == VALUE
@@ -174,12 +174,12 @@ struct ComptimeValue {
 
 // Work on a template instance that other threads may have to wait for. The thread doing it holds
 // the lock until it is done. Zero-initialized: nothing pending.
-struct PendingWork {
+pub struct PendingWork {
 	lock : os.Mutex;
 	owner : ?*Checker;
 }
 
-struct TemplateFunctionInstance {
+pub struct TemplateFunctionInstance {
 	args : List(ComptimeValue);
 	instance : ?*FunctionExpression;
 	function_type : ?*FunctionResolvedType;
@@ -191,23 +191,23 @@ struct TemplateFunctionInstance {
 }
 
 // Finds a template instance by its arguments: open addressing with a power of two capacity.
-struct InstanceMap {
+pub struct InstanceMap {
 	slots : []InstanceSlot;
 	count : i32;  // instances in the map, the list is rescanned when it has more
 }
 
-struct InstanceSlot {
+pub struct InstanceSlot {
 	hash : u32;
 	index : i32; // into the instance list plus one, zero is empty
 }
 
-enum EvalStage : u8 {
+pub enum EvalStage : u8 {
 	RUNTIME,
 	COMPTIME_VALUE,
 	COMPTIME_ONLY
 }
 
-enum ExpressionKind : i32 {
+pub enum ExpressionKind : i32 {
 	INVALID,
 	IDENTIFIER,
 	INT_LITERAL,
@@ -255,7 +255,7 @@ enum ExpressionKind : i32 {
 	UNPACK_TUPLE
 }
 
-struct Expression {
+pub struct Expression {
 	kind : ExpressionKind;
 	eval_stage : EvalStage;
 	parenthesized : bool;
@@ -264,12 +264,12 @@ struct Expression {
 	token : Token;
 }
 
-fn expr_comptime_value(expr : *const Expression) : ComptimeValue {
+pub fn expr_comptime_value(expr : *const Expression) : ComptimeValue {
 	const cv = expr.comptime_value else return ComptimeValue { .FAILURE, unresolved_type(), null };
 	return cv.*;
 }
 
-fn set_expr_comptime_value(arena : *ex_arena, expr : *Expression, value : ComptimeValue) : void {
+pub fn set_expr_comptime_value(arena : *ex_arena, expr : *Expression, value : ComptimeValue) : void {
 	if value.kind == .FAILURE {
 		expr.comptime_value = null;
 		return;
@@ -288,20 +288,20 @@ enum StorageKind : u8 {
 	GLOBAL
 }
 
-struct StorageSlot {
+pub struct StorageSlot {
 	offset : u32 = 0;
 	value_type : *ResolvedType = unresolved_type();
 	storage : StorageKind = .LOCAL;
 }
 
-struct StructFieldDecl {
+pub struct StructFieldDecl {
 	name : Token = {};
 	attributes : ?*List(Attribute) = null;
 	type_expr : ?*Expression = null;
 	default_expr : ?*Expression = null;
 }
 
-struct FunctionParam {
+pub struct FunctionParam {
 	name : Token;
 	is_comptime : bool = false;
 	type_expr : *Expression;
@@ -309,24 +309,24 @@ struct FunctionParam {
 	slot : StorageSlot = {};
 }
 
-struct UnpackTupleExpression {
+pub struct UnpackTupleExpression {
 	base : Expression;
 	subject : *Expression;
 }
-struct YieldExpression {
+pub struct YieldExpression {
 	base : Expression;
 	value : ?*Expression;
 }
-struct AwaitExpression {
+pub struct AwaitExpression {
 	base : Expression;
 	subject : *Expression;
 }
-struct ImportExpression {
+pub struct ImportExpression {
 	base : Expression;
 	path : *Expression;
 }
 
-struct IdentifierExpression {
+pub struct IdentifierExpression {
 	base : Expression;
 	symbol : ?*Symbol;
 	declaration_token : ?*Token;
@@ -335,104 +335,104 @@ struct IdentifierExpression {
 	comptime_bytes : ?*u8;
 }
 
-struct GenericIdentifierExpression {
+pub struct GenericIdentifierExpression {
 	base : Expression;
 	name : []const u8;
 }
-struct IntLiteralExpression {
+pub struct IntLiteralExpression {
 	base : Expression;
 	value : u64;
 }
-struct FloatLiteralExpression {
+pub struct FloatLiteralExpression {
 	base : Expression;
 	value : f64;
 }
-struct BoolLiteralExpression {
+pub struct BoolLiteralExpression {
 	base : Expression;
 	value : bool;
 }
-struct StringLiteralExpression {
+pub struct StringLiteralExpression {
 	base : Expression;
 	value : []const u8;
 }
-struct NullLiteralExpression {
+pub struct NullLiteralExpression {
 	base : Expression;
 }
-struct UndefinedExpression {
+pub struct UndefinedExpression {
 	base : Expression;
 }
-struct ZeroExpression {
+pub struct ZeroExpression {
 	base : Expression;
 }
-struct TypeLiteralExpression {
+pub struct TypeLiteralExpression {
 	base : Expression;
 	literal : TypeKind;
 }
-struct ArrayTypeExpression {
+pub struct ArrayTypeExpression {
 	base : Expression;
 	size : *Expression;
 	element_type : *Expression;
 }
-struct TupleTypeExpression {
+pub struct TupleTypeExpression {
 	base : Expression;
 	elements : Vec(*Expression);
 }
-struct SliceTypeExpression {
+pub struct SliceTypeExpression {
 	base : Expression;
 	element_type : *Expression;
 	is_const : bool;
 }
-struct DereferenceExpression {
+pub struct DereferenceExpression {
 	base : Expression;
 	subject : *Expression;
 }
-struct AddressOfExpression {
+pub struct AddressOfExpression {
 	base : Expression;
 	subject : *Expression;
 }
-struct PointerTypeExpression {
+pub struct PointerTypeExpression {
 	base : Expression;
 	inner : *Expression;
 	is_const : bool;
 }
-struct NullableTypeExpression {
+pub struct NullableTypeExpression {
 	base : Expression;
 	inner : *Expression;
 }
 
-struct FunctionTypeParam {
+pub struct FunctionTypeParam {
 	name : Token; // empty value for positional-only parameters
 	is_comptime : bool;
 	is_variadic : bool;
 	type_expr : *Expression;
 }
 
-struct FunctionTypeExpression {
+pub struct FunctionTypeExpression {
 	base : Expression;
 	params : Vec(FunctionTypeParam);
 	return_type : *Expression;
 	is_extern : bool;
 }
 
-struct UnionTypeExpression {
+pub struct UnionTypeExpression {
 	base : Expression;
 	members : Vec(*Expression);
 }
-struct ResolvedTypeExpression {
+pub struct ResolvedTypeExpression {
 	base : Expression;
 }
-struct SizeofExpression {
+pub struct SizeofExpression {
 	base : Expression;
 	type_expr : *Expression;
 	is_align : bool;
 	value : u64;
 }
-struct PanicExpression {
+pub struct PanicExpression {
 	base : Expression;
 	messages : Vec(*Expression); // at least one, joined when there are more
 }
 
-struct CallExpression {
+pub struct CallExpression {
 	base : Expression;
 	callee : *Expression;
 	args : Vec(*Expression);
@@ -441,14 +441,14 @@ struct CallExpression {
 	checked_in : u32; // the outermost call during whose check this one passed
 }
 
-struct UnaryExpression {
+pub struct UnaryExpression {
 	base : Expression;
 	expression : *Expression;
 	op : TokenType;
 	operator_fn : ?*FunctionExpression;
 }
 
-struct BinaryExpression {
+pub struct BinaryExpression {
 	base : Expression;
 	lhs : *Expression;
 	rhs : *Expression;
@@ -461,13 +461,13 @@ struct BinaryExpression {
 	failed_hint : ?*ResolvedType;
 }
 
-struct CastExpression {
+pub struct CastExpression {
 	base : Expression;
 	expression : *Expression;
 	type_expr : *Expression;
 }
 
-struct MemberExpression {
+pub struct MemberExpression {
 	base : Expression;
 	expression : ?*Expression; // null for `.Member`
 	name : Token;
@@ -479,7 +479,7 @@ struct MemberExpression {
 	enum_member_value : u64;
 }
 
-enum TypeMemberKind : i32 {
+pub enum TypeMemberKind : i32 {
 	NAME,
 	KIND,
 	RET,
@@ -495,7 +495,7 @@ enum TypeMemberKind : i32 {
 	FRAME
 }
 
-struct TypeMemberExpression {
+pub struct TypeMemberExpression {
 	base : Expression;
 	expression : *Expression;
 	member : TypeMemberKind;
@@ -503,7 +503,7 @@ struct TypeMemberExpression {
 	reflected_type : ?*ResolvedType;
 }
 
-struct BracketExpression {
+pub struct BracketExpression {
 	base : Expression;
 	subject : *Expression;
 	args : Vec(*Expression);
@@ -512,27 +512,27 @@ struct BracketExpression {
 	is_unpack_element : bool;
 }
 
-struct SliceExpression {
+pub struct SliceExpression {
 	base : Expression;
 	subject : *Expression;
 	begin : ?*Expression;
 	end : ?*Expression;
 }
 
-struct StructLiteralEntry {
+pub struct StructLiteralEntry {
 	name : Token = {}; // empty for positional entries
 	value : *Expression;
 	resolved_field_index : i32 = -1;
 }
 
-struct StructLiteralExpression {
+pub struct StructLiteralExpression {
 	base : Expression;
 	type_expr : ?*Expression;
 	entries : Vec(StructLiteralEntry);
 	is_designated : bool;
 }
 
-struct Attribute {
+pub struct Attribute {
 	type_expr : *Expression;
 	value : *StructLiteralExpression;
 	token : Token;
@@ -541,23 +541,23 @@ struct Attribute {
 	comptime_byte_size : u32 = 0;
 }
 
-struct TypeofExpression {
+pub struct TypeofExpression {
 	base : Expression;
 	operand : *Expression;
 }
 
-struct ArrayLiteralExpression {
+pub struct ArrayLiteralExpression {
 	base : Expression;
 	values : Vec(*Expression);
 	is_variadic_pack : bool;
 }
 
-struct TupleLiteralExpression {
+pub struct TupleLiteralExpression {
 	base : Expression;
 	values : Vec(*Expression);
 }
 
-struct FunctionExpression {
+pub struct FunctionExpression {
 	base : Expression;
 	params : Vec(FunctionParam);
 	return_type : *Expression;
@@ -586,12 +586,13 @@ struct FunctionExpression {
 	coro_is_done_fn : ?*FunctionExpression;
 }
 
-struct StructOperator {
+pub struct StructOperator {
 	op : TokenType;
 	function : *FunctionExpression;
+	private_to : cptr; // the declaring unit of an operator without `pub`, else null
 }
 
-struct StructExpression {
+pub struct StructExpression {
 	base : Expression;
 	fields : List(StructFieldDecl);
 	attributes : ?*List(Attribute);
@@ -606,19 +607,19 @@ struct StructExpression {
 	cached_owner : ?*Unit;
 }
 
-struct InterfaceMethodDecl {
+pub struct InterfaceMethodDecl {
 	name : Token = {};
 	signature : *FunctionTypeExpression;
 }
 
-struct InterfaceExpression {
+pub struct InterfaceExpression {
 	base : Expression;
 	methods : List(InterfaceMethodDecl);
 	cached_name : []const u8;
 	cached_owner : ?*Unit;
 }
 
-struct InterfaceVTable {
+pub struct InterfaceVTable {
 	iface : *InterfaceResolvedType;
 	target : *ResolvedType;
 	is_const : bool;
@@ -627,17 +628,17 @@ struct InterfaceVTable {
 	emitted : bool;
 }
 
-struct InterfaceCoercion {
+pub struct InterfaceCoercion {
 	expr : *Expression;
 	vtable : *InterfaceVTable;
 }
 
-struct EnumMember {
+pub struct EnumMember {
 	name : Token;
 	value : ?*Expression;
 }
 
-struct EnumExpression {
+pub struct EnumExpression {
 	base : Expression;
 	backing_type_expr : ?*Expression;
 	members : List(EnumMember);
@@ -646,14 +647,14 @@ struct EnumExpression {
 	cached_values : Vec(u64);
 }
 
-struct TernaryExpression {
+pub struct TernaryExpression {
 	base : Expression;
 	condition : *Expression;
 	true_expr : *Expression;
 	false_expr : *Expression;
 }
 
-enum StatementKind : i32 {
+pub enum StatementKind : i32 {
 	INVALID,
 	BLOCK,
 	EXPRESSION,
@@ -671,25 +672,25 @@ enum StatementKind : i32 {
 	LABEL
 }
 
-struct Statement {
+pub struct Statement {
 	kind : StatementKind;
 	token : Token;
 }
 
-struct BlockStatement {
+pub struct BlockStatement {
 	base : Statement;
 	statements : Vec(*Statement);
 }
-struct ExpressionStatement {
+pub struct ExpressionStatement {
 	base : Statement;
 	expression : *Expression;
 }
-struct ReturnStatement {
+pub struct ReturnStatement {
 	base : Statement;
 	expression : ?*Expression;
 }
 
-struct VarDeclStatement {
+pub struct VarDeclStatement {
 	base : Statement;
 	name : []const u8;
 	name_token : Token;
@@ -703,7 +704,7 @@ struct VarDeclStatement {
 	slot : StorageSlot;
 }
 
-struct AssignStatement {
+pub struct AssignStatement {
 	base : Statement;
 	lhs : *Expression;
 	rhs : *Expression;
@@ -712,7 +713,7 @@ struct AssignStatement {
 	discard : bool;
 }
 
-struct IfStatement {
+pub struct IfStatement {
 	base : Statement;
 	nullable_binding : ?*VarDeclStatement;
 	condition : *Expression;
@@ -722,19 +723,19 @@ struct IfStatement {
 	comptime_value : bool;
 }
 
-struct MatchPattern {
+pub struct MatchPattern {
 	begin : *Expression;
 	end : ?*Expression;
 	union_member_index : i32;
 }
 
-struct MatchArm {
+pub struct MatchArm {
 	is_fallback : bool;
 	patterns : List(MatchPattern);
 	body : *BlockStatement;
 }
 
-struct MatchStatement {
+pub struct MatchStatement {
 	base : Statement;
 	subject : *Expression;
 	arms : List(MatchArm);
@@ -742,13 +743,13 @@ struct MatchStatement {
 	comptime_arm : i32;
 }
 
-struct WhileStatement {
+pub struct WhileStatement {
 	base : Statement;
 	condition : *Expression;
 	body : *BlockStatement;
 }
 
-struct ForStatement {
+pub struct ForStatement {
 	base : Statement;
 	key_var : []const u8;
 	value_var : []const u8;
@@ -770,23 +771,23 @@ struct ForStatement {
 	unroll_elements : ?*ArrayLiteralExpression;
 }
 
-struct BreakStatement {
+pub struct BreakStatement {
 	base : Statement;
 	label : []const u8;
 }
-struct ContinueStatement {
+pub struct ContinueStatement {
 	base : Statement;
 	label : []const u8;
 }
-struct DeferStatement {
+pub struct DeferStatement {
 	base : Statement;
 	statement : *Statement;
 }
-struct YieldStatement {
+pub struct YieldStatement {
 	base : Statement;
 	value : ?*Expression;
 }
-struct LabelStatement {
+pub struct LabelStatement {
 	base : Statement;
 	name : []const u8;
 	statement : *Statement;
@@ -799,14 +800,14 @@ enum CheckState : i32 {
 	CHECKED
 }
 
-enum SymbolKind : i32 {
+pub enum SymbolKind : i32 {
 	VARIABLE,
 	CONST,
 	COMPTIME,
 	IMPORT
 }
 
-struct Symbol {
+pub struct Symbol {
 	kind : SymbolKind;
 	check_state : CheckState = .UNCHECKED;
 	name : []const u8;
@@ -818,9 +819,11 @@ struct Symbol {
 	comptime_bytes : ?*u8 = null;
 	comptime_byte_size : u32 = 0;
 	comptime_value : ComptimeValue = {};
+	is_private : bool = false; // declared without `pub`, invisible to other units
+	used_outside : bool = false; // looked up from another unit, for --pub-usage
 }
 
-struct Import {
+pub struct Import {
 	path : []const u8;
 	alias : []const u8; // empty when imported without `as`
 	unit : ?*Unit;
@@ -832,19 +835,19 @@ enum ImportState : i32 {
 	DONE
 }
 
-struct SymbolSlot {
+pub struct SymbolSlot {
 	hash : u32;
 	sym : ?*Symbol;
 }
 
-struct LookupSlot {
+pub struct LookupSlot {
 	hash : u32;
 	ambiguous : bool;
 	owner : ?*Unit;
 	sym : ?*Symbol;
 }
 
-struct Unit {
+pub struct Unit {
 	import_name : []const u8; // of the root, when imports name it differently than its path
 	import_state : ImportState;
 	module : *Module;
@@ -862,13 +865,13 @@ struct Unit {
 	src_locs : Vec(SourceLocEntry);
 }
 
-enum TargetOS : i32 {
+pub enum TargetOS : i32 {
 	WINDOWS,
 	LINUX,
 	WASM
 }
 
-struct Module {
+pub struct Module {
 	arena : *ex_arena;
 	src_locs : Vec(SourceLocEntry);
 	units : Vec(*Unit);
@@ -880,7 +883,7 @@ struct Module {
 	target_os : TargetOS;
 }
 
-fn module_src_loc(module : *Module, loc : u32) : ?*SourceLocEntry {
+pub fn module_src_loc(module : *Module, loc : u32) : ?*SourceLocEntry {
 	if loc == EX_INVALID_SOURCE_LOC { return null; }
 	if (loc & 0x80000000) != 0 {
 		const ui = ((loc >> 20) & 0x7ff) as i32;
@@ -894,7 +897,7 @@ fn module_src_loc(module : *Module, loc : u32) : ?*SourceLocEntry {
 	return module.src_locs.at(loc as i32);
 }
 
-fn operator_symbol_name(op : TokenType) : []const u8 {
+pub fn operator_symbol_name(op : TokenType) : []const u8 {
 	match op {
 		case .PLUS: return "+";
 		case .MINUS: return "-";
@@ -917,7 +920,7 @@ fn operator_symbol_name(op : TokenType) : []const u8 {
 	}
 }
 
-fn is_operator_symbol(name : []const u8) : bool {
+pub fn is_operator_symbol(name : []const u8) : bool {
 	if name.length == 0 { return false; }
 	const c = name[0];
 	// operator names are not identifiers, so they cannot collide with user symbols
@@ -925,32 +928,32 @@ fn is_operator_symbol(name : []const u8) : bool {
 }
 
 // The initializer of a symbol that has one.
-fn expression_of(symbol : *Symbol) : *Expression {
+pub fn expression_of(symbol : *Symbol) : *Expression {
 	const expression = symbol.expression else panic("symbol without initializer");
 	return expression;
 }
 
-fn expression_of_kind(symbol : *Symbol, kind : ExpressionKind) : ?*Expression {
+pub fn expression_of_kind(symbol : *Symbol, kind : ExpressionKind) : ?*Expression {
 	if const expression = symbol.expression {
 		if expression.kind == kind { return expression; }
 	}
 	return null;
 }
 
-fn init_var_decl_types(decl : *VarDeclStatement) : void {
+pub fn init_var_decl_types(decl : *VarDeclStatement) : void {
 	decl.resolved_type = unresolved_type();
 	decl.guard_residual_type = unresolved_type();
 	decl.slot.value_type = unresolved_type();
 }
 
-fn init_for_types(fs : *ForStatement) : void {
+pub fn init_for_types(fs : *ForStatement) : void {
 	fs.iterator_element_type = unresolved_type();
 	fs.slot.value_type = unresolved_type();
 	fs.index_slot.value_type = unresolved_type();
 }
 
 // The bytes of a compile-time value that has kind VALUE.
-fn bytes_of(value : ComptimeValue) : *u8 {
+pub fn bytes_of(value : ComptimeValue) : *u8 {
 	const bytes = value.value else panic("compile-time value without bytes");
 	return bytes;
 }

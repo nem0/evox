@@ -32,7 +32,7 @@ fn nested(out : *Buffer, head : []const u8, opening : []const u8, middle : []con
 
 fn byte_order_mark_tests() : void {
 	compiles("ByteOrderMark", "\xEF\xBB\xBFfn main() : void {}");
-	file("lib", "\xEF\xBB\xBFfn one() : i32 { return 1; }");
+	file("lib", "\xEF\xBB\xBFpub fn one() : i32 { return 1; }");
 	returns("ByteOrderMarkInImport", "import \"lib\"\nfn main() : i32 { return one(); }", "main", 1);
 }
 
@@ -41,14 +41,14 @@ fn root_cycle_test() : void {
 	const name = "RootImportedByAnotherName";
 	current_test = name;
 	diagnostics_length = 0;
-	file("b", "import \"a\"\nfn use(s : S) : i32 { return s.x; }");
+	file("b", "import \"a\"\npub fn use(s : S) : i32 { return s.x; }");
 	var host : ex_host = zero;
 	ex_default_arena_create(&host.arena);
 	host.print = (test_print as cptr) as extern fn(cptr, ex_string_view) : void;
 	var checked = false;
 	if const module = ex_module_create(&host) {
 		evoxc_set_root_import_name(module, view("a"));
-		const source = "import \"b\"\nstruct S { x : i32; }\nfn main() : i32 { return use(S { 1 }); }";
+		const source = "import \"b\"\npub struct S { x : i32; }\nfn main() : i32 { return use(S { 1 }); }";
 		checked = ex_module_compile(module, view(source), view("project/a.evox"), test_resolve as cptr, null) == ex_result.EX_RESULT_OK;
 		report(name, checked and ex_module_get_unit_count(module) == 2, "the root was loaded twice");
 		ex_module_destroy(module);
@@ -162,7 +162,7 @@ fn main() : i32 {
 fn argument_lookup_tests() : void {
 	var source : Buffer = zero;
 	defer buf_free(&source);
-	const library = "struct V { x : i32; }\nfn inc(v : V) : V { return V { v.x + 1 }; }\nfn add(a : V, b : V) : V { return V { a.x + b.x }; }\nfn pick(n : i32, v : V) : V { return V { v.x + n }; }";
+	const library = "pub struct V { x : i32; }\npub fn inc(v : V) : V { return V { v.x + 1 }; }\npub fn add(a : V, b : V) : V { return V { a.x + b.x }; }\npub fn pick(n : i32, v : V) : V { return V { v.x + n }; }";
 	const head : []const u8 = "import \"lib\" as lib\nfn main() : i32 { var v = lib.V { 1 }; const r = ";
 
 	// every level used to check its first argument twice, doubling the time of each level below
@@ -294,7 +294,7 @@ fn multi_error_tests() : void {
 	destroy(&c4);
 }
 
-fn robustness_tests() : void {
+pub fn robustness_tests() : void {
 	byte_order_mark_tests();
 	root_cycle_test();
 	nesting_tests();

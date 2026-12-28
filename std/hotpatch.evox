@@ -8,11 +8,11 @@ extern "kernel32.dll" fn GetFileAttributesA(path : cstr) : u32;
 extern "kernel32.dll" fn LoadLibraryA(path : cstr) : cptr;
 extern "kernel32.dll" fn GetProcAddress(library : cptr, name : cstr) : cptr;
 
-def HP_MAGIC : u32 = 0x48505845;
-def HP_VERSION : u32 = 1;
-def INVALID_FILE_ATTRIBUTES : u32 = 0xffffffff;
+pub def HP_MAGIC : u32 = 0x48505845;
+pub def HP_VERSION : u32 = 1;
+pub def INVALID_FILE_ATTRIBUTES : u32 = 0xffffffff;
 
-extern struct HpHostHeader {
+pub extern struct HpHostHeader {
 	magic : u32;
 	version : u32;
 	bss : cptr;
@@ -24,7 +24,7 @@ extern struct HpHostHeader {
 	bss_size : u32;
 }
 
-fn host_header() : ?*HpHostHeader {
+pub fn host_header() : ?*HpHostHeader {
 	if target.os != .Windows { return null; }
 	const exe = GetModuleHandleA(null);
 	if exe == null { return null; }
@@ -35,20 +35,20 @@ fn host_header() : ?*HpHostHeader {
 }
 
 // True if this executable was built with `evoxc build --hotpatch`.
-fn enabled() : bool {
+pub fn enabled() : bool {
 	if const _ = host_header() { return true; }
 	return false;
 }
 
 // Number of hot patches applied so far (0 before any patch is loaded).
-fn generation() : u32 {
+pub fn generation() : u32 {
 	const hdr = host_header() else return 0;
 	return hdr.patch_gen;
 }
 
 // Loads a hotpatch DLL (and its .pdb if attached to a debugger) and atomically swaps patched functions.
 // Returns the number of patched functions, or -1 on failure.
-fn apply(dll_path : cstr) : i32 {
+pub fn apply(dll_path : cstr) : i32 {
 	const hdr = host_header() else return -1;
 	const lib = LoadLibraryA(dll_path);
 	if lib == null { return -1; }
@@ -84,7 +84,7 @@ fn append_str(buf : []u8, pos : *isize, s : []const u8) : void {
 
 // Checks for `<exe>.patch.<gen + 1>.dll` next to the running executable and applies any available patches.
 // Safe to call once per frame; returns total functions patched (0 if no new patch is available).
-fn poll() : i32 {
+pub fn poll() : i32 {
 	const hdr = host_header() else return 0;
 	var exe_buf : [1024]u8 = zero;
 	const exe_len = GetModuleFileNameA(null, (exe_buf[0:1024] as []byte) as cptr, 1023) as isize;

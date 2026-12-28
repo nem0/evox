@@ -133,7 +133,7 @@ fn main() : void {
 
 fn t_DebugForLoopValueIsVisible() : void {
 	file("log", "
-fn logError(args : ...any) : void {
+pub fn logError(args : ...any) : void {
 	for arg in args {
 		match arg {
 			case i32: panic(\"stop\");
@@ -228,8 +228,8 @@ fn t_DebugUnitsAndSourceLocationsOutliveModule() : void {
 	var compiler_host : ex_host = undefined;
 	new_host(&compiler_host);
 	const module = ex_module_create(&compiler_host) else { check(false, "no module"); return; };
-	file("helper", "import \"leaf\" as leaf\nvar g : i32 = 2;\nfn get() : i32 { return g + leaf.g; }");
-	file("leaf", "var g : i32 = 3;");
+	file("helper", "import \"leaf\" as leaf\npub var g : i32 = 2;\npub fn get() : i32 { return g + leaf.g; }");
+	file("leaf", "pub var g : i32 = 3;");
 	check(ex_module_compile(module, view("import \"helper\" as helper\nvar g : i32 = 1;\nfn main() : i32 { return g + helper.get(); }"), view("main.evox"), test_resolve as cptr, null) == ex_result.EX_RESULT_OK, "did not compile");
 	file_count = 0;
 	var options = ex_bytecode_compile_options { false };
@@ -923,7 +923,7 @@ fn main() : i32 {
 	expect_i32(42);
 }
 
-fn debugger_tests() : void {
+pub fn debugger_tests() : void {
 	begin("DebugStackDepthZeroWhenNotFailed");
 	load("
 fn main() : i32 {

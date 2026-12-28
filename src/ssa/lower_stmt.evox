@@ -691,7 +691,7 @@ fn lower_for(l : *Lowerer, fs : *ForStatement) : void {
 	l.locals.size = local_mark;
 }
 
-fn lower_statement(l : *Lowerer, st : *Statement) : void {
+pub fn lower_statement(l : *Lowerer, st : *Statement) : void {
 	if l.block_terminated { return; }
 	const previous_loc = l.cur_loc;
 	if st.token.src_loc != ssa.INVALID_LOC { l.cur_loc = st.token.src_loc; }
@@ -1123,12 +1123,12 @@ fn collect_locations(module : *Module, arena : *ex_arena, mod : *ssa.Module) : v
 }
 
 // Unit paths and locations, for native code which is lowered with structural types.
-fn collect_debug_locations(module : *Module, host : *ex_host, arena : *ex_arena, mod : *ssa.Module) : void {
+pub fn collect_debug_locations(module : *Module, host : *ex_host, arena : *ex_arena, mod : *ssa.Module) : void {
 	collect_units(module, host, mod);
 	collect_locations(module, arena, mod);
 }
 
-fn ssa_lower_module_parallel(
+pub fn ssa_lower_module_parallel(
 	module : *Module,
 	host : *ex_host,
 	arena : *ex_arena,
@@ -1301,6 +1301,6 @@ fn ssa_lower_module_parallel(
 	return mod;
 }
 
-fn ssa_lower_module(module : *Module, host : *ex_host, arena : *ex_arena, options : LowerOptions) : *ssa.Module {
+pub fn ssa_lower_module(module : *Module, host : *ex_host, arena : *ex_arena, options : LowerOptions) : *ssa.Module {
 	return ssa_lower_module_parallel(module, host, arena, null, null, 0, options);
 }

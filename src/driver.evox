@@ -12,6 +12,9 @@ import "arena"
 import "bytecode"
 import "runtime"
 import "capi"
+import "ast"
+import "list"
+import "vec"
 import "lsp/server"
 import "lsp/json"
 
@@ -19,8 +22,8 @@ def host_os = target.os == .Linux ? import("host_linux") : import("host_windows"
 
 // C runtime. fopen, fclose, fread, fwrite, fseek, ftell, remove, strlen and strtod come
 // from the standard headers in C builds (see is_standard_header_func in ssa/emit_c.evox).
-extern fn fopen(path : cptr, mode : cstr) : cptr;
-extern fn fclose(file : cptr) : i32;
+pub extern fn fopen(path : cptr, mode : cstr) : cptr;
+pub extern fn fclose(file : cptr) : i32;
 extern fn fread(data : cptr, size : u64, count : u64, file : cptr) : u64;
 extern fn fwrite(data : cptr, size : u64, count : u64, file : cptr) : u64;
 extern fn fseek(file : cptr, offset : i32, origin : i32) : i32;
@@ -35,7 +38,7 @@ def SEEK_END = 2;
 def MAX_WORKERS = 16;
 def PATH_CAPACITY = 4096;
 
-fn ptr_of(text : []const u8) : cptr { return (text as []byte) as cptr; }
+pub fn ptr_of(text : []const u8) : cptr { return (text as []byte) as cptr; }
 
 fn text_of(c_string : cptr) : []const u8 {
 	return mem.bytes_from_ptr(c_string, strlen(c_string as cstr) as i64) as []const u8;
@@ -67,12 +70,12 @@ fn err_about(before : []const u8, name : []const u8, after : []const u8) : void 
 }
 
 // A fixed size buffer that silently truncates, for output lines and file paths.
-struct Line {
+pub struct Line {
 	data : [4096]u8;
 	length : isize;
 }
 
-fn add(line : *Line, text : []const u8) : void {
+pub fn add(line : *Line, text : []const u8) : void {
 	for c in text {
 		if line.length >= line.data.length { return; }
 		line.data[line.length] = c;
@@ -146,10 +149,10 @@ fn add_float(line : *Line, value : f64) : void {
 	}
 }
 
-fn line_text(line : *Line) : []const u8 { return line.data[0:line.length]; }
+pub fn line_text(line : *Line) : []const u8 { return line.data[0:line.length]; }
 
 // Reads a whole file into memory that stays allocated until the process exits.
-fn read_file(path : cptr) : ?ex_string_view {
+pub fn read_file(path : cptr) : ?ex_string_view {
 	const file = fopen(path, "rb");
 	if file == null { return null; }
 	defer _ = fclose(file);
@@ -196,7 +199,7 @@ export fn evoxc_add_static_lib(userdata : cptr, data : cptr, size : u64) : void 
 }
 
 // The directory of this executable, with a trailing separator.
-fn add_exe_directory(line : *Line) : void {
+pub fn add_exe_directory(line : *Line) : void {
 	var path : [1024]u8 = zero;
 	const length = host_os.exe_directory(path[0:1024]);
 	add(line, path[0:length]);
@@ -239,7 +242,7 @@ fn watch_mtime_hash(list : *WatchList) : u64 {
 	return h;
 }
 
-struct ImportContext {
+pub struct ImportContext {
 	directory : []const u8;
 	core_directory : []const u8;    // empty: not set
 	plugins_directory : []const u8; // empty: not set
@@ -247,12 +250,12 @@ struct ImportContext {
 	watch_list : cptr;              // optional *WatchList for --watch
 }
 
-fn starts_with(text : []const u8, prefix : []const u8) : bool {
+pub fn starts_with(text : []const u8, prefix : []const u8) : bool {
 	return text.length >= prefix.length and text[0:prefix.length] == prefix;
 }
 
 // The file that an import of `module_path` names.
-fn add_import_path(ctx : *ImportContext, filename : *Line, module_path : []const u8) : void {
+pub fn add_import_path(ctx : *ImportContext, filename : *Line, module_path : []const u8) : void {
 	var name = module_path;
 	var prefix : []const u8 = "";
 	var plugin : []const u8 = "";
@@ -571,7 +574,7 @@ fn type_name(kind : u32) : []const u8 {
 	}
 }
 
-fn op_name(op : Op) : []const u8 {
+pub fn op_name(op : Op) : []const u8 {
 	unroll for e in Op::values {
 		if op == e.value { return e.name; }
 	}
@@ -884,6 +887,7 @@ struct Options {
 	dump : bool;
 	enable_jit : bool;
 	verify_ir : bool;
+	pub_usage : bool;    // report which pub declarations other units use
 	export_macro : cptr;
 	gui : bool;          // Windows subsystem instead of console
 	debug : bool;        // emit debug info
@@ -920,6 +924,7 @@ fn usage() : void {
 	out_line("  --import-dir DIR             Root of imports, default: the script's directory");
 	out_line("  --core-dir DIR               Root containing core/, default: the import directory");
 	out_line("  --plugins-dir DIR            Root for <plugin>:<name> imports");
+	out_line("  --pub-usage                  build, check: list each pub declaration as used or unused");
 	out_line("");
 	out_line("evoxc help internal lists options for compiler development.");
 }
@@ -1134,7 +1139,7 @@ fn add_quoted(command : *Line, prefix : []const u8, path : []const u8) : void {
 	add_char(command, '"');
 }
 
-fn terminate(line : *Line) : cptr {
+pub fn terminate(line : *Line) : cptr {
 	const end = line.length < PATH_CAPACITY ? line.length : PATH_CAPACITY - 1;
 	line.data[end] = 0;
 	return ptr_of(line.data[0:PATH_CAPACITY]);
@@ -1461,6 +1466,21 @@ fn fail(before : []const u8, name : []const u8, after : []const u8) : i32 {
 	return 1;
 }
 
+// One line per `pub` declaration: whether this program looks it up from another unit. Code which is
+// not compiled, such as that of another target or an uninstantiated template, uses nothing.
+fn print_pub_usage(module : *CModule) : void {
+	for u in 0..module.ast.units.size {
+		const unit = module.ast.units.get(u);
+		for i in 0..unit.symbols.size {
+			const symbol = unit.symbols.at(i);
+			if symbol.is_private or symbol.kind == .IMPORT or is_operator_symbol(symbol.name) { continue; }
+			const location = module_src_loc(&module.ast, symbol.token.src_loc) else { continue; };
+			const state : []const u8 = symbol.used_outside ? "used" : "unused";
+			io.print(`{state} {unit.path} {location.line} {symbol.name}\n`);
+		}
+	}
+}
+
 fn command_name(command : Command) : []const u8 {
 	match command {
 		case .RUN: return "run";
@@ -1477,7 +1497,7 @@ fn takes_value(option : []const u8) : bool {
 
 fn is_option_of(option : []const u8, command : Command) : bool {
 	if option == "--import-dir" or option == "--core-dir" or option == "--plugins-dir" or option == "--verify-ir" { return true; }
-	if option == "--target" { return command != .RUN; }
+	if option == "--target" or option == "--pub-usage" { return command != .RUN; }
 	if option == "--dump-bytecode" { return command != .BUILD; }
 	if option == "--entry" or option == "--no-jit" { return command == .RUN; }
 	return command == .BUILD and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch");
@@ -1501,7 +1521,7 @@ fn run_command_thread(line : *CommandLine) : void {
 	line.exit_code = run_command(line.argc, line.argv);
 }
 
-export fn evoxc_main(argc : i32, argv : cptr) : i32 {
+pub export fn evoxc_main(argc : i32, argv : cptr) : i32 {
 	var line = CommandLine { argc, argv, 1 };
 	const thread = os.create_thread(COMPILER_STACK_SIZE, &line, run_command_thread) else {
 		return run_command(argc, argv);
@@ -1579,6 +1599,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 			case "--dump-bytecode": options.dump = true;
 			case "--no-jit": options.enable_jit = false;
 			case "--verify-ir": options.verify_ir = true;
+			case "--pub-usage": options.pub_usage = true;
 			case "--entry": options.entry = value;
 			case "-o": options.output_path = value;
 			case "-g": options.debug = true;
@@ -1699,6 +1720,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 		err_line("Compile error");
 		return 1;
 	}
+	if options.pub_usage { print_pub_usage(module); }
 
 	if options.command == .BUILD {
 		if options.patch_target != null {

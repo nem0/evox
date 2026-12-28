@@ -187,7 +187,7 @@ fn print_void_kind() : void { print(print_bool); }
 	}
 }
 
-fn introspection_tests() : void {
+pub fn introspection_tests() : void {
 	compiles("FunctionTypeIntrospectionParamsAndReturn", "
 comptime Handler = fn(i32, f32) : bool;
 comptime params = Handler::params;

@@ -197,7 +197,7 @@ fn matrix(name : []const u8, t : IntType) : void {
 	end();
 }
 
-fn bitwise_matrix_tests() : void {
+pub fn bitwise_matrix_tests() : void {
 	matrix("BitwiseMatrixi8", IntType { "i8", 8, true });
 	matrix("BitwiseMatrixu8", IntType { "u8", 8, false });
 	matrix("BitwiseMatrixi16", IntType { "i16", 16, true });

@@ -1,12 +1,12 @@
 // Operating system primitives: windows, events, virtual memory, monotonic clock, threads, fibers,
 // thread-local storage, dynamic libraries, mutexes and
-// condition variables.
+// condition variables, and the command line.
 // The platform specific code is in std:os/<platform>.
 
 import "std:target" as target
 def platform = target.os == .Linux ? import("std:os/linux") : (target.os == .Wasm ? import("std:os/wasm") : import("std:os/windows"));
 
-enum EventKind {
+pub enum EventKind {
 	None,
 	Close,     // the user asked to close `window`, it stays open until close_window
 	Resize,    // x, y: the new size of the client area
@@ -18,17 +18,17 @@ enum EventKind {
 	MouseUp    // button, x, y
 }
 
-enum WindowStyle {
+pub enum WindowStyle {
 	Resizable,
 	Fixed // the user can't resize or maximize it
 }
 
-struct Window {
+pub struct Window {
 	handle : cptr; // the HWND on Windows, to render into
 }
 
 // The values are Windows virtual key codes.
-enum Key : u32 {
+pub enum Key : u32 {
 	None = 0, // a key that is not listed here
 	Backspace = 8, Tab,
 	Enter = 13,
@@ -41,9 +41,9 @@ enum Key : u32 {
 	F1 = 112, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
 }
 
-enum MouseButton { Left, Right, Middle }
+pub enum MouseButton { Left, Right, Middle }
 
-struct Event {
+pub struct Event {
 	kind : EventKind;
 	window : cptr; // handle of the window the event belongs to
 	key : Key;
@@ -52,126 +52,133 @@ struct Event {
 	y : i32;
 }
 
+// The arguments of the program, without its name, for `for arg in args()`. Each yielded slice
+// is only valid until the next iteration (or until the loop ends); copy it to keep it longer.
+// There are none on wasm.
+pub coro args() yields []const u8 : void {
+	await platform.args();
+}
+
 // Opens a visible window with a client area of the given size. Null if the system refuses.
-fn open_window(title : cstr, width : i32, height : i32, style : WindowStyle) : ?Window {
+pub fn open_window(title : cstr, width : i32, height : i32, style : WindowStyle) : ?Window {
 	const handle = platform.open_window(title, width, height, style);
 	if handle == null { return null; }
 	return Window { handle };
 }
 
-fn close_window(window : Window) : void { platform.close_window(window.handle); }
+pub fn close_window(window : Window) : void { platform.close_window(window.handle); }
 
 // Takes the next pending event. False when there is none; never waits.
-fn poll_event(event : *Event) : bool { return platform.poll_event(event); }
+pub fn poll_event(event : *Event) : bool { return platform.poll_event(event); }
 
 // Waits for the next event. False when no window is open and nothing is pending.
-fn wait_event(event : *Event) : bool { return platform.wait_event(event); }
+pub fn wait_event(event : *Event) : bool { return platform.wait_event(event); }
 
 // The pending events, for `for event in events()`. Ends when there are none left; never waits.
-coro events() yields Event : void {
+pub coro events() yields Event : void {
 	var event : Event = zero;
 	while poll_event(&event) { yield event; }
 }
 
 // Monotonic high-resolution counter and its frequency in ticks per second.
-fn ticks() : u64 { return platform.ticks(); }
-fn ticks_per_second() : u64 { return platform.ticks_per_second(); }
+pub fn ticks() : u64 { return platform.ticks(); }
+pub fn ticks_per_second() : u64 { return platform.ticks_per_second(); }
 
 // Virtual memory page size in bytes.
-fn page_size() : u64 { return platform.page_size(); }
+pub fn page_size() : u64 { return platform.page_size(); }
 
 // Number of logical processors (at least 1).
-fn cpu_count() : u32 { return platform.cpu_count(); }
+pub fn cpu_count() : u32 { return platform.cpu_count(); }
 
 // How far the calling thread's stack can still grow, and its total size in bytes.
-fn stack_limits(left : *u64, size : *u64) : void { platform.stack_limits(left, size); }
+pub fn stack_limits(left : *u64, size : *u64) : void { platform.stack_limits(left, size); }
 
 // Reserves address space without committing physical memory. Null on failure.
-fn reserve(size : u64) : cptr { return platform.reserve(size); }
+pub fn reserve(size : u64) : cptr { return platform.reserve(size); }
 
 // Commits read/write memory within a reserved region.
-fn commit(address : cptr, size : u64) : bool { return platform.commit(address, size); }
+pub fn commit(address : cptr, size : u64) : bool { return platform.commit(address, size); }
 
 // Releases a region returned by `reserve`.
-fn release(address : cptr, size : u64) : void { platform.release(address, size); }
+pub fn release(address : cptr, size : u64) : void { platform.release(address, size); }
 
 // Allocates read/write memory intended to be turned executable via `protect_exec`.
-fn alloc_exec(size : u64) : cptr { return platform.alloc_exec(size); }
+pub fn alloc_exec(size : u64) : cptr { return platform.alloc_exec(size); }
 
 // Switches an `alloc_exec` region to execute/read and flushes the instruction cache.
-fn protect_exec(address : cptr, size : u64) : bool { return platform.protect_exec(address, size); }
+pub fn protect_exec(address : cptr, size : u64) : bool { return platform.protect_exec(address, size); }
 
 // Releases a region returned by `alloc_exec`.
-fn free_exec(address : cptr, size : u64) : void { platform.free_exec(address, size); }
+pub fn free_exec(address : cptr, size : u64) : void { platform.free_exec(address, size); }
 
 // A stack with its own execution state, scheduled by the program itself: it runs on a thread
 // until it switches to another one.
-struct Fiber {
+pub struct Fiber {
 	native : platform.Fiber;
 }
 
 // Turns the calling thread into a fiber, needed before it can switch to another one.
 // Null on failure, also if the thread already is a fiber.
-fn convert_thread_to_fiber() : ?Fiber {
+pub fn convert_thread_to_fiber() : ?Fiber {
 	const native = platform.convert_thread_to_fiber() else return null;
 	return Fiber { native };
 }
 
 // Undoes convert_thread_to_fiber, on the same fiber.
-fn convert_fiber_to_thread() : void { platform.convert_fiber_to_thread(); }
+pub fn convert_fiber_to_thread() : void { platform.convert_fiber_to_thread(); }
 
 // A fiber that calls `entry(data)` when first switched to. `entry` must not return, it switches
 // to another fiber instead. A `stack_size` of 0 is the default of the executable. Null on failure.
-fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber {
+pub fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber {
 	const native = platform.create_fiber(stack_size, data, entry) else return null;
 	return Fiber { native };
 }
 
 // Runs `fiber` on the calling thread, which must be a fiber. Returns when something switches back.
-fn switch_to_fiber(fiber : Fiber) : void { platform.switch_to_fiber(fiber.native); }
+pub fn switch_to_fiber(fiber : Fiber) : void { platform.switch_to_fiber(fiber.native); }
 
 // Frees a fiber made by create_fiber, which must not be running. Its stack is not unwound, so
 // `defer` in it does not run.
-fn delete_fiber(fiber : Fiber) : void { platform.delete_fiber(fiber.native); }
+pub fn delete_fiber(fiber : Fiber) : void { platform.delete_fiber(fiber.native); }
 
-struct Thread {
+pub struct Thread {
 	native : platform.Thread;
 }
 
 // A thread that runs `entry(data)` and ends when it returns. A `stack_size` of 0 is the default
 // of the executable. Null on failure. Pass it to join_thread or detach_thread.
-fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
+pub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
 	const native = platform.create_thread(stack_size, data, entry) else return null;
 	return Thread { native };
 }
 
 // Waits until the thread ends, then releases it.
-fn join_thread(thread : Thread) : void { platform.join_thread(thread.native); }
+pub fn join_thread(thread : Thread) : void { platform.join_thread(thread.native); }
 
 // Releases the thread without waiting, it keeps running.
-fn detach_thread(thread : Thread) : void { platform.close_thread(thread.native); }
+pub fn detach_thread(thread : Thread) : void { platform.close_thread(thread.native); }
 
 // Restricts a thread to the processors set in `mask`. False on failure.
-fn set_thread_affinity(thread : Thread, mask : u64) : bool { return platform.set_thread_affinity(thread.native, mask); }
+pub fn set_thread_affinity(thread : Thread, mask : u64) : bool { return platform.set_thread_affinity(thread.native, mask); }
 
 // A dynamic library (a DLL on Windows) loaded at run time.
-struct Library {
+pub struct Library {
 	native : platform.Library;
 }
 
 // `path` is a file name, searched for where the system looks for libraries, or a full path.
 // Null if it can't be loaded.
-fn load_library(path : cstr) : ?Library {
+pub fn load_library(path : cstr) : ?Library {
 	const native = platform.load_library(path) else return null;
 	return Library { native };
 }
 
 // Pointers returned by get_symbol must not be used afterwards.
-fn free_library(library : Library) : void { platform.free_library(library.native); }
+pub fn free_library(library : Library) : void { platform.free_library(library.native); }
 
 // A function exported by the library, null if there is none with that name. `F` must be its type,
 // e.g. `extern fn(i32) : void`, this is not checked.
-fn get_symbol(library : Library, name : cstr, F : comptime type) : ?F {
+pub fn get_symbol(library : Library, name : cstr, F : comptime type) : ?F {
 	const address = platform.get_symbol(library.native, name);
 	if address == null { return null; }
 	return address as F;
@@ -179,12 +186,12 @@ fn get_symbol(library : Library, name : cstr, F : comptime type) : ?F {
 
 // A function with its data, with the type of the data erased, so that calls on different types
 // can be stored together. The data is not copied and must outlive the call.
-struct Callback {
+pub struct Callback {
 	entry : fn(data : cptr) : void;
 	data : cptr;
 }
 
-fn callback(data : *$T, entry : fn(data : *T) : void) : Callback {
+pub fn callback(data : *$T, entry : fn(data : *T) : void) : Callback {
 	// a function of a pointer is called the same way whatever it points to
 	var typed = entry;
 	const erased = (&typed) as cptr as ?*fn(data : cptr) : void else panic("unreachable");
@@ -192,67 +199,67 @@ fn callback(data : *$T, entry : fn(data : *T) : void) : Callback {
 }
 
 // A Callback of a function that takes no data.
-fn callback_plain(entry : fn() : void) : Callback {
+pub fn callback_plain(entry : fn() : void) : Callback {
 	// the data argument, passed in a register, is ignored by the function
 	var typed = entry;
 	const erased = (&typed) as cptr as ?*fn(data : cptr) : void else panic("unreachable");
 	return Callback { erased.*, null };
 }
 
-fn invoke(c : Callback) : void {
+pub fn invoke(c : Callback) : void {
 	const entry = c.entry;
 	entry(c.data);
 }
 
 // Suspends the calling thread. 0 gives the rest of its time slice to another thread.
-fn sleep(milliseconds : u32) : void { platform.sleep(milliseconds); }
+pub fn sleep(milliseconds : u32) : void { platform.sleep(milliseconds); }
 
 // A slot holding one pointer per thread. A thread sees null until it stores one. The slot belongs
 // to the thread, not to the fiber: after switching fibers, read it again.
-struct TlsKey {
+pub struct TlsKey {
 	index : u32;
 }
 
 // Null if the process has no free slot.
-fn create_tls_key() : ?TlsKey {
+pub fn create_tls_key() : ?TlsKey {
 	const index = platform.tls_alloc() else return null;
 	return TlsKey { index };
 }
 
 // Releases the slot. What the pointers point to is not freed.
-fn delete_tls_key(key : TlsKey) : void { platform.tls_free(key.index); }
+pub fn delete_tls_key(key : TlsKey) : void { platform.tls_free(key.index); }
 
 // Stores the calling thread's pointer.
-fn tls_set(key : TlsKey, value : *$T) : void { platform.tls_set(key.index, value as cptr); }
+pub fn tls_set(key : TlsKey, value : *$T) : void { platform.tls_set(key.index, value as cptr); }
 
 // Sets the calling thread's pointer back to null.
-fn tls_clear(key : TlsKey) : void { platform.tls_set(key.index, null); }
+pub fn tls_clear(key : TlsKey) : void { platform.tls_set(key.index, null); }
 
 // The calling thread's pointer. `T` must be the type it was stored as, this is not checked.
-fn tls_get(key : TlsKey, T : comptime type) : ?*T { return platform.tls_get(key.index) as ?*T; }
+pub fn tls_get(key : TlsKey, T : comptime type) : ?*T { return platform.tls_get(key.index) as ?*T; }
 
 // Zero-initialized mutual exclusion lock.
-struct Mutex {
+pub struct Mutex {
 	handle : cptr;
 }
 
-fn lock(m : *Mutex) : void { platform.lock(&m.handle); }
-fn unlock(m : *Mutex) : void { platform.unlock(&m.handle); }
+pub fn lock(m : *Mutex) : void { platform.lock(&m.handle); }
+pub fn unlock(m : *Mutex) : void { platform.unlock(&m.handle); }
 
 // Zero-initialized condition variable, to sleep until another thread changes what a mutex guards.
-struct Cond {
+pub struct Cond {
 	handle : cptr;
 }
 
 // Unlocks `m`, sleeps until woken, then locks `m` again. The calling thread must hold `m`. It can
 // wake without a signal, so call it in a loop that checks what is waited for.
-fn cond_wait(c : *Cond, m : *Mutex) : void { platform.cond_wait(&c.handle, &m.handle); }
+pub fn cond_wait(c : *Cond, m : *Mutex) : void { platform.cond_wait(&c.handle, &m.handle); }
 
 // As cond_wait, but gives up after `milliseconds`. False if it did.
-fn cond_wait_timeout(c : *Cond, m : *Mutex, milliseconds : u32) : bool { return platform.cond_wait_timeout(&c.handle, &m.handle, milliseconds); }
+pub fn cond_wait_timeout(c : *Cond, m : *Mutex, milliseconds : u32) : bool { return platform.cond_wait_timeout(&c.handle, &m.handle, milliseconds); }
 
 // Wakes one waiting thread, if there is any.
-fn cond_signal(c : *Cond) : void { platform.cond_signal(&c.handle); }
+pub fn cond_signal(c : *Cond) : void { platform.cond_signal(&c.handle); }
 
 // Wakes all waiting threads.
-fn cond_broadcast(c : *Cond) : void { platform.cond_broadcast(&c.handle); }
+pub fn cond_broadcast(c : *Cond) : void { platform.cond_broadcast(&c.handle); }

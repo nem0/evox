@@ -93,7 +93,7 @@ fn main() : i32 {
 	expect_i32(42);
 }
 
-fn tuple_tests() : void {
+pub fn tuple_tests() : void {
 	compiles("TupleExplicitLiteralAndIndexing", "
 fn main() : f32 {
 	var a : tuple { i32, f32 } = .{ 42, 3.14 };

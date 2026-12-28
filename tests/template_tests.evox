@@ -30,12 +30,12 @@ fn second() : void {
 
 fn t_TemplateFunctionInSecondUnitWithLeadingFunctionsRuntime() : void {
 	file("util", "
-fn add(a : i32, b : i32) : i32 {
+pub fn add(a : i32, b : i32) : i32 {
 	return a + b;
 }
 	");
 	file("lib", "
-fn wrap(a : $T) : T {
+pub fn wrap(a : $T) : T {
 	return a;
 }
 	");
@@ -190,7 +190,7 @@ fn main() : i32 {
 	expect_i32(1510);
 }
 
-fn template_tests() : void {
+pub fn template_tests() : void {
 	returns("TemplateNullableParameterNeedsNoInference", "
 struct Counter { value : i32; }
 
@@ -1387,7 +1387,7 @@ fn main() : i32 { return f({ .x = 3 }, 2); }
 	");
 
 	file("lib", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1402,7 +1402,7 @@ fn main() : f32 {
 	");
 
 	file("lib", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1415,7 +1415,7 @@ fn main() : i32 {
 	");
 
 	file("lib", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1430,7 +1430,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("lib", "
-fn Pair(T : comptime type) : type { return struct { first : T; second : T; }; }
+pub fn Pair(T : comptime type) : type { return struct { first : T; second : T; }; }
 	");
 	returns("TemplateStructImportedAndInstantiatedRuntime", "
 import \"lib\" as lib
@@ -1444,7 +1444,7 @@ fn main() : i32 {
 	// Explicit arguments are written in the importing module and must be resolved
 	// there, while the instantiated template's field declarations use the owner unit.
 	file("lib", "
-fn Box(T : comptime type) : type { return struct { value : T; }; }
+pub fn Box(T : comptime type) : type { return struct { value : T; }; }
 	");
 	returns("TemplateStructImportedAcceptsCallerTypeArgument", "
 import \"lib\" as lib
@@ -1460,11 +1460,11 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("lib", "
-struct Tag {
+pub struct Tag {
 	value : i32;
 }
 
-fn Box(T : comptime type) : type { return struct {
+pub fn Box(T : comptime type) : type { return struct {
 	// Tag is declared in this imported unit. Instantiating Box from the
 	// caller must resolve non-template field names in the declaration unit.
 	tag : Tag;
@@ -1481,7 +1481,7 @@ fn main() : i32 {
 	");
 
 	file("lib", "
-fn Pair(T : comptime type) : type { return struct { first : T; second : T; }; }
+pub fn Pair(T : comptime type) : type { return struct { first : T; second : T; }; }
 	");
 	rejects("TemplateStructImportedFieldTypeMismatchFails", "
 import \"lib\" as lib
@@ -1494,12 +1494,12 @@ fn main() : void {
 	// Two imported libs each with their own template - exercises that instantiation
 	// tables for distinct units don't collide.
 	file("liba", "
-fn double_it(a : $T) : T {
+pub fn double_it(a : $T) : T {
 	return a + a;
 }
 	");
 	file("libb", "
-fn negate(a : $T) : T {
+pub fn negate(a : $T) : T {
 	return -a;
 }
 	");
@@ -1513,12 +1513,12 @@ fn main() : i32 {
 	", "main", 105);
 
 	file("liba", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
 	file("libb", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1532,12 +1532,12 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("liba", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
 	file("libb", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1551,14 +1551,14 @@ fn main() : i32 {
 	");
 
 	file("liba", "
-fn add_one(v : i32) : i32 {
+pub fn add_one(v : i32) : i32 {
 	return v + 1;
 }
 
-var a : [1](fn(i32) : i32) = undefined;
+pub var a : [1](fn(i32) : i32) = undefined;
 	");
 	file("libb", "
-fn a(v : $T) : T {
+pub fn a(v : $T) : T {
 	return v;
 }
 	");
@@ -1578,11 +1578,11 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("liba", "
-fn add_one(v : i32) : i32 {
+pub fn add_one(v : i32) : i32 {
 	return v + 1;
 }
 
-var a : [1](fn(i32) : i32) = undefined;
+pub var a : [1](fn(i32) : i32) = undefined;
 	");
 	compiles("TemplateImportedFunctionArrayElementCall", "
 import \"liba\" as liba
@@ -1595,7 +1595,7 @@ fn main() : i32 {
 	");
 
 	file("libb", "
-fn a(v : $T) : T {
+pub fn a(v : $T) : T {
 	return v;
 }
 	");
@@ -1613,11 +1613,11 @@ fn main() : i32 {
 
 	// Template in lib calls another template in the same lib.
 	file("lib", "
-fn double_it(a : $T) : T {
+pub fn double_it(a : $T) : T {
 	return a + a;
 }
 
-fn quad(a : $T) : T {
+pub fn quad(a : $T) : T {
 	return double_it(double_it(a));
 }
 	");
@@ -1630,7 +1630,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("lib", "
-fn identity(a : $T) : T {
+pub fn identity(a : $T) : T {
 	return a;
 }
 	");
@@ -1645,7 +1645,7 @@ fn main() : i32 {
 	// A generic parameter name must not rewrite an import qualifier in a separate
 	// type annotation when the function specialization is cloned.
 	file("lib", "
-struct Box {
+pub struct Box {
 	value : i32;
 }
 	");
@@ -1662,7 +1662,7 @@ fn main() : i32 {
 	");
 
 	file("lib", "
-fn identity(T : comptime type, a : T) : T {
+pub fn identity(T : comptime type, a : T) : T {
 	return a;
 }
 	");
@@ -1675,7 +1675,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("lib", "
-fn choose(value : i32, n : comptime i32) : i32 {
+pub fn choose(value : i32, n : comptime i32) : i32 {
 	return n;
 }
 	");

@@ -195,7 +195,7 @@ fn make_for_index_name(p : *Parser) : []const u8 {
 	return make_string(memory, length as i64);
 }
 
-fn hash_string_view(s : []const u8) : u32 {
+pub fn hash_string_view(s : []const u8) : u32 {
 	var h : u32 = 2166136261;
 	const bytes = s;
 	for i in 0..s.length {
@@ -204,7 +204,7 @@ fn hash_string_view(s : []const u8) : u32 {
 	return h;
 }
 
-fn ensure_symbol_table(unit : *Unit) : void {
+pub fn ensure_symbol_table(unit : *Unit) : void {
 	const total = unit.symbols.size;
 	if unit.symbols_indexed >= total { return; }
 
@@ -232,7 +232,7 @@ fn ensure_symbol_table(unit : *Unit) : void {
 	unit.symbols_indexed = total;
 }
 
-fn find_symbol_in(unit : *Unit, name : []const u8) : ?*Symbol {
+pub fn find_symbol_in(unit : *Unit, name : []const u8) : ?*Symbol {
 	if unit.symbols.size == 0 { return null; }
 	if unit.symbols_indexed < unit.symbols.size { ensure_symbol_table(unit); }
 	const table = unit.symbol_table;
@@ -248,7 +248,7 @@ fn find_symbol_in(unit : *Unit, name : []const u8) : ?*Symbol {
 	return null;
 }
 
-fn new_symbol(kind : SymbolKind, name : []const u8, token : Token, type_expr : ?*Expression, init : ?*Expression) : Symbol {
+pub fn new_symbol(kind : SymbolKind, name : []const u8, token : Token, type_expr : ?*Expression, init : ?*Expression) : Symbol {
 	return { .kind = kind, .name = name, .token = token, .type_expr = type_expr, .expression = init };
 }
 
@@ -2136,9 +2136,14 @@ fn coro_decl(p : *Parser) : bool {
 	return named_comptime_decl(p, name_token, upcast(function));
 }
 
-fn attributed_decl(p : *Parser) : bool {
+// Attributes come before `pub`: `#tag pub struct S { ... }`.
+fn attributed_decl(p : *Parser, is_pub : *bool) : bool {
 	var attributes = parse_attribute_list(p) else return false;
-	const declaration = consume_token(p);
+	var declaration = consume_token(p);
+	if declaration.type == .PUB {
+		is_pub.* = true;
+		declaration = consume_token(p);
+	}
 	if declaration.type == .STRUCT { return struct_decl(p, attributes, false); }
 	if declaration.type == .EXTERN {
 		const extern_declaration = consume_token(p);
@@ -2154,7 +2159,7 @@ fn attributed_decl(p : *Parser) : bool {
 
 fn is_top_level_start(kind : TokenType) : bool {
 	match kind {
-		case .END_OF_FILE, .FN, .CORO, .STRUCT, .INTERFACE, .ENUM, .IMPORT, .CONST, .VAR, .COMPTIME, .DEF, .EXTERN, .EXPORT, .OPERATOR, .HASH:
+		case .END_OF_FILE, .FN, .CORO, .STRUCT, .INTERFACE, .ENUM, .IMPORT, .CONST, .VAR, .COMPTIME, .DEF, .EXTERN, .EXPORT, .PUB, .OPERATOR, .HASH:
 			return true;
 		case: return false;
 	}
@@ -2175,14 +2180,30 @@ fn sync_top_level(p : *Parser) : void {
 	}
 }
 
+// Whether `pub` may precede the declaration starting with `kind`.
+fn is_declaration_start(kind : TokenType) : bool {
+	match kind {
+		case .FN, .CORO, .STRUCT, .INTERFACE, .ENUM, .CONST, .VAR, .COMPTIME, .DEF, .EXTERN, .EXPORT, .OPERATOR, .HASH:
+			return true;
+		case: return false;
+	}
+}
+
 // Parses a whole `.evox` source file into `p.unit`.
 fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 	ex_tok_init(&p.tokenizer, source, unit_index);
 	p.current = lex(p);
 	while true {
-		const token = consume_token(p);
+		var token = consume_token(p);
+		var is_pub = token.type == .PUB;
+		if is_pub { token = consume_token(p); }
+		const first_symbol = p.unit.symbols.size;
 		var ok = true;
-		match token.type {
+		if is_pub and not is_declaration_start(token.type) {
+			error_at(&p.out, token, "Expected a declaration after pub");
+			ok = false;
+		}
+		else { match token.type {
 			case .END_OF_FILE: return not p.out.has_error;
 			case .CONST: ok = symbol_decl(p, .CONST);
 			case .VAR: ok = symbol_decl(p, .VARIABLE);
@@ -2191,7 +2212,7 @@ fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 			case .CORO: ok = coro_decl(p);
 			case .STRUCT: ok = struct_decl(p, null, false);
 			case .INTERFACE: ok = interface_decl(p);
-			case .HASH: ok = attributed_decl(p);
+			case .HASH: ok = attributed_decl(p, &is_pub);
 			case .ENUM: ok = enum_decl(p);
 			case .IMPORT: ok = import_decl(p);
 			case .EXTERN: ok = extern_decl(p);
@@ -2200,6 +2221,12 @@ fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 			case:
 				error_at_name(&p.out, token, "Unexpected ", token.value);
 				ok = false;
+		} }
+		if ok and not is_pub {
+			for i in first_symbol..p.unit.symbols.size {
+				const symbol = p.unit.symbols.at(i);
+				if symbol.kind != .IMPORT { symbol.is_private = true; }
+			}
 		}
 		if not ok {
 			if p.out.error_count >= MAX_ERRORS { return false; }
@@ -2209,7 +2236,7 @@ fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 	return false;
 }
 
-fn module_init(module : *Module, arena : *ex_arena) : void {
+pub fn module_init(module : *Module, arena : *ex_arena) : void {
 	module.arena = arena;
 	module.src_locs.init_cap(arena, 4096);
 	module.units.init(arena);
@@ -2221,7 +2248,7 @@ fn module_init(module : *Module, arena : *ex_arena) : void {
 	module.target_os = .WINDOWS;
 }
 
-fn copy_string(arena : *ex_arena, text : []const u8) : []const u8 {
+pub fn copy_string(arena : *ex_arena, text : []const u8) : []const u8 {
 	if text.length == 0 { return ""; }
 	const memory = arena.allocate(arena.user_data, text.length as u64, 1);
 	mem.memcpy(mem.bytes_from_ptr(memory, text.length as i64), text as []const byte);
@@ -2250,7 +2277,7 @@ fn new_unit(module : *Module, path : []const u8) : *Unit {
 }
 
 // Thread-safe detached unit parse into `arena` (does not mutate `module`).
-fn parse_unit_detached(module : *Module, host : *ex_host, arena : *ex_arena, source : []const u8, source_name : []const u8, unit_index : u32) : ?*Unit {
+pub fn parse_unit_detached(module : *Module, host : *ex_host, arena : *ex_arena, source : []const u8, source_name : []const u8, unit_index : u32) : ?*Unit {
 	const unit = new_unit_in(module, arena, copy_string(arena, source_name));
 	unit.src_locs.reserve((source.length / 4 + 64) as i32);
 	const owned = copy_string(arena, source);
@@ -2266,7 +2293,7 @@ fn parse_unit_detached(module : *Module, host : *ex_host, arena : *ex_arena, sou
 }
 
 // Parse a module source, as ex_module_parse does.
-fn module_parse(module : *Module, host : *ex_host, source : []const u8, source_name : []const u8) : bool {
+pub fn module_parse(module : *Module, host : *ex_host, source : []const u8, source_name : []const u8) : bool {
 	const unit = new_unit(module, copy_string(module.arena, source_name));
 	if module.units.size == 1 { unit.import_name = module.root_import_name; }
 	const owned = copy_string(module.arena, source);

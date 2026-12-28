@@ -28,7 +28,7 @@ fn main() : i64 {
 	expect_i64(-131);
 }
 
-fn enum_tests() : void {
+pub fn enum_tests() : void {
 	compiles("EnumAllowsDuplicateDiscriminants", "
 enum Keycode {
 	KANA = 21,
@@ -495,7 +495,7 @@ fn main() : i32 {
 	");
 
 	file("state", "
-enum State {
+pub enum State {
 	Idle,
 	Running
 }
@@ -510,7 +510,7 @@ fn main() : bool {
 	");
 
 	file("core:Keycode", "
-enum Keycode {
+pub enum Keycode {
 	W = 87
 }
 	");

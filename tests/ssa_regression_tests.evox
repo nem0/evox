@@ -346,7 +346,7 @@ export fn get_opt() : ?[]const u8 {
 	check(text_contains("{0x01,},"), "wrong leading byte");
 }
 
-fn ssa_regression_tests() : void {
+pub fn ssa_regression_tests() : void {
 	// 1. Critical: scratchSlot placed after large aggregate allocas overflows 8-bit regOfOff (off > 1020).
 	begin("ssa_reg_scratch_slot_overflow_large_frame");
 	load("

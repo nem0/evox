@@ -319,7 +319,7 @@ fn fmt_collapse_call_arg_braces(b : *FmtBuf) : void {
 	}
 }
 
-fn format_source(src : []const u8, out_buf : []byte) : i64 {
+pub fn format_source(src : []const u8, out_buf : []byte) : i64 {
 	var tok : Tokenizer = zero;
 	ex_tok_init(&tok, src, 0);
 	var f : EvoxFormatter = zero;

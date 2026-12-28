@@ -189,7 +189,7 @@ fn find_boundaries(query : *CursorQuery, text : []const u8, tokens : *Vec(Token)
 	}
 }
 
-fn query_at(text : []const u8, cursor : isize, signature : bool, arena : *ex_arena) : CursorQuery {
+pub fn query_at(text : []const u8, cursor : isize, signature : bool, arena : *ex_arena) : CursorQuery {
 	var query : CursorQuery = zero;
 	query.receiver = "";
 	query.callee = "";
@@ -248,7 +248,7 @@ fn query_at(text : []const u8, cursor : isize, signature : bool, arena : *ex_are
 }
 
 // The document with the statement at the cursor replaced by the probe.
-fn build_probe(out : *Buffer, text : []const u8, query : *const CursorQuery, boundary : Boundary, keep_suffix : bool) : void {
+pub fn build_probe(out : *Buffer, text : []const u8, query : *const CursorQuery, boundary : Boundary, keep_suffix : bool) : void {
 	out.size = 0;
 	buf_add(out, text[0:boundary.offset]);
 	// statements can only be in a block
@@ -479,6 +479,7 @@ fn add_unit_items(items : *Items, unit : *Unit, imports : bool) : void {
 	for i in 0..unit.symbols.size {
 		const symbol = unit.symbols.at(i);
 		if symbol.kind == .IMPORT and not imports { continue; }
+		if symbol.is_private and not imports { continue; } // `imports` is set for the root unit alone
 		add_symbol_item(items, unit.arena, symbol, ITEM_FUNCTION);
 	}
 }
@@ -584,7 +585,7 @@ fn add_member_items(items : *Items, root : *Unit, scope : *Scope, receiver_text 
 		const unit = units.get(u);
 		for i in 0..unit.symbols.size {
 			const symbol = unit.symbols.at(i);
-			if is_method_of(symbol, t) { add_symbol_item(items, unit.arena, symbol, ITEM_METHOD); }
+			if is_method_of(symbol, t) and (not symbol.is_private or (unit as cptr) == (root as cptr)) { add_symbol_item(items, unit.arena, symbol, ITEM_METHOD); }
 		}
 	}
 }
@@ -601,7 +602,7 @@ fn add_name_items(items : *Items, root : *Unit, scope : *Scope) : void {
 		const unit = entry.unit else continue;
 		add_unit_items(items, unit, false);
 	}
-	for word in ["fn", "var", "const", "def", "comptime", "struct", "enum", "import", "extern", "export", "operator",
+	for word in ["fn", "var", "const", "def", "comptime", "struct", "enum", "import", "extern", "export", "pub", "operator",
 		"if", "else", "match", "case", "for", "in", "while", "unroll", "break", "continue", "return", "defer", "yield",
 		"and", "or", "not", "as", "is", "true", "false", "null", "undefined", "zero", "sizeof", "alignof", "typeof",
 		"void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "f32", "f64", "byte", "cptr", "cstr", "any", "type", "union", "tuple"] {
@@ -610,7 +611,7 @@ fn add_name_items(items : *Items, root : *Unit, scope : *Scope) : void {
 }
 
 // Appends the completion items at the probe of the parsed `root`, without the brackets around them.
-fn complete(root : *Unit, query : *const CursorQuery, out : *Buffer) : void {
+pub fn complete(root : *Unit, query : *const CursorQuery, out : *Buffer) : void {
 	var scope : Scope = undefined;
 	find_scope(&scope, root);
 	var items : Items = undefined;
@@ -657,6 +658,11 @@ fn add_signature(out : *Buffer, label : []const u8, active : i32) : void {
 	buf_add_char(out, '}');
 }
 
+fn is_public(unit : *Unit, name : []const u8) : bool {
+	const symbol = find_symbol_in(unit, name) else return false;
+	return not symbol.is_private;
+}
+
 fn symbol_signature(unit : *Unit, name : []const u8, out : *Buffer) : bool {
 	const symbol = find_symbol_in(unit, name) else return false;
 	return call_text(unit.arena, symbol, out);
@@ -687,12 +693,12 @@ fn find_signature(root : *Unit, query : *const CursorQuery, label : *Buffer, ski
 			const entry = root.imports.at(i);
 			if entry.alias.length > 0 { continue; }
 			const unit = entry.unit else continue;
-			if symbol_signature(unit, name, label) { return true; }
+			if is_public(unit, name) and symbol_signature(unit, name, label) { return true; }
 		}
 		return false;
 	}
 
-	if const unit = imported_by_alias(root, query.receiver) { return symbol_signature(unit, name, label); }
+	if const unit = imported_by_alias(root, query.receiver) { return is_public(unit, name) and symbol_signature(unit, name, label); }
 	const t = receiver_type(&scope) else return false;
 	if t.kind == .STRUCT {
 		const st = cast(t, StructResolvedType);
@@ -707,7 +713,7 @@ fn find_signature(root : *Unit, query : *const CursorQuery, label : *Buffer, ski
 	for u in 0..units.size {
 		const unit = units.get(u);
 		const symbol = find_symbol_in(unit, name) else continue;
-		if not is_method_of(symbol, t) { continue; }
+		if not is_method_of(symbol, t) or (symbol.is_private and (unit as cptr) != (root as cptr)) { continue; }
 		skipped.* = 1;
 		return call_text(unit.arena, symbol, label);
 	}
@@ -715,7 +721,7 @@ fn find_signature(root : *Unit, query : *const CursorQuery, label : *Buffer, ski
 }
 
 // Appends the SignatureHelp of the call at the probe of the parsed `root`.
-fn signature_help(root : *Unit, query : *const CursorQuery, out : *Buffer) : bool {
+pub fn signature_help(root : *Unit, query : *const CursorQuery, out : *Buffer) : bool {
 	var label : Buffer = zero;
 	defer buf_free(&label);
 	var skipped : i32 = 0;

@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn compound_assignment_tests() : void {
+pub fn compound_assignment_tests() : void {
 	begin("CompoundAssignmentEvaluatesIndexOnce");
 	load("
 fn bump(counter : *i32) : i32 {

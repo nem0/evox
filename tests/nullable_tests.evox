@@ -23,7 +23,7 @@ fn main() : ?i32 {
 	if result.length == 5 { check(result[0] == 1 and result[1] == 7 and result[2] == 0 and result[3] == 0 and result[4] == 0, "wrong nullable"); }
 }
 
-fn nullable_tests() : void {
+pub fn nullable_tests() : void {
 	compiles("NullablePromotionTypechecks", "
 struct Vec3 {
 	x : f32;

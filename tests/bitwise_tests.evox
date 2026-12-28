@@ -163,7 +163,7 @@ fn t_pow2_top() : i64 { return is_power_of_two(0x80000000) ? 1 : 0; }
 	}
 }
 
-fn bitwise_tests() : void {
+pub fn bitwise_tests() : void {
 	// shift count type is independent of the shifted value's type
 	// the result of a shift has the type of the left operand
 	begin("BitwiseValidFormsCompile");

@@ -389,7 +389,7 @@ fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 	}
 }
 
-fn ssa_verify_function(mod : *ssa.Module, f : *ssa.Function, host : ?*ex_host) : bool {
+pub fn ssa_verify_function(mod : *ssa.Module, f : *ssa.Function, host : ?*ex_host) : bool {
 	if not f.has_body { return true; }
 	const v = alloc_zeroed(mod.arena, Verifier);
 	v.mod = mod;
@@ -403,7 +403,7 @@ fn ssa_verify_function(mod : *ssa.Module, f : *ssa.Function, host : ?*ex_host) :
 	return v.ok;
 }
 
-fn ssa_verify_module(mod : *ssa.Module, host : *ex_host) : bool {
+pub fn ssa_verify_module(mod : *ssa.Module, host : *ex_host) : bool {
 	var ok = true;
 	for i in 0..mod.functions.size {
 		const f = mod.functions.at(i).*;
@@ -573,7 +573,7 @@ fn dump_block(d : *Dumper, bid : u32, indent : i32) : void {
 	}
 }
 
-fn ssa_dump_function(f : *ssa.Function, print : cptr, userdata : cptr) : void {
+pub fn ssa_dump_function(f : *ssa.Function, print : cptr, userdata : cptr) : void {
 	if print == null or not f.has_body { return; }
 	var d : Dumper = undefined;
 	d.f = f;

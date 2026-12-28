@@ -265,20 +265,20 @@ fn main() : i32 {
 
 fn t_ADLChoosesNamespaceByFirstParameterType() : void {
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");
 	file("geom", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y + 1;
 }
 	");
@@ -831,7 +831,7 @@ fn main(i : i32) : []const u8 { return s.names[i]; }
 	");
 }
 
-fn bytecode_tests() : void {
+pub fn bytecode_tests() : void {
 	returns("BytecodeRecursion", "
 fn fib(n : i32) : i32 {
 	if n <= 1 {
@@ -1455,11 +1455,11 @@ fn main() : i32 {
 	", "main", 42);
 
 	file("math", "
-struct Vec2 {
+pub struct Vec2 {
 	x : i32;
 	y : i32;
 }
-fn sum(v : Vec2) : i32 {
+pub fn sum(v : Vec2) : i32 {
 	return v.x + v.y;
 }
 	");

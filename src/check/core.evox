@@ -23,9 +23,7 @@ import "check/call"
 import "check/stmt"
 import "check/coro"
 
-def COMPTIME_STACK_SIZE = 1048576;
-
-struct Checker {
+pub struct Checker {
 	module : *Module;
 	out : Output;
 	suppress_errors : i32;
@@ -83,12 +81,12 @@ fn waits_for(owner : *Checker, c : *Checker) : bool {
 
 // Template instances are created without the shared lock, only the list of them is guarded. So
 // another thread can find one that is still being worked on.
-fn start_work(c : *Checker, work : *PendingWork) : void {
+pub fn start_work(c : *Checker, work : *PendingWork) : void {
 	work.owner = c;
 	if c.shared_lock != null { os.lock(&work.lock); } // nobody else knows about it yet
 }
 
-fn finish_work(c : *Checker, work : *PendingWork) : void {
+pub fn finish_work(c : *Checker, work : *PendingWork) : void {
 	lock_shared(c);
 	work.owner = null;
 	unlock_shared(c);
@@ -97,7 +95,7 @@ fn finish_work(c : *Checker, work : *PendingWork) : void {
 
 // Sleeps until the work is finished. Not for its own work (recursion), nor for mutual recursion
 // between threads: then it goes on, as a single thread would.
-fn wait_for_work(c : *Checker, work : *PendingWork) : void {
+pub fn wait_for_work(c : *Checker, work : *PendingWork) : void {
 	if work.owner == null or c.shared_lock == null { return; }
 	const held = c.lock_depth;
 	lock_shared(c);
@@ -121,14 +119,14 @@ fn wait_for_work(c : *Checker, work : *PendingWork) : void {
 	unlock_shared(c);
 }
 
-fn lock_shared(c : *Checker) : void {
+pub fn lock_shared(c : *Checker) : void {
 	if const m = c.shared_lock {
 		if c.lock_depth == 0 { os.lock(m); }
 		c.lock_depth += 1;
 	}
 }
 
-fn unlock_shared(c : *Checker) : void {
+pub fn unlock_shared(c : *Checker) : void {
 	if const m = c.shared_lock {
 		c.lock_depth -= 1;
 		if c.lock_depth == 0 { os.unlock(m); }
@@ -140,7 +138,7 @@ struct TemplateBinding {
 	arg : ComptimeValue;
 }
 
-struct TemplateBindings {
+pub struct TemplateBindings {
 	values : List(TemplateBinding);
 }
 
@@ -156,7 +154,7 @@ struct SemanticLocalBinding {
 	declaration_token : ?*Token;
 }
 
-struct FunctionCheckContext {
+pub struct FunctionCheckContext {
 	locals : List(SemanticLocalBinding);
 	scope_marks : List(i32);
 	loop_labels : List([]const u8);
@@ -170,25 +168,25 @@ struct FunctionCheckContext {
 	coro_resume_type : *ResolvedType;
 }
 
-fn expr_list(arena : *ex_arena) : *Vec(*Expression) {
+pub fn expr_list(arena : *ex_arena) : *Vec(*Expression) {
 	const list = alloc_zeroed(arena, Vec(*Expression));
 	list.init(arena);
 	return list;
 }
 
-fn new_type_list(arena : *ex_arena) : *Vec(*ResolvedType) {
+pub fn new_type_list(arena : *ex_arena) : *Vec(*ResolvedType) {
 	const list = alloc_zeroed(arena, Vec(*ResolvedType));
 	list.init(arena);
 	return list;
 }
 
-fn new_bindings(arena : *ex_arena) : *TemplateBindings {
+pub fn new_bindings(arena : *ex_arena) : *TemplateBindings {
 	const bindings = alloc_zeroed(arena, TemplateBindings);
 	bindings.values.init(arena);
 	return bindings;
 }
 
-fn new_context(arena : *ex_arena) : *FunctionCheckContext {
+pub fn new_context(arena : *ex_arena) : *FunctionCheckContext {
 	const ctx = alloc_zeroed(arena, FunctionCheckContext);
 	ctx.locals.init(arena);
 	ctx.scope_marks.init(arena);
@@ -201,22 +199,22 @@ fn new_context(arena : *ex_arena) : *FunctionCheckContext {
 	return ctx;
 }
 
-fn no_context() : ?*FunctionCheckContext { return null; }
-fn no_bindings() : ?*TemplateBindings { return null; }
-fn no_value() : ComptimeValue { return ComptimeValue { .FAILURE, unresolved_type(), null }; }
-fn value_of(value_type : *ResolvedType, bytes : *u8) : ComptimeValue { return ComptimeValue { .VALUE, value_type, bytes }; }
-fn type_value(value_type : *ResolvedType) : ComptimeValue { return ComptimeValue { .TYPE, value_type, null }; }
-fn failed(value : ComptimeValue) : bool { return value.kind == .FAILURE; }
+pub fn no_context() : ?*FunctionCheckContext { return null; }
+pub fn no_bindings() : ?*TemplateBindings { return null; }
+pub fn no_value() : ComptimeValue { return ComptimeValue { .FAILURE, unresolved_type(), null }; }
+pub fn value_of(value_type : *ResolvedType, bytes : *u8) : ComptimeValue { return ComptimeValue { .VALUE, value_type, bytes }; }
+pub fn type_value(value_type : *ResolvedType) : ComptimeValue { return ComptimeValue { .TYPE, value_type, null }; }
+pub fn failed(value : ComptimeValue) : bool { return value.kind == .FAILURE; }
 
 //
 // A diagnostic is reported as
 //     error_format(c, token, `{a}{b}`);
 
-fn err(c : *Checker, text : []const u8) : void {
+pub fn err(c : *Checker, text : []const u8) : void {
 	if c.suppress_errors == 0 { print_text(&c.out, text); }
 }
 
-fn err_view(c : *Checker, text : []const u8) : void {
+pub fn err_view(c : *Checker, text : []const u8) : void {
 	if c.suppress_errors == 0 { print_text(&c.out, text); }
 }
 
@@ -224,7 +222,7 @@ fn err_int(c : *Checker, value : i64) : void {
 	if c.suppress_errors == 0 { print_int(&c.out, value); }
 }
 
-fn err_at(c : *Checker, token : Token) : bool {
+pub fn err_at(c : *Checker, token : Token) : bool {
 	if c.suppress_errors != 0 { return false; }
 	lock_shared(c);
 	if not can_report_error(&c.out) {
@@ -236,13 +234,13 @@ fn err_at(c : *Checker, token : Token) : bool {
 	return true;
 }
 
-fn err_end(c : *Checker) : void {
+pub fn err_end(c : *Checker) : void {
 	if c.suppress_errors != 0 { return; }
 	print_text(&c.out, "\n");
 	unlock_shared(c);
 }
 
-fn error_line(c : *Checker, token : Token, message : []const u8) : void {
+pub fn error_line(c : *Checker, token : Token, message : []const u8) : void {
 	error_format(c, token, message);
 }
 
@@ -251,7 +249,7 @@ comptime DiagnosticPart = union { []const u8, i32, i64, isize, *ResolvedType, ?*
 
 // A whole diagnostic line, meant to be called with an interpolated string:
 //     error_format(c, token, `expected {a}, got {b}`);
-fn error_format(c : *Checker, token : Token, parts : ...DiagnosticPart) : void {
+pub fn error_format(c : *Checker, token : Token, parts : ...DiagnosticPart) : void {
 	if not err_at(c, token) { return; }
 	for part in parts {
 		match part {
@@ -266,7 +264,7 @@ fn error_format(c : *Checker, token : Token, parts : ...DiagnosticPart) : void {
 	err_end(c);
 }
 
-fn error_name(c : *Checker, token : Token, message : []const u8, name : []const u8) : void {
+pub fn error_name(c : *Checker, token : Token, message : []const u8, name : []const u8) : void {
 	error_format(c, token, `{message}{name}`);
 }
 
@@ -348,11 +346,11 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 	}
 }
 
-fn primitive(c : *Checker, kind : TypeKind) : *ResolvedType {
+pub fn primitive(c : *Checker, kind : TypeKind) : *ResolvedType {
 	return c.primitives[kind as i32];
 }
 
-fn make_struct_type(arena : *ex_arena, first_name : []const u8, first : *ResolvedType, second_name : []const u8, second : *ResolvedType) : *ResolvedType {
+pub fn make_struct_type(arena : *ex_arena, first_name : []const u8, first : *ResolvedType, second_name : []const u8, second : *ResolvedType) : *ResolvedType {
 	const decl = alloc_zeroed(arena, StructExpression);
 	decl.base.kind = .STRUCT;
 	decl.fields.init(arena);
@@ -371,7 +369,7 @@ fn add_struct_field(decl : *StructExpression, result : *StructResolvedType, name
 	_ = result.fields.push(ResolvedStructField { value_type, 0 });
 }
 
-fn init_checker(c : *Checker, module : *Module, host : *ex_host) : void {
+pub fn init_checker(c : *Checker, module : *Module, host : *ex_host) : void {
 	const arena = module.arena;
 	c.module = module;
 	c.out = Output { host, module, false, 0 };
@@ -461,7 +459,7 @@ fn type_kind_member_name(index : i32) : []const u8 {
 	}
 }
 
-fn type_kind_index(kind : TypeKind) : i64 {
+pub fn type_kind_index(kind : TypeKind) : i64 {
 	match kind {
 		case .BOOL: return 0;
 		case .I8: return 1;
@@ -494,7 +492,7 @@ fn type_kind_index(kind : TypeKind) : i64 {
 	}
 }
 
-fn slice_types_comparable(a : *ResolvedType, b : *ResolvedType) : bool {
+pub fn slice_types_comparable(a : *ResolvedType, b : *ResolvedType) : bool {
 	if a.kind != .SLICE or b.kind != .SLICE { return false; }
 	const sa = cast(a, SliceResolvedType);
 	const sb = cast(b, SliceResolvedType);
@@ -504,7 +502,7 @@ fn slice_types_comparable(a : *ResolvedType, b : *ResolvedType) : bool {
 }
 
 // A compile-time function value is the function's bytecode index.
-fn function_index(c : *Checker, function : *FunctionExpression) : u32 {
+pub fn function_index(c : *Checker, function : *FunctionExpression) : u32 {
 	lock_shared(c); // instance bodies are checked without it
 	defer unlock_shared(c);
 	if function.bytecode_index == NO_INDEX {
@@ -514,15 +512,15 @@ fn function_index(c : *Checker, function : *FunctionExpression) : u32 {
 	return function.bytecode_index;
 }
 
-fn arena_bytes(arena : *ex_arena, size : u64) : *u8 {
+pub fn arena_bytes(arena : *ex_arena, size : u64) : *u8 {
 	return from_cptr(arena.allocate(arena.user_data, size, 1), u8);
 }
 
-fn copy_bytes(destination : *u8, source : *u8, size : u32) : void {
+pub fn copy_bytes(destination : *u8, source : *u8, size : u32) : void {
 	_ = store_bytes(destination, source as cptr, size);
 }
 
-fn zero_bytes(destination : *u8, size : u32) : void {
+pub fn zero_bytes(destination : *u8, size : u32) : void {
 	mem.memset(mem.bytes_from_ptr(destination as cptr, size as i64), 0);
 }
 
@@ -542,11 +540,11 @@ fn persist_in(arena : *ex_arena, value_type : *ResolvedType, bytes : *u8, size :
 }
 
 // `value` copied out of the comptime scratch stack, which later evaluations overwrite.
-fn persist(arena : *ex_arena, value : ComptimeValue) : ComptimeValue {
+pub fn persist(arena : *ex_arena, value : ComptimeValue) : ComptimeValue {
 	return persist_in(arena, value.value_type, bytes_of(value), type_byte_size(value.value_type));
 }
 
-fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
+pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 	if types_equal(src, dst) { return true; }
 	// `any` is a runtime-erased, non-owning reference.
 	if dst.kind == .ANY { return is_resolved(src) and src.kind != .META and src.kind != .VOID; }
@@ -592,7 +590,7 @@ fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 	return false;
 }
 
-fn find_template_binding(optional : ?*TemplateBindings, name : []const u8) : ?*TemplateBinding {
+pub fn find_template_binding(optional : ?*TemplateBindings, name : []const u8) : ?*TemplateBinding {
 	var bindings = optional else return null;
 	for i in 0..bindings.values.size {
 		const binding = bindings.values.at(i);
@@ -623,33 +621,33 @@ extern struct ex_slice_value {
 	length : i64;
 }
 
-fn byte_at(base : cptr, offset : u64) : *u8 {
+pub fn byte_at(base : cptr, offset : u64) : *u8 {
 	return from_cptr((base as u64 + offset) as cptr, u8);
 }
 
-fn offset_of(p : *u8, offset : u64) : *u8 {
+pub fn offset_of(p : *u8, offset : u64) : *u8 {
 	return byte_at(p as cptr, offset);
 }
 
-fn read_slice(p : *u8) : ex_slice_value {
+pub fn read_slice(p : *u8) : ex_slice_value {
 	var result : ex_slice_value = undefined;
 	read_bytes(p, (&result) as cptr, 16);
 	return result;
 }
 
-fn write_slice(p : *u8, data : cptr, length : i64) : void {
+pub fn write_slice(p : *u8, data : cptr, length : i64) : void {
 	var value = ex_slice_value { data, length };
 	_ = store_bytes(p, (&value) as cptr, 16);
 }
 
-fn read_type(p : *u8) : *ResolvedType {
+pub fn read_type(p : *u8) : *ResolvedType {
 	var result : cptr = null;
 	read_bytes(p, (&result) as cptr, 8);
 	const stored = result as ?*ResolvedType else return unresolved_type();
 	return stored;
 }
 
-fn write_type(p : *u8, t : *ResolvedType) : void {
+pub fn write_type(p : *u8, t : *ResolvedType) : void {
 	var value = t as cptr;
 	_ = store_bytes(p, (&value) as cptr, 8);
 }
@@ -661,7 +659,7 @@ fn hash_bytes_of(h : u64, data : *u8, size : u64) : u64 {
 }
 
 // Equal for values that are `comptime_values_equal`.
-fn comptime_value_hash(v : ComptimeValue) : u64 {
+pub fn comptime_value_hash(v : ComptimeValue) : u64 {
 	var h = hash_mix(0x9E3779B97F4A7C15, v.kind as u64);
 	if v.kind == .VALUE and is_resolved(v.value_type) and is_numeric_or_untyped(v.value_type) {
 		// numbers are equal across types
@@ -685,7 +683,7 @@ fn comptime_value_hash(v : ComptimeValue) : u64 {
 	return hash_bytes_of(h, bytes_of(v), type_byte_size(v.value_type) as u64);
 }
 
-fn comptime_values_equal(c : *Checker, a : ComptimeValue, b : ComptimeValue) : bool {
+pub fn comptime_values_equal(c : *Checker, a : ComptimeValue, b : ComptimeValue) : bool {
 	if a.kind != b.kind { return false; }
 	// before the relaxed rule for slice values: `[]T` and `[]const T` are different types
 	if a.kind == .TYPE { return types_equal(a.value_type, b.value_type); }
@@ -771,35 +769,35 @@ fn canon_insert(c : *Checker, t : *ResolvedType) : void {
 	c.canon_count += 1;
 }
 
-fn get_pointer_type(c : *Checker, inner : *ResolvedType, is_const : bool) : *ResolvedType {
+pub fn get_pointer_type(c : *Checker, inner : *ResolvedType, is_const : bool) : *ResolvedType {
 	if const found = canon_find(c, .POINTER, inner, is_const ? 1 : 0) { return found; }
 	const t = make_pointer_type(c.work_arena, inner, is_const);
 	canon_insert(c, t);
 	return t;
 }
 
-fn get_slice_type(c : *Checker, element_type : *ResolvedType, is_const : bool) : *ResolvedType {
+pub fn get_slice_type(c : *Checker, element_type : *ResolvedType, is_const : bool) : *ResolvedType {
 	if const found = canon_find(c, .SLICE, element_type, is_const ? 1 : 0) { return found; }
 	const t = make_slice_type(c.work_arena, element_type, is_const);
 	canon_insert(c, t);
 	return t;
 }
 
-fn get_array_type(c : *Checker, element_type : *ResolvedType, size : i64) : *ResolvedType {
+pub fn get_array_type(c : *Checker, element_type : *ResolvedType, size : i64) : *ResolvedType {
 	if const found = canon_find(c, .ARRAY, element_type, size) { return found; }
 	const t = make_array_type(c.work_arena, element_type, size);
 	canon_insert(c, t);
 	return t;
 }
 
-fn get_nullable_type(c : *Checker, inner : *ResolvedType) : *ResolvedType {
+pub fn get_nullable_type(c : *Checker, inner : *ResolvedType) : *ResolvedType {
 	if const found = canon_find(c, .NULLABLE, inner, 0) { return found; }
 	const t = make_nullable_type(c.work_arena, inner);
 	canon_insert(c, t);
 	return t;
 }
 
-fn get_union_type(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedType {
+pub fn get_union_type(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedType {
 	lock_shared(c);
 	defer unlock_shared(c);
 	const unique = new_type_list(c.module.arena);
@@ -835,49 +833,49 @@ fn get_union_type(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedType {
 	return as_type(result);
 }
 
-fn union_or_single(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedType {
+pub fn union_or_single(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedType {
 	return members.size == 1 ? members.get(0) : get_union_type(c, members);
 }
 
-fn bind_template_arg(c : *Checker, bindings : *TemplateBindings, name : []const u8, arg : ComptimeValue) : bool {
+pub fn bind_template_arg(c : *Checker, bindings : *TemplateBindings, name : []const u8, arg : ComptimeValue) : bool {
 	if const existing = find_template_binding(bindings, name) { return comptime_values_equal(c, existing.arg, arg); }
 	_ = bindings.values.push(TemplateBinding { name, arg });
 	return true;
 }
 
-fn unwrap_meta(t : *ResolvedType) : *ResolvedType {
+pub fn unwrap_meta(t : *ResolvedType) : *ResolvedType {
 	if t.kind == .META { return cast(t, MetaType).inner; }
 	return t;
 }
 
-fn unwrap_nullable(t : *ResolvedType) : *ResolvedType {
+pub fn unwrap_nullable(t : *ResolvedType) : *ResolvedType {
 	if t.kind == .NULLABLE { return cast(t, NullableResolvedType).inner; }
 	return t;
 }
 
-fn is_kind(t : ?*ResolvedType, kind : TypeKind) : bool {
+pub fn is_kind(t : ?*ResolvedType, kind : TypeKind) : bool {
 	if const found = t { return found.kind == kind; }
 	return false;
 }
 
-fn combine_eval_stages(lhs : *Expression, rhs : *Expression) : EvalStage {
+pub fn combine_eval_stages(lhs : *Expression, rhs : *Expression) : EvalStage {
 	if lhs.eval_stage == .COMPTIME_ONLY or rhs.eval_stage == .COMPTIME_ONLY { return .COMPTIME_ONLY; }
 	if lhs.eval_stage == .COMPTIME_VALUE and rhs.eval_stage == .COMPTIME_VALUE { return .COMPTIME_VALUE; }
 	return .RUNTIME;
 }
 
-fn require_materializable(c : *Checker, expr : *Expression, context : []const u8) : bool {
+pub fn require_materializable(c : *Checker, expr : *Expression, context : []const u8) : bool {
 	if expr.eval_stage != .COMPTIME_ONLY { return true; }
 	error_format(c, expr.token, `Compile-time-only value cannot be used as {context}`);
 	return false;
 }
 
-fn comptime_stage_for_type(c : *Checker, t : *ResolvedType) : EvalStage {
+pub fn comptime_stage_for_type(c : *Checker, t : *ResolvedType) : EvalStage {
 	if is_resolved(t) and not is_runtime_materializable(c, t) { return .COMPTIME_ONLY; }
 	return .COMPTIME_VALUE;
 }
 
-fn runtime_meta_type(c : *Checker, unit : *Unit, inner : *ResolvedType) : *ResolvedType {
+pub fn runtime_meta_type(c : *Checker, unit : *Unit, inner : *ResolvedType) : *ResolvedType {
 	const meta = make_meta(unit.arena, inner);
 	const as_meta = cast(meta, MetaType);
 	as_meta.runtime = true;
@@ -885,30 +883,30 @@ fn runtime_meta_type(c : *Checker, unit : *Unit, inner : *ResolvedType) : *Resol
 }
 
 // Gives `expr` its type and evaluation stage and returns it as checked.
-fn resolved(expr : *Expression, value_type : *ResolvedType, stage : EvalStage) : *Expression {
+pub fn resolved(expr : *Expression, value_type : *ResolvedType, stage : EvalStage) : *Expression {
 	expr.resolved_type = value_type;
 	expr.eval_stage = stage;
 	return expr;
 }
 
-fn is_runtime_meta(t : ?*ResolvedType) : bool {
+pub fn is_runtime_meta(t : ?*ResolvedType) : bool {
 	if const found = t { return found.kind == .META and cast(found, MetaType).runtime; }
 	return false;
 }
 
 // A type value used where a runtime `type` is expected becomes a runtime meta value.
-fn adopt_runtime_meta(c : *Checker, unit : *Unit, expr : *Expression, hint : ?*ResolvedType) : bool {
+pub fn adopt_runtime_meta(c : *Checker, unit : *Unit, expr : *Expression, hint : ?*ResolvedType) : bool {
 	if not is_runtime_meta(hint) or expr.resolved_type.kind != .META { return false; }
 	expr.resolved_type = runtime_meta_type(c, unit, cast(expr.resolved_type, MetaType).inner);
 	expr.eval_stage = .COMPTIME_VALUE;
 	return true;
 }
 
-fn value_stage(operand : *Expression) : EvalStage {
+pub fn value_stage(operand : *Expression) : EvalStage {
 	return operand.eval_stage == .COMPTIME_VALUE ? .COMPTIME_VALUE : .RUNTIME;
 }
 
-fn is_runtime_materializable(c : *Checker, t : *ResolvedType) : bool {
+pub fn is_runtime_materializable(c : *Checker, t : *ResolvedType) : bool {
 	match t.kind {
 		case .META: return cast(t, MetaType).runtime;
 		case .ARRAY: return is_runtime_materializable(c, cast(t, ArrayResolvedType).element_type);
@@ -937,7 +935,7 @@ fn is_runtime_materializable(c : *Checker, t : *ResolvedType) : bool {
 	}
 }
 
-fn find_local(optional : ?*FunctionCheckContext, name : []const u8) : ?*SemanticLocalBinding {
+pub fn find_local(optional : ?*FunctionCheckContext, name : []const u8) : ?*SemanticLocalBinding {
 	var ctx = optional else return null;
 	var i = ctx.locals.size - 1;
 	while i >= 0 {
@@ -948,32 +946,32 @@ fn find_local(optional : ?*FunctionCheckContext, name : []const u8) : ?*Semantic
 	return null;
 }
 
-fn same_slot(a : ?*StorageSlot, b : ?*StorageSlot) : bool {
+pub fn same_slot(a : ?*StorageSlot, b : ?*StorageSlot) : bool {
 	const first = a else return b == null;
 	const second = b else return false;
 	return first == second;
 }
 
-fn add_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, is_immutable : bool, slot : ?*StorageSlot, declaration_token : ?*Token) : *SemanticLocalBinding {
+pub fn add_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, is_immutable : bool, slot : ?*StorageSlot, declaration_token : ?*Token) : *SemanticLocalBinding {
 	return ctx.locals.push(SemanticLocalBinding { name, value_type, is_immutable, false, no_value(), slot, declaration_token });
 }
 
-fn add_comptime_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, value : ComptimeValue, declaration_token : ?*Token) : void {
+pub fn add_comptime_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, value : ComptimeValue, declaration_token : ?*Token) : void {
 	const binding = add_local(ctx, name, value_type, true, null, declaration_token);
 	binding.is_comptime = true;
 	binding.comptime_value = value;
 }
 
-fn push_scope(ctx : *FunctionCheckContext) : void { _ = ctx.scope_marks.push(ctx.locals.size); }
+pub fn push_scope(ctx : *FunctionCheckContext) : void { _ = ctx.scope_marks.push(ctx.locals.size); }
 
-fn pop_scope(ctx : *FunctionCheckContext) : void {
+pub fn pop_scope(ctx : *FunctionCheckContext) : void {
 	if ctx.scope_marks.size == 0 { return; }
 	const mark = ctx.scope_marks.get(ctx.scope_marks.size - 1);
 	ctx.scope_marks.size -= 1;
 	ctx.locals.size = mark;
 }
 
-fn find_field(st : *StructResolvedType, name : []const u8) : i32 {
+pub fn find_field(st : *StructResolvedType, name : []const u8) : i32 {
 	for i in 0..st.decl.fields.size {
 		const field = st.decl.fields.at(i);
 		if field.name.value == name { return i; }
@@ -981,7 +979,7 @@ fn find_field(st : *StructResolvedType, name : []const u8) : i32 {
 	return -1;
 }
 
-fn find_enum_member(en : *EnumResolvedType, name : []const u8) : i32 {
+pub fn find_enum_member(en : *EnumResolvedType, name : []const u8) : i32 {
 	for i in 0..en.decl.members.size {
 		const member = en.decl.members.at(i);
 		if member.name.value == name { return i; }
@@ -989,7 +987,7 @@ fn find_enum_member(en : *EnumResolvedType, name : []const u8) : i32 {
 	return -1;
 }
 
-fn union_member_index_of(un : *UnionResolvedType, t : *ResolvedType) : i32 {
+pub fn union_member_index_of(un : *UnionResolvedType, t : *ResolvedType) : i32 {
 	for i in 0..un.members.size {
 		if types_equal(un.members.get(i), t) { return i; }
 	}
@@ -997,7 +995,7 @@ fn union_member_index_of(un : *UnionResolvedType, t : *ResolvedType) : i32 {
 }
 
 // The operand type of `?T`, `[]T`, `[N]T` or `*T`, null for any other type.
-fn child_type(t : *ResolvedType) : ?*ResolvedType {
+pub fn child_type(t : *ResolvedType) : ?*ResolvedType {
 	match t.kind {
 		case .NULLABLE: return cast(t, NullableResolvedType).inner;
 		case .SLICE: return cast(t, SliceResolvedType).element_type;

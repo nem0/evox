@@ -60,7 +60,7 @@ fn main() : void {
 	check(pause_event.message.length == 2001, "wrong length");
 }
 
-fn panic_tests() : void {
+pub fn panic_tests() : void {
 	begin("PanicSingleArgument");
 	t_PanicSingleArgument();
 	end();

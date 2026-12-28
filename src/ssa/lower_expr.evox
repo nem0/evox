@@ -31,18 +31,18 @@ fn emit_const_func(l : *Lowerer, index : u32, value_type : u32) : u32 {
 	return emit_op(l, .CONST_FUNC, value_type, ssa.INVALID_VAL, ssa.INVALID_VAL, index);
 }
 
-fn emit_global_ptr(l : *Lowerer, offset : u32) : u32 {
+pub fn emit_global_ptr(l : *Lowerer, offset : u32) : u32 {
 	return emit_op(l, .GLOBAL_PTR, ssa.TYPE_PTR, ssa.INVALID_VAL, ssa.INVALID_VAL, offset);
 }
 
-fn emit_const_string(l : *Lowerer, value_type : u32, text : []const u8) : u32 {
+pub fn emit_const_string(l : *Lowerer, value_type : u32, text : []const u8) : u32 {
 	var inst = ssa.make_inst(.CONST_STRING, value_type);
 	inst.aux_u32 = intern_string(l, text);
 	inst.imm_u64 = text.length as u64;
 	return emit(l, inst);
 }
 
-fn emit_call(l : *Lowerer, op : ssa.Opcode, value_type : u32, function_index_value : u32, callee : u32, args : *List(u32)) : u32 {
+pub fn emit_call(l : *Lowerer, op : ssa.Opcode, value_type : u32, function_index_value : u32, callee : u32, args : *List(u32)) : u32 {
 	var inst = ssa.make_inst(op, value_type);
 	inst.aux_u32 = function_index_value;
 	inst.op0 = callee;
@@ -51,7 +51,7 @@ fn emit_call(l : *Lowerer, op : ssa.Opcode, value_type : u32, function_index_val
 	return emit(l, inst);
 }
 
-fn emit_binary_call(l : *Lowerer, value_type : u32, function_index_value : u32, first : u32, second : u32) : u32 {
+pub fn emit_binary_call(l : *Lowerer, value_type : u32, function_index_value : u32, first : u32, second : u32) : u32 {
 	var args : List(u32) = undefined;
 	args.init(l.scratch);
 	_ = args.push(first);
@@ -59,11 +59,11 @@ fn emit_binary_call(l : *Lowerer, value_type : u32, function_index_value : u32, 
 	return emit_call(l, .CALL_DIRECT, value_type, function_index_value, ssa.INVALID_VAL, &args);
 }
 
-fn emit_slice_length(l : *Lowerer, slice : u32) : u32 {
+pub fn emit_slice_length(l : *Lowerer, slice : u32) : u32 {
 	return emit_unary(l, .SLICE_LEN, ssa.TYPE_I64, slice);
 }
 
-fn emit_slice_equal(l : *Lowerer, lhs : u32, rhs : u32, element : *ResolvedType) : u32 {
+pub fn emit_slice_equal(l : *Lowerer, lhs : u32, rhs : u32, element : *ResolvedType) : u32 {
 	var inst = ssa.make_inst(.SLICE_EQ, ssa.TYPE_BOOL);
 	inst.op0 = lhs;
 	inst.op1 = rhs;
@@ -542,7 +542,7 @@ fn lower_short_circuit(l : *Lowerer, be : *BinaryExpression, as_rvalue : bool) :
 	return as_result(l, region_result(l, blocks.inst, ssa.TYPE_BOOL), ssa.TYPE_BOOL, as_rvalue);
 }
 
-fn binary_ssa_op(op : TokenType) : ssa.Opcode {
+pub fn binary_ssa_op(op : TokenType) : ssa.Opcode {
 	match op {
 		case .PLUS, .PLUS_EQUAL: return .ADD;
 		case .MINUS, .MINUS_EQUAL: return .SUB;
@@ -629,7 +629,7 @@ fn lower_ternary(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 }
 
 // Lower an expression; if not as_rvalue, returns a pointer to its storage.
-fn lower_expr(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
+pub fn lower_expr(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 	const previous_loc = l.cur_loc;
 	if expr.token.src_loc != ssa.INVALID_LOC { l.cur_loc = expr.token.src_loc; }
 	const result = lower_expr_inner(l, expr, as_rvalue);

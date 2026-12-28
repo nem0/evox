@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn interpolation_tests() : void {
+pub fn interpolation_tests() : void {
 	compiles("InterpolationBinaryExpression", "
 fn sink(a : []const u8, value : i32) : i32 { return value; }
 fn main() : i32 { var value : i32 = 4; return sink(`sum {value + 3}`); }

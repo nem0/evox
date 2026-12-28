@@ -33,7 +33,7 @@ fn t_TlsIsPerThread() : void {
 	check(os.tls_get(key, i32) == null, "clear");
 }
 
-fn tls_tests() : void {
+pub fn tls_tests() : void {
 	begin("TlsIsPerThread");
 	t_TlsIsPerThread();
 	end();

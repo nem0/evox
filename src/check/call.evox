@@ -16,7 +16,7 @@ import "check/concrete"
 import "check/operators"
 import "check/stmt"
 
-struct MemberLookupResult {
+pub struct MemberLookupResult {
 	missing : bool;
 	symbol : SymbolRef;
 }
@@ -68,7 +68,7 @@ fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) 
 	// The receiver's namespace wins; lexical lookup is only a fallback.
 	var ref : SymbolRef = zero;
 	if const namespace_unit = find_type_namespace_unit(receiver_type) {
-		if const candidate = find_symbol(namespace_unit, member.name.value) {
+		if const candidate = find_visible_symbol(unit, namespace_unit, member.name.value) {
 			ref = SymbolRef { namespace_unit, candidate, false, false };
 			if not check_symbol(c, namespace_unit, candidate) { return zero; }
 		}
@@ -76,7 +76,9 @@ fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) 
 	if ref.symbol == null { ref = resolve_symbol(c, unit, "", member.name.value, .CHECKED, no_type()); }
 	if ref.check_failed { return zero; }
 	if not symbol_found(ref) {
-		error_name(c, call.base.token, "Could not resolve member function: ", member.name.value);
+		if not report_private(c, unit, call.base.token, "", member.name.value, receiver_type) {
+			error_name(c, call.base.token, "Could not resolve member function: ", member.name.value);
+		}
 		return zero;
 	}
 
@@ -308,7 +310,7 @@ fn expand_unpacked_arguments(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCo
 // An argument can be checked before its call is, to find where the called function is declared. A call
 // which already passed is not checked again while the outermost call is, or each level of nesting
 // would double the time.
-fn check_call_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
+pub fn check_call_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const call = cast(expr, CallExpression);
 	if c.call_depth == 0 { c.call_epoch += 1; }
 	else if call.checked_in == c.call_epoch { return expr; }

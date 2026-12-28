@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn any_tests() : void {
+pub fn any_tests() : void {
 	compiles("AnyPrimitiveMatch", "
 fn inspect(value : any) : i32 {
 	match value {

@@ -101,7 +101,7 @@ fn statement_always_returns(st : *Statement) : bool {
 	}
 }
 
-fn block_always_returns(block : *BlockStatement) : bool {
+pub fn block_always_returns(block : *BlockStatement) : bool {
 	for i in 0..block.statements.size {
 		if statement_always_returns(block.statements.get(i)) { return true; }
 	}
@@ -127,7 +127,7 @@ fn statement_always_exits_loop(st : *Statement) : bool {
 	}
 }
 
-fn check_function_body(c : *Checker, unit : *Unit, function : *FunctionExpression) : bool {
+pub fn check_function_body(c : *Checker, unit : *Unit, function : *FunctionExpression) : bool {
 	if function.is_coro and not function.coro_lowered { return check_and_lower_coro(c, unit, function); }
 	var function_body = function.body else return true;
 	const return_type = cast(function.base.resolved_type, FunctionResolvedType).return_type;
@@ -251,7 +251,7 @@ fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStateme
 	return true;
 }
 
-fn is_residual_return_guard(declaration : *VarDeclStatement) : bool {
+pub fn is_residual_return_guard(declaration : *VarDeclStatement) : bool {
 	var guard = declaration.else_guard else return false;
 	if guard.kind != .RETURN { return false; }
 	return cast(guard, ReturnStatement).expression == null;
@@ -388,7 +388,7 @@ fn assignment_target_type(ctx : *FunctionCheckContext, assign : *AssignStatement
 	return target;
 }
 
-fn check_overloaded_compound(c : *Checker, assign : *AssignStatement, lhs_type : *ResolvedType, rhs_type : *ResolvedType) : bool {
+fn check_overloaded_compound(c : *Checker, unit : *Unit, assign : *AssignStatement, lhs_type : *ResolvedType, rhs_type : *ResolvedType) : bool {
 	const token = assign.base.token;
 	var host : ?*StructExpression = null;
 	if lhs_type.kind == .STRUCT { host = struct_host(lhs_type); }
@@ -399,7 +399,7 @@ fn check_overloaded_compound(c : *Checker, assign : *AssignStatement, lhs_type :
 	};
 	var op_result = unresolved_type();
 	var op_fn : ?*FunctionExpression = null;
-	match resolve_operator_overload(c, compound_base_op(assign.op), 2, assign.lhs, assign.rhs, lhs_type, rhs_type, owner, &op_result, &op_fn) {
+	match resolve_operator_overload(c, unit, compound_base_op(assign.op), 2, assign.lhs, assign.rhs, lhs_type, rhs_type, owner, &op_result, &op_fn) {
 		case .FOUND: assign.resolved_op_fn = op_fn;
 		case .AMBIGUOUS:
 			_ = error_type(c, token, "Ambiguous operator overload for compound assignment on type ", lhs_type);
@@ -473,7 +473,7 @@ fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 		}
 		return true;
 	}
-	return check_overloaded_compound(c, assign, lhs_type, rhs_type);
+	return check_overloaded_compound(c, unit, assign, lhs_type, rhs_type);
 }
 
 struct Narrowing {
@@ -1272,7 +1272,7 @@ fn check_jump_statement(c : *Checker, ctx : *FunctionCheckContext, st : *Stateme
 	return true;
 }
 
-fn check_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, st : *Statement, return_type : *ResolvedType, pending_label : []const u8) : bool {
+pub fn check_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, st : *Statement, return_type : *ResolvedType, pending_label : []const u8) : bool {
 	match st.kind {
 		case .BLOCK: return check_block(c, unit, ctx, cast(st, BlockStatement), return_type);
 		case .EXPRESSION: return check_expression_statement(c, unit, ctx, cast(st, ExpressionStatement));

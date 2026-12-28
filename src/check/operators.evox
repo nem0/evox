@@ -27,7 +27,7 @@ fn apply_operator_overload(c : *Checker, result : OverloadResult, expr : *Expres
 	}
 }
 
-fn struct_host(t : *ResolvedType) : *StructExpression {
+pub fn struct_host(t : *ResolvedType) : *StructExpression {
 	return cast(t, StructResolvedType).decl;
 }
 
@@ -45,7 +45,7 @@ fn check_negated_literal(c : *Checker, expr : *Expression, literal : *Expression
 	return resolved(expr, literal.resolved_type, .COMPTIME_VALUE);
 }
 
-fn check_unary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
+pub fn check_unary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
 	const un = cast(expr, UnaryExpression);
 	if un.op == .MINUS and un.expression.kind == .INT_LITERAL { return check_negated_literal(c, expr, un.expression, hint); }
 	// `~` never takes the contextual type: an untyped operand stays untyped.
@@ -55,7 +55,7 @@ fn check_unary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 		var overload_result = unresolved_type();
 		var overload_fn : ?*FunctionExpression = null;
 		const host = struct_host(inner.resolved_type);
-		const found = resolve_operator_overload(c, un.op, 1, un.expression, un.expression, inner.resolved_type, inner.resolved_type, host, &overload_result, &overload_fn);
+		const found = resolve_operator_overload(c, unit, un.op, 1, un.expression, un.expression, inner.resolved_type, inner.resolved_type, host, &overload_result, &overload_fn);
 		return apply_operator_overload(c, found, expr, un.op, &un.operator_fn, overload_fn, overload_result, .RUNTIME);
 	}
 
@@ -219,7 +219,7 @@ fn check_shift(c : *Checker, expr : *Expression, bin : *BinaryExpression, lhs : 
 	return value_type;
 }
 
-fn is_negative_literal(expr : *Expression) : bool {
+pub fn is_negative_literal(expr : *Expression) : bool {
 	if expr.kind != .UNARY { return false; }
 	const unary = cast(expr, UnaryExpression);
 	return unary.op == .MINUS and unary.expression.kind == .INT_LITERAL;
@@ -228,7 +228,7 @@ fn is_negative_literal(expr : *Expression) : bool {
 // A left operand which fails the quiet check is checked again, so a chain of operators with an error
 // in it would be walked twice for each of its terms. Within one outermost quiet check nothing changes,
 // so what failed once is not tried again.
-fn check_binary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
+pub fn check_binary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
 	const bin = cast(expr, BinaryExpression);
 	const quiet = c.probe_depth > 0 and c.suppress_errors > 0;
 	if quiet {
@@ -307,7 +307,7 @@ fn check_binary_operands(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 		var overload_result = unresolved_type();
 		var overload_fn : ?*FunctionExpression = null;
 		const host = struct_host(lhs_type.kind == .STRUCT ? lhs_type : rhs);
-		const found = resolve_operator_overload(c, bin.op, 2, bin.lhs, bin.rhs, lhs_type, rhs, host, &overload_result, &overload_fn);
+		const found = resolve_operator_overload(c, unit, bin.op, 2, bin.lhs, bin.rhs, lhs_type, rhs, host, &overload_result, &overload_fn);
 		// An overload call never folds, but a comptime-only operand still propagates.
 		const stage = combine_eval_stages(bin.lhs, bin.rhs) == .COMPTIME_ONLY ? EvalStage.COMPTIME_ONLY : EvalStage.RUNTIME;
 		return apply_operator_overload(c, found, expr, bin.op, &bin.operator_fn, overload_fn, overload_result, stage);
@@ -347,7 +347,7 @@ fn check_binary_operands(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	return resolved(expr, result_type, combine_eval_stages(bin.lhs, bin.rhs));
 }
 
-fn check_ternary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
+pub fn check_ternary_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
 	const tern = cast(expr, TernaryExpression);
 	var cond = check_expr(c, unit, ctx, tern.condition, no_type()) else { return null; };
 	if not types_equal(cond.resolved_type, primitive(c, .BOOL)) { return error_type(c, expr.token, "Ternary condition must be bool, got ", cond.resolved_type); }
@@ -425,7 +425,7 @@ fn is_pointer_nullable(t : *ResolvedType) : bool {
 	return t.kind == .NULLABLE and cast(t, NullableResolvedType).inner.kind == .POINTER;
 }
 
-fn check_cast_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
+pub fn check_cast_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const conversion = cast(expr, CastExpression);
 	const dst_type = eval_type(c, unit, conversion.type_expr, ctx, no_bindings()) else return null;
 

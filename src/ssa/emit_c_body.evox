@@ -84,7 +84,7 @@ fn mark_inlined(e : *CEmitter, value : u32) : void {
 	slot.* = true;
 }
 
-fn extra_val(f : *ssa.Function, inst : *ssa.Inst, index : u32) : u32 {
+pub fn extra_val(f : *ssa.Function, inst : *ssa.Inst, index : u32) : u32 {
 	return f.extra_vals.at((inst.extra_start + index) as i32).*;
 }
 
@@ -640,7 +640,7 @@ fn is_switch_int_kind(k : ssa.TypeKind) : bool {
 	return k >= ssa.TypeKind.I8 and k <= ssa.TypeKind.U64;
 }
 
-fn canonical_int_bits(k : ssa.TypeKind, bits : u64) : u64 {
+pub fn canonical_int_bits(k : ssa.TypeKind, bits : u64) : u64 {
 	match k {
 		case .I8: return ((bits as i8) as i64) as u64;
 		case .I16: return ((bits as i16) as i64) as u64;
@@ -828,7 +828,7 @@ fn try_emit_switch(e : *CEmitter, f : *ssa.Function, region_id : u32, block_id :
 	return true;
 }
 
-fn block_is_empty_yield(f : *ssa.Function, block_id : u32) : bool {
+pub fn block_is_empty_yield(f : *ssa.Function, block_id : u32) : bool {
 	if block_id == ssa.INVALID_BLOCK { return true; }
 	const block = ssa.block_at(f, block_id);
 	for i in 0..block.insts.size {
@@ -1188,7 +1188,7 @@ fn prim_decl_end(e : *CEmitter, tid : u32) : void {
 	}
 }
 
-fn emit_function_body(e : *CEmitter, f : *ssa.Function) : void {
+pub fn emit_function_body(e : *CEmitter, f : *ssa.Function) : void {
 	const w = &e.w;
 	if not f.has_body or f.is_extern { return; }
 	emit_func_signature(e, f, false);

@@ -40,7 +40,7 @@ fn emits(source : []const u8) : bool {
 	return ok;
 }
 
-fn wasm_tests() : void {
+pub fn wasm_tests() : void {
 	current_test = "wasm_module";
 	report("wasm_module", emits("
 		import \"std:io\" as io

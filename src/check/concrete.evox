@@ -17,7 +17,7 @@ import "check/call"
 import "check/stmt"
 
 // The common numeric type two operands must share, or null if incompatible.
-fn unify_numeric(c : *Checker, a : *ResolvedType, b : *ResolvedType) : ?*ResolvedType {
+pub fn unify_numeric(c : *Checker, a : *ResolvedType, b : *ResolvedType) : ?*ResolvedType {
 	const ui_a = a.kind == .UNTYPED_INT;
 	const ui_b = b.kind == .UNTYPED_INT;
 	const uf_a = a.kind == .UNTYPED_FLOAT;
@@ -31,7 +31,7 @@ fn unify_numeric(c : *Checker, a : *ResolvedType, b : *ResolvedType) : ?*Resolve
 	return (is_numeric_type(a) and types_equal(a, b)) ? resolved_or_null(a) : null;
 }
 
-fn int_literal_fits_type(value : u64, kind : TypeKind) : bool {
+pub fn int_literal_fits_type(value : u64, kind : TypeKind) : bool {
 	match kind {
 		case .I8: return value <= 127;
 		case .U8: return value <= 255;
@@ -53,7 +53,7 @@ fn int_literal_fits_type(value : u64, kind : TypeKind) : bool {
 	}
 }
 
-fn negated_int_literal_fits_type(value : u64, kind : TypeKind) : bool {
+pub fn negated_int_literal_fits_type(value : u64, kind : TypeKind) : bool {
 	match kind {
 		case .I8: return value <= 128;
 		case .I16: return value <= 32768;
@@ -67,18 +67,18 @@ fn negated_int_literal_fits_type(value : u64, kind : TypeKind) : bool {
 }
 
 // A negative value is a magnitude against a different set of bounds.
-fn signed_value_fits_type(value : i64, kind : TypeKind) : bool {
+pub fn signed_value_fits_type(value : i64, kind : TypeKind) : bool {
 	return value < 0 ? negated_int_literal_fits_type(magnitude(value), kind) : int_literal_fits_type(value as u64, kind);
 }
 
-fn float_fits_type(value : f64, kind : TypeKind) : bool {
+pub fn float_fits_type(value : f64, kind : TypeKind) : bool {
 	def FLT_MAX = 340282346638528859811704183484516925440.0;
 	return kind != .F32 or (value <= FLT_MAX and value >= -FLT_MAX);
 }
 
 // The raw storage of an untyped integer cannot distinguish -1 from U64_MAX: only a literal
 // that large, or an alias for one, is an unsigned value.
-fn untyped_int_is_unsigned(expr : *Expression) : bool {
+pub fn untyped_int_is_unsigned(expr : *Expression) : bool {
 	match expr.kind {
 		case .INT_LITERAL, .SIZEOF: return true;
 		case .IDENTIFIER:
@@ -135,7 +135,7 @@ fn can_make_identifier_concrete(c : *Checker, id : *IdentifierExpression, concre
 }
 
 // Whether an untyped numeric expression can be pinned to `concrete`, without changing the AST.
-fn can_make_concrete(c : *Checker, expr : *Expression, concrete : *ResolvedType) : bool {
+pub fn can_make_concrete(c : *Checker, expr : *Expression, concrete : *ResolvedType) : bool {
 	if not is_numeric_type(concrete) { return false; }
 	match expr.kind {
 		case .IDENTIFIER: return can_make_identifier_concrete(c, cast(expr, IdentifierExpression), concrete);
@@ -171,7 +171,7 @@ fn can_make_concrete(c : *Checker, expr : *Expression, concrete : *ResolvedType)
 	}
 }
 
-fn has_numeric_type_bound(expr : *Expression) : bool {
+pub fn has_numeric_type_bound(expr : *Expression) : bool {
 	if expr.kind == .IDENTIFIER {
 		var member = bound_member_of(cast(expr, IdentifierExpression)) else { return false; };
 		return member.member == .MIN or member.member == .MAX;
@@ -202,7 +202,7 @@ fn literal_union_member(c : *Checker, expr : *Expression, un : *UnionResolvedTyp
 
 // Pins an untyped numeric expression to a concrete type. With no compatible target it chooses
 // the default type; recursive calls pass check_fit = false.
-fn make_concrete(c : *Checker, expr : *Expression, target : ?*ResolvedType, check_fit : bool) : ?*ResolvedType {
+pub fn make_concrete(c : *Checker, expr : *Expression, target : ?*ResolvedType, check_fit : bool) : ?*ResolvedType {
 	if not is_resolved(expr.resolved_type) { return null; }
 	if not is_untyped_numeric(expr.resolved_type) { return expr.resolved_type; }
 

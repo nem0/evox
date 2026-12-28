@@ -775,7 +775,7 @@ fn index_i16(x : i64, y : i64) : i64 {
 	print_diagnostics = true;
 }
 
-fn jit_tests() : void {
+pub fn jit_tests() : void {
 	begin("JitNestedNativeCallPreservesCallDepth");
 	t_JitNestedNativeCallPreservesCallDepth();
 	end();

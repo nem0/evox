@@ -8,23 +8,23 @@ import "vec"
 import "base"
 import "ssa/ir" as ssa
 
-def HP_MAGIC : u32 = 0x48505845; // "EXPH"
-def HP_VERSION : u32 = 1;
+pub def HP_MAGIC : u32 = 0x48505845; // "EXPH"
+pub def HP_VERSION : u32 = 1;
 def HP_EXTRA_SLOTS : u32 = 4096;
-def HP_MAX_PATCH_GENS : u32 = 256;
-def HP_THUNK_STRIDE : u32 = 8; // FF 25 <rel32> (6 bytes) + CC CC (2 bytes)
+pub def HP_MAX_PATCH_GENS : u32 = 256;
+pub def HP_THUNK_STRIDE : u32 = 8; // FF 25 <rel32> (6 bytes) + CC CC (2 bytes)
 
 // Byte offsets inside the exported EvoxHpHost struct in the host executable's .data section.
-def HP_HOST_OFF_MAGIC : i32 = 0;
-def HP_HOST_OFF_VERSION : i32 = 4;
-def HP_HOST_OFF_BSS : i32 = 8;
-def HP_HOST_OFF_SLOTS : i32 = 16;
-def HP_HOST_OFF_THUNKS : i32 = 24;
-def HP_HOST_OFF_SLOT_COUNT : i32 = 32;
-def HP_HOST_OFF_SLOT_CAP : i32 = 36;
-def HP_HOST_OFF_PATCH_GEN : i32 = 40;
+pub def HP_HOST_OFF_MAGIC : i32 = 0;
+pub def HP_HOST_OFF_VERSION : i32 = 4;
+pub def HP_HOST_OFF_BSS : i32 = 8;
+pub def HP_HOST_OFF_SLOTS : i32 = 16;
+pub def HP_HOST_OFF_THUNKS : i32 = 24;
+pub def HP_HOST_OFF_SLOT_COUNT : i32 = 32;
+pub def HP_HOST_OFF_SLOT_CAP : i32 = 36;
+pub def HP_HOST_OFF_PATCH_GEN : i32 = 40;
 def HP_HOST_OFF_BSS_SIZE : i32 = 44;
-def HP_HOST_OFF_PATCH_BSS : i32 = 48;
+pub def HP_HOST_OFF_PATCH_BSS : i32 = 48;
 def HP_HOST_SIZE : u32 = 48 + HP_MAX_PATCH_GENS * 8;
 
 struct HpManifestFn {
@@ -50,7 +50,7 @@ struct HpManifestStruct {
 	layout_hash : u64;
 }
 
-struct HpManifest {
+pub struct HpManifest {
 	generation : u32;
 	slot_count : u32;
 	slot_cap : u32;
@@ -73,7 +73,7 @@ struct HpGlobalMapping {
 // Per-build hotpatch configuration passed into native codegen.
 // - is_host = true: initial --hotpatch EXE build
 // - is_patch = true: --patch DLL build
-struct NativeHotpatch {
+pub struct NativeHotpatch {
 	is_host : bool;
 	is_patch : bool;
 	generation : u32;
@@ -321,7 +321,7 @@ fn hp_write_bytes(b : *JitCodeBuf, text : []const u8) : void {
 	for i in 0..text.length { jb_u8(b, text[i]); }
 }
 
-fn hp_manifest_write(m : *HpManifest, write_fn : cptr, userdata : cptr) : bool {
+pub fn hp_manifest_write(m : *HpManifest, write_fn : cptr, userdata : cptr) : bool {
 	var b = JitCodeBuf { null, 0, 0, false, null };
 	jb_u32(&b, HP_MAGIC);
 	jb_u32(&b, HP_VERSION);
@@ -402,7 +402,7 @@ fn hpr_str(r : *HpReader, arena : *ex_arena) : []const u8 {
 	return make_string(dst, len as isize);
 }
 
-fn hp_manifest_read(data : cptr, size : u64, arena : *ex_arena, out : *HpManifest) : bool {
+pub fn hp_manifest_read(data : cptr, size : u64, arena : *ex_arena, out : *HpManifest) : bool {
 	var r = HpReader { data, size, 0, true };
 	const magic = hpr_u32(&r);
 	const version = hpr_u32(&r);
@@ -449,7 +449,7 @@ fn hp_manifest_read(data : cptr, size : u64, arena : *ex_arena, out : *HpManifes
 
 // --- Building baseline manifest (host EXE) and diffing (patch DLL) ---
 
-fn hp_report(host : *ex_host, a : []const u8, b : []const u8, c : []const u8) : void {
+pub fn hp_report(host : *ex_host, a : []const u8, b : []const u8, c : []const u8) : void {
 	if host.print == null { return; }
 	host.print(host.diagnostics_userdata, view_of("[hotpatch] "));
 	if a.length > 0 { host.print(host.diagnostics_userdata, view_of(a)); }
@@ -459,7 +459,7 @@ fn hp_report(host : *ex_host, a : []const u8, b : []const u8, c : []const u8) : 
 	host.print(host.diagnostics_userdata, view_of(nl[0:1]));
 }
 
-fn hp_build_host_plan(mod : *ssa.Module, arena : *ex_arena, hp : *NativeHotpatch, out_manifest : *HpManifest) : void {
+pub fn hp_build_host_plan(mod : *ssa.Module, arena : *ex_arena, hp : *NativeHotpatch, out_manifest : *HpManifest) : void {
 	const fn_count = mod.functions.size as u32;
 	var fn_keys = hp_build_fn_keys(mod, arena);
 
@@ -531,7 +531,7 @@ fn hp_manifest_find_fn(m : *HpManifest, key : []const u8) : i32 {
 	return -1;
 }
 
-fn hp_manifest_find_global(m : *HpManifest, unit : []const u8, name : []const u8) : i32 {
+pub fn hp_manifest_find_global(m : *HpManifest, unit : []const u8, name : []const u8) : i32 {
 	for i in 0..m.globals.size {
 		const g = m.globals.at(i);
 		if g.unit == unit and g.name == name { return i; }
@@ -553,7 +553,7 @@ fn hp_align_up(v : u32, align : u32) : u32 {
 
 // Diffs `mod` against `base` manifest and populates `hp` and `next_manifest`.
 // Returns false on incompatible change (struct layout, global type/size, function signature, slot overflow).
-fn hp_build_patch_plan(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, base : *HpManifest, hp : *NativeHotpatch, next_manifest : *HpManifest) : bool {
+pub fn hp_build_patch_plan(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, base : *HpManifest, hp : *NativeHotpatch, next_manifest : *HpManifest) : bool {
 	const new_gen = base.generation + 1;
 	if new_gen >= HP_MAX_PATCH_GENS {
 		hp_report(host, "maximum hotpatch generations (255) reached; restart required", "", "");
@@ -680,7 +680,7 @@ fn hp_build_patch_plan(mod : *ssa.Module, host : *ex_host, arena : *ex_arena, ba
 }
 
 // Looks up the mapping for an SSA global offset in patch mode.
-fn hp_lookup_global(hp : *NativeHotpatch, ssa_offset : u32) : ?*HpGlobalMapping {
+pub fn hp_lookup_global(hp : *NativeHotpatch, ssa_offset : u32) : ?*HpGlobalMapping {
 	for i in 0..hp.global_maps.size {
 		const m = hp.global_maps.at(i);
 		if ssa_offset >= m.ssa_offset and ssa_offset < m.ssa_end { return m; }

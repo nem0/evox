@@ -252,7 +252,7 @@ fn other() : i32 { return 9; }
 	resume_task(.EX_CALL_RESULT_OK);
 }
 
-fn yield_tests() : void {
+pub fn yield_tests() : void {
 	rejects("YieldExpressionNeedsExplicitType", "
 fn main() : i32 {
 	const value = yield;

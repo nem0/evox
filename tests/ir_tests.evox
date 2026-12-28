@@ -182,7 +182,7 @@ fn main() : i32 {
 	", 312 * 1000000 + 15 * 10000 + 10 * 100 + 7 + 123);
 }
 
-fn ir_tests() : void {
+pub fn ir_tests() : void {
 	begin("ir_inline_panic_in_body");
 	load("
 fn get(values : []i32, i : i32) : i32 {

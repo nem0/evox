@@ -195,21 +195,21 @@ export fn evox_os_window_proc(window : cptr, message : u32, wparam : u64, lparam
 	return DefWindowProcA(window, message, wparam, lparam);
 }
 
-struct Library {
+pub struct Library {
 	handle : cptr; // HMODULE
 }
 
-fn load_library(path : cstr) : ?Library {
+pub fn load_library(path : cstr) : ?Library {
 	const handle = LoadLibraryA(path);
 	if handle == null { return null; }
 	return Library { handle };
 }
 
-fn free_library(library : Library) : void { _ = FreeLibrary(library.handle); }
+pub fn free_library(library : Library) : void { _ = FreeLibrary(library.handle); }
 
-fn get_symbol(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
+pub fn get_symbol(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
 
-fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
+pub fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
 	const instance = GetModuleHandleA(null);
 	if not g_registered {
 		var window_class : WNDCLASSEXA = zero;
@@ -236,9 +236,9 @@ fn open_window(title : cstr, width : i32, height : i32, window_style : os.Window
 	return window;
 }
 
-fn close_window(window : cptr) : void { _ = DestroyWindow(window); }
+pub fn close_window(window : cptr) : void { _ = DestroyWindow(window); }
 
-fn poll_event(event : *os.Event) : bool {
+pub fn poll_event(event : *os.Event) : bool {
 	var message : MSG = zero;
 	while g_count == 0 and PeekMessageA(&message, null, 0, 0, PM_REMOVE) != 0 {
 		_ = TranslateMessage(&message);
@@ -247,7 +247,7 @@ fn poll_event(event : *os.Event) : bool {
 	return pop(event);
 }
 
-fn wait_event(event : *os.Event) : bool {
+pub fn wait_event(event : *os.Event) : bool {
 	while true {
 		if poll_event(event) { return true; }
 		if g_windows <= 0 { return false; }
@@ -259,13 +259,13 @@ fn wait_event(event : *os.Event) : bool {
 var g_qpc_frequency : i64 = 0;
 var g_qpc_initialized : bool = false;
 
-fn ticks() : u64 {
+pub fn ticks() : u64 {
 	var counter : i64 = 0;
 	_ = QueryPerformanceCounter(&counter);
 	return counter as u64;
 }
 
-fn ticks_per_second() : u64 {
+pub fn ticks_per_second() : u64 {
 	if not g_qpc_initialized {
 		_ = QueryPerformanceFrequency(&g_qpc_frequency);
 		g_qpc_initialized = true;
@@ -273,21 +273,21 @@ fn ticks_per_second() : u64 {
 	return g_qpc_frequency as u64;
 }
 
-fn page_size() : u64 {
+pub fn page_size() : u64 {
 	var info : WinSystemInfo = zero;
 	GetSystemInfo(&info);
 	if info.page_size != 0 { return info.page_size as u64; }
 	return 4096;
 }
 
-fn cpu_count() : u32 {
+pub fn cpu_count() : u32 {
 	var info : WinSystemInfo = zero;
 	GetSystemInfo(&info);
 	if info.num_processors != 0 { return info.num_processors; }
 	return 1;
 }
 
-fn stack_limits(left : *u64, size : *u64) : void {
+pub fn stack_limits(left : *u64, size : *u64) : void {
 	var low : u64 = 0;
 	var high : u64 = 0;
 	GetCurrentThreadStackLimits(&low, &high);
@@ -296,25 +296,25 @@ fn stack_limits(left : *u64, size : *u64) : void {
 	size.* = high - low;
 }
 
-fn reserve(size : u64) : cptr {
+pub fn reserve(size : u64) : cptr {
 	return VirtualAlloc(null, size, MEM_RESERVE, PAGE_NOACCESS);
 }
 
-fn commit(address : cptr, size : u64) : bool {
+pub fn commit(address : cptr, size : u64) : bool {
 	return VirtualAlloc(address, size, MEM_COMMIT, PAGE_READWRITE) != null;
 }
 
-fn release(address : cptr, size : u64) : void {
+pub fn release(address : cptr, size : u64) : void {
 	if address != null {
 		_ = VirtualFree(address, 0, MEM_RELEASE);
 	}
 }
 
-fn alloc_exec(size : u64) : cptr {
+pub fn alloc_exec(size : u64) : cptr {
 	return VirtualAlloc(null, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 }
 
-fn protect_exec(address : cptr, size : u64) : bool {
+pub fn protect_exec(address : cptr, size : u64) : bool {
 	var old_protect : u32 = 0;
 	if VirtualProtect(address, size, PAGE_EXECUTE_READ, &old_protect) == 0 {
 		return false;
@@ -323,26 +323,26 @@ fn protect_exec(address : cptr, size : u64) : bool {
 	return true;
 }
 
-fn free_exec(address : cptr, size : u64) : void {
+pub fn free_exec(address : cptr, size : u64) : void {
 	if address != null {
 		_ = VirtualFree(address, 0, MEM_RELEASE);
 	}
 }
 
-fn lock(handle : *cptr) : void { AcquireSRWLockExclusive(handle); }
-fn unlock(handle : *cptr) : void { ReleaseSRWLockExclusive(handle); }
+pub fn lock(handle : *cptr) : void { AcquireSRWLockExclusive(handle); }
+pub fn unlock(handle : *cptr) : void { ReleaseSRWLockExclusive(handle); }
 
-fn cond_wait(condition : *cptr, handle : *cptr) : void { _ = SleepConditionVariableSRW(condition, handle, INFINITE, 0); }
-fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool { return SleepConditionVariableSRW(condition, handle, milliseconds, 0) != 0; }
-fn cond_signal(condition : *cptr) : void { WakeConditionVariable(condition); }
-fn cond_broadcast(condition : *cptr) : void { WakeAllConditionVariable(condition); }
+pub fn cond_wait(condition : *cptr, handle : *cptr) : void { _ = SleepConditionVariableSRW(condition, handle, INFINITE, 0); }
+pub fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool { return SleepConditionVariableSRW(condition, handle, milliseconds, 0) != 0; }
+pub fn cond_signal(condition : *cptr) : void { WakeConditionVariable(condition); }
+pub fn cond_broadcast(condition : *cptr) : void { WakeAllConditionVariable(condition); }
 
-struct Fiber {
+pub struct Fiber {
 	handle : cptr;
 	start : ?*Start; // null for the fiber of a converted thread
 }
 
-struct Thread {
+pub struct Thread {
 	handle : cptr;
 }
 
@@ -375,15 +375,15 @@ export fn evox_os_fiber_start(param : cptr) : void {
 	panic("fiber function returned");
 }
 
-fn convert_thread_to_fiber() : ?Fiber {
+pub fn convert_thread_to_fiber() : ?Fiber {
 	const handle = ConvertThreadToFiber(null);
 	if handle == null { return null; }
 	return Fiber { handle, null };
 }
 
-fn convert_fiber_to_thread() : void { _ = ConvertFiberToThread(); }
+pub fn convert_fiber_to_thread() : void { _ = ConvertFiberToThread(); }
 
-fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber {
+pub fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber {
 	const start = new_start(data, entry) else return null;
 	const handle = CreateFiberEx(0, stack_size, 0, evox_os_fiber_start as cptr, start as cptr);
 	if handle == null {
@@ -393,9 +393,9 @@ fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?F
 	return Fiber { handle, start };
 }
 
-fn switch_to_fiber(fiber : Fiber) : void { SwitchToFiber(fiber.handle); }
+pub fn switch_to_fiber(fiber : Fiber) : void { SwitchToFiber(fiber.handle); }
 
-fn delete_fiber(fiber : Fiber) : void {
+pub fn delete_fiber(fiber : Fiber) : void {
 	const start = fiber.start else return;
 	DeleteFiber(fiber.handle);
 	free_start(start);
@@ -411,7 +411,7 @@ export fn evox_os_thread_start(param : cptr) : u32 {
 	return 0;
 }
 
-fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
+pub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {
 	const start = new_start(data, entry) else return null;
 	const handle = CreateThread(null, stack_size, evox_os_thread_start as cptr, start as cptr, STACK_SIZE_IS_RESERVATION, null);
 	if handle == null {
@@ -421,21 +421,39 @@ fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?
 	return Thread { handle };
 }
 
-fn join_thread(thread : Thread) : void {
+pub fn join_thread(thread : Thread) : void {
 	_ = WaitForSingleObject(thread.handle, INFINITE);
 	_ = CloseHandle(thread.handle);
 }
 
-fn close_thread(thread : Thread) : void { _ = CloseHandle(thread.handle); }
-fn set_thread_affinity(thread : Thread, mask : u64) : bool { return SetThreadAffinityMask(thread.handle, mask) != 0; }
-fn sleep(milliseconds : u32) : void { Sleep(milliseconds); }
+pub fn close_thread(thread : Thread) : void { _ = CloseHandle(thread.handle); }
+pub fn set_thread_affinity(thread : Thread, mask : u64) : bool { return SetThreadAffinityMask(thread.handle, mask) != 0; }
+pub fn sleep(milliseconds : u32) : void { Sleep(milliseconds); }
 
-fn tls_alloc() : ?u32 {
+pub fn tls_alloc() : ?u32 {
 	const index = TlsAlloc();
 	if index == TLS_OUT_OF_INDEXES { return null; }
 	return index;
 }
 
-fn tls_free(index : u32) : void { _ = TlsFree(index); }
-fn tls_get(index : u32) : cptr { return TlsGetValue(index); }
-fn tls_set(index : u32, value : cptr) : void { _ = TlsSetValue(index, value); }
+pub fn tls_free(index : u32) : void { _ = TlsFree(index); }
+pub fn tls_get(index : u32) : cptr { return TlsGetValue(index); }
+pub fn tls_set(index : u32, value : cptr) : void { _ = TlsSetValue(index, value); }
+
+extern fn _configure_narrow_argv(mode : i32) : i32;
+extern fn __p___argc() : *i32;
+extern fn __p___argv() : *cptr;
+
+pub coro args() yields []const u8 : void {
+	const argv_ptr = __p___argv();
+	if argv_ptr.* == null {
+		if _configure_narrow_argv(1) != 0 { return; }
+	}
+	const argv = argv_ptr.*;
+	const argc = __p___argc().*;
+	if argv == null or argc <= 1 { return; }
+	const list = mem.bytes_from_ptr(argv, (argc as i64) * (sizeof(cstr) as i64)) as []const cstr;
+	for i in 1..argc {
+		yield mem.cstr_bytes(list[i]);
+	}
+}

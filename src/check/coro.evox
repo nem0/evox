@@ -71,7 +71,7 @@ fn member(arena : *ex_arena, tok : Token, object : *Expression, field : []const 
 	return cast(m, Expression);
 }
 
-fn self_field(arena : *ex_arena, tok : Token, field : []const u8) : *Expression {
+pub fn self_field(arena : *ex_arena, tok : Token, field : []const u8) : *Expression {
 	return member(arena, tok, ident(arena, tok, "__self"), field);
 }
 
@@ -117,7 +117,7 @@ fn block(arena : *ex_arena, tok : Token) : *BlockStatement {
 	return b;
 }
 
-fn assign(arena : *ex_arena, tok : Token, lhs : *Expression, rhs : *Expression) : *Statement {
+pub fn assign(arena : *ex_arena, tok : Token, lhs : *Expression, rhs : *Expression) : *Statement {
 	const a = new_statement_in(arena, AssignStatement, .ASSIGN);
 	a.base.token = make_tok(tok, .EQUAL, "=");
 	a.op = .EQUAL;
@@ -203,7 +203,7 @@ fn eval_clause(c : *Checker, unit : *Unit, expr_opt : ?*Expression, label : []co
 	return t;
 }
 
-fn build_coro_type(c : *Checker, unit : *Unit, function : *FunctionExpression) : ?*FunctionResolvedType {
+pub fn build_coro_type(c : *Checker, unit : *Unit, function : *FunctionExpression) : ?*FunctionResolvedType {
 	const arena = unit.arena;
 	const tok = function.base.token;
 	const fn_type = new_function_resolved_type(arena);
@@ -282,7 +282,7 @@ fn build_coro_type(c : *Checker, unit : *Unit, function : *FunctionExpression) :
 
 // --- Local slot map, split check, and local collection ---
 
-struct CoroLocalMap {
+pub struct CoroLocalMap {
 	slots : Vec(*StorageSlot);
 	names : Vec([]const u8);
 	for_stmts : Vec(*ForStatement);
@@ -292,7 +292,7 @@ struct CoroLocalMap {
 	await_names : Vec([]const u8);
 }
 
-fn map_find_slot(m : *CoroLocalMap, slot : *StorageSlot) : []const u8 {
+pub fn map_find_slot(m : *CoroLocalMap, slot : *StorageSlot) : []const u8 {
 	for i in 0..m.slots.size { if m.slots.get(i) == slot { return m.names.get(i); } }
 	return "";
 }
@@ -967,7 +967,7 @@ fn flatten_stmt(b : *Builder, st : *Statement) : void {
 
 // --- Phase B: Check body, finalize frame layout, synthesize lowered ASTs ---
 
-fn check_and_lower_coro(c : *Checker, unit : *Unit, function : *FunctionExpression) : bool {
+pub fn check_and_lower_coro(c : *Checker, unit : *Unit, function : *FunctionExpression) : bool {
 	if function.coro_lowered { return true; }
 	function.coro_lowered = true;
 	var raw_body = function.body else return true;

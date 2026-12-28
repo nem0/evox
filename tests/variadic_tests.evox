@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn variadic_tests() : void {
+pub fn variadic_tests() : void {
 	returns("VariadicNoArguments", "
 fn count(values : ...i32) : i32 { return values.length as i32; }
 fn main() : i32 { return count(); }

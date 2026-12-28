@@ -33,7 +33,7 @@ struct Document {
 	next : ?*Document;
 }
 
-struct LspServer {
+pub struct LspServer {
 	documents : ?*Document;
 	// settings, empty when not set
 	import_directory : Buffer;
@@ -94,7 +94,7 @@ fn same_text_no_case(a : []const u8, b : []const u8) : bool {
 }
 
 // Appends the absolute form of `path`, with '/' separators.
-fn add_absolute_path(out : *Buffer, path : []const u8) : void {
+pub fn add_absolute_path(out : *Buffer, path : []const u8) : void {
 	var relative : Line = zero;
 	add(&relative, path);
 	var full : [4096]u8 = zero;
@@ -335,7 +335,7 @@ fn find_import_directory(server : *LspServer, path : []const u8, text : []const 
 // Appends the name other units import the file at `path` by: "std:...", "core:...",
 // "<plugin>:..." or the path below the import root. Appends nothing if there is no such name.
 // Paths are absolute, the directories may be empty.
-fn add_import_name(path : []const u8, std_directory : []const u8, core_directory : []const u8, plugins_directory : []const u8, import_directory : []const u8, out : *Line) : void {
+pub fn add_import_name(path : []const u8, std_directory : []const u8, core_directory : []const u8, plugins_directory : []const u8, import_directory : []const u8, out : *Line) : void {
 	var name = path;
 	if name.length > 5 and name[name.length - 5:name.length] == ".evox" { name = name[0:name.length - 5]; }
 	const in_std = path_below(name, std_directory);
@@ -654,7 +654,7 @@ fn publish_diagnostics(server : *LspServer, document : *Document) : void {
 }
 
 // Checks the documents that changed.
-fn lsp_update(server : *LspServer) : void {
+pub fn lsp_update(server : *LspServer) : void {
 	var next = server.documents;
 	while true {
 		const document = next else break;
@@ -878,7 +878,7 @@ fn mark_all_dirty(server : *LspServer) : void {
 }
 
 // Handles one message. Replies are queued in `server.output`, diagnostics come from lsp_update.
-fn lsp_handle(server : *LspServer, message : []const u8) : void {
+pub fn lsp_handle(server : *LspServer, message : []const u8) : void {
 	var arena : ex_arena = undefined;
 	ex_default_arena_create(&arena);
 	defer ex_default_arena_destroy(&arena);
@@ -936,7 +936,7 @@ fn lsp_handle(server : *LspServer, message : []const u8) : void {
 	else if is_request and method.length > 0 { respond_error(server, id, -32601 as i64, "Method not found"); }
 }
 
-fn lsp_destroy(server : *LspServer) : void {
+pub fn lsp_destroy(server : *LspServer) : void {
 	while true {
 		const document = server.documents else break;
 		close_document(server, document);
@@ -985,7 +985,7 @@ fn flush_output(server : *LspServer) : bool {
 	return true;
 }
 
-fn run_lsp() : i32 {
+pub fn run_lsp() : i32 {
 	var server : LspServer = zero;
 	defer lsp_destroy(&server);
 	var pending : Buffer = zero;

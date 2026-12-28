@@ -2,9 +2,9 @@
 
 import "capi_types"
 
-def EX_INVALID_SOURCE_LOC = 0xffffffff;
+pub def EX_INVALID_SOURCE_LOC = 0xffffffff;
 
-enum TokenType : i32 {
+pub enum TokenType : i32 {
 	END_OF_FILE = 0,
 	ERROR,
 	IDENTIFIER,
@@ -53,6 +53,7 @@ enum TokenType : i32 {
 
 	EXTERN,
 	EXPORT,
+	PUB,
 	OPERATOR,
 	STRUCT,
 	INTERFACE,
@@ -123,13 +124,13 @@ enum TokenType : i32 {
 	SHIFT_RIGHT_EQUAL
 }
 
-extern struct SourceLocEntry {
+pub extern struct SourceLocEntry {
 	unit_index : u32;
 	line : u32;
 	column : u32;
 }
 
-extern struct Token {
+pub extern struct Token {
 	value : []const u8 = "";
 	type : TokenType = .END_OF_FILE;
 	src_loc : u32 = EX_INVALID_SOURCE_LOC;

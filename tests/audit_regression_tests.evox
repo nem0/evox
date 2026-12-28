@@ -80,8 +80,8 @@ fn main() : Box(i32) {
 
 fn t_AuditModuleCompileMultipleRootsDoesNotDuplicateOperators() : void {
 	file("vec.evox", "
-struct Vec2 { x : i32; y : i32; }
-operator +(a : Vec2, b : Vec2) : Vec2 {
+pub struct Vec2 { x : i32; y : i32; }
+pub operator +(a : Vec2, b : Vec2) : Vec2 {
 	return Vec2 { a.x + b.x, a.y + b.y };
 }
 	");
@@ -264,7 +264,7 @@ fn main() : i32 {
 	check(runtime.string_ring_size == 65536, "wrong string ring size");
 }
 
-fn audit_regression_tests() : void {
+pub fn audit_regression_tests() : void {
 	// 2. passMem2Reg forwards a pre-IF load past a single store inside an IF branch
 	//    because local_cur is only invalidated when store_count[a] != 1.
 	begin("AuditSsaMem2RegDoesNotForwardLoadPastSingleStoreInIf");

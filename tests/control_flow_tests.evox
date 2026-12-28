@@ -1,6 +1,6 @@
 import "../tests/harness"
 
-fn control_flow_tests() : void {
+pub fn control_flow_tests() : void {
 	compiles("DeferTypechecks", "
 fn cleanup(v : *i32) : void {
 	v.* += 1;
