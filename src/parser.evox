@@ -1963,7 +1963,7 @@ fn import_decl(p : *Parser) : bool {
 		return false;
 	}
 	const import_path = decode_string(p, path, false) else return false;
-	var imported = Import { import_path, "", null };
+	var imported = Import { import_path, "", null, path.src_loc, false };
 	var alias_token = no_token();
 	if peek_type(p) == .AS {
 		_ = consume_token(p);

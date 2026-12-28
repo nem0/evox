@@ -103,7 +103,10 @@ pub fn symbol_has_global_storage(sym : *Symbol) : bool {
 pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u8) : ?*Unit {
 	for i in 0..unit.imports.size {
 		const imported = unit.imports.at(i);
-		if imported.alias == alias { return imported.unit; }
+		if imported.alias == alias {
+			imported.used = true;
+			return imported.unit;
+		}
 	}
 	// Resolve `def alias = import(...)` on demand if referenced before its declaration is checked.
 	if const sym = find_symbol(unit, alias) {
@@ -111,7 +114,10 @@ pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u
 			if check_symbol(c, unit, sym) {
 				for i in 0..unit.imports.size {
 					const imported = unit.imports.at(i);
-					if imported.alias == alias { return imported.unit; }
+					if imported.alias == alias {
+						imported.used = true;
+						return imported.unit;
+					}
 				}
 			}
 		}
@@ -126,6 +132,14 @@ pub fn find_type_namespace_unit(optional : ?*ResolvedType) : ?*Unit {
 		case .INTERFACE: return cast(t, InterfaceResolvedType).decl.cached_owner;
 		case .ENUM: return cast(t, EnumResolvedType).decl.cached_owner;
 		case: return null;
+	}
+}
+
+// Marks the unaliased import of `owner`, through which a bare name was found.
+fn use_unaliased_import(unit : *Unit, owner : *Unit) : void {
+	for i in 0..unit.imports.size {
+		const entry = unit.imports.at(i);
+		if entry.alias.length == 0 and cptr_of(entry.unit) == (owner as cptr) { entry.used = true; }
 	}
 }
 
@@ -206,6 +220,7 @@ pub fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name :
 					ref = SymbolRef { null, null, true, false };
 				} else {
 					ref = SymbolRef { entry.owner, sym, entry.ambiguous, false };
+					if cptr_of(entry.owner) != (unit as cptr) { use_unaliased_import(unit, owner_of(ref)); }
 				}
 				break;
 			}
@@ -655,6 +670,7 @@ fn attach_operator(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 			const existing = decl.operators.at(k);
 			if existing.op == op and existing.function == function { attached = true; }
 		}
+		if cptr_of(decl.cached_owner) != (unit as cptr) { unit.extends_types = true; }
 		if not attached { _ = decl.operators.push(StructOperator { op, function, sym.is_private ? unit as cptr : null }); }
 		break;
 	}

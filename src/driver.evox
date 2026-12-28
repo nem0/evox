@@ -888,6 +888,7 @@ struct Options {
 	enable_jit : bool;
 	verify_ir : bool;
 	pub_usage : bool;    // report which pub declarations other units use
+	unused_imports : bool;
 	export_macro : cptr;
 	gui : bool;          // Windows subsystem instead of console
 	debug : bool;        // emit debug info
@@ -925,6 +926,7 @@ fn usage() : void {
 	out_line("  --core-dir DIR               Root containing core/, default: the import directory");
 	out_line("  --plugins-dir DIR            Root for <plugin>:<name> imports");
 	out_line("  --pub-usage                  build, check: list each pub declaration as used or unused");
+	out_line("  --unused-imports             build, check: list the imports nothing is looked up through");
 	out_line("");
 	out_line("evoxc help internal lists options for compiler development.");
 }
@@ -1481,6 +1483,22 @@ fn print_pub_usage(module : *CModule) : void {
 	}
 }
 
+// One line per import which no name was looked up through. As with --pub-usage, code which is not
+// compiled uses nothing. An import of a unit declaring operators for other types is not listed.
+fn print_unused_imports(module : *CModule) : void {
+	for u in 0..module.ast.units.size {
+		const unit = module.ast.units.get(u);
+		if unit.path.length >= 4 and unit.path[0:4] == "std:" { continue; }
+		for i in 0..unit.imports.size {
+			const entry = unit.imports.at(i);
+			if entry.used { continue; }
+			if const imported = entry.unit { if imported.extends_types { continue; } }
+			const location = module_src_loc(&module.ast, entry.src_loc) else { continue; };
+			io.print(`unused {unit.path} {location.line} {entry.path}\n`);
+		}
+	}
+}
+
 fn command_name(command : Command) : []const u8 {
 	match command {
 		case .RUN: return "run";
@@ -1497,7 +1515,7 @@ fn takes_value(option : []const u8) : bool {
 
 fn is_option_of(option : []const u8, command : Command) : bool {
 	if option == "--import-dir" or option == "--core-dir" or option == "--plugins-dir" or option == "--verify-ir" { return true; }
-	if option == "--target" or option == "--pub-usage" { return command != .RUN; }
+	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .RUN; }
 	if option == "--dump-bytecode" { return command != .BUILD; }
 	if option == "--entry" or option == "--no-jit" { return command == .RUN; }
 	return command == .BUILD and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch");
@@ -1600,6 +1618,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 			case "--no-jit": options.enable_jit = false;
 			case "--verify-ir": options.verify_ir = true;
 			case "--pub-usage": options.pub_usage = true;
+			case "--unused-imports": options.unused_imports = true;
 			case "--entry": options.entry = value;
 			case "-o": options.output_path = value;
 			case "-g": options.debug = true;
@@ -1721,6 +1740,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 		return 1;
 	}
 	if options.pub_usage { print_pub_usage(module); }
+	if options.unused_imports { print_unused_imports(module); }
 
 	if options.command == .BUILD {
 		if options.patch_target != null {

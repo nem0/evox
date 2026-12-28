@@ -804,7 +804,7 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 				return false;
 			}
 		}
-		_ = unit.imports.push(Import { loaded.path, sym.name, loaded });
+		_ = unit.imports.push(Import { loaded.path, sym.name, loaded, sym.token.src_loc, false });
 		sym.kind = .IMPORT;
 		sym.expression = null;
 		sym.resolved_type = unresolved_type();

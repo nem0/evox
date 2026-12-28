@@ -827,6 +827,8 @@ pub struct Import {
 	path : []const u8;
 	alias : []const u8; // empty when imported without `as`
 	unit : ?*Unit;
+	src_loc : u32 = 0;
+	used : bool = false; // a name was looked up through it, for --unused-imports
 }
 
 enum ImportState : i32 {
@@ -850,6 +852,7 @@ pub struct LookupSlot {
 pub struct Unit {
 	import_name : []const u8; // of the root, when imports name it differently than its path
 	import_state : ImportState;
+	extends_types : bool; // declares operators on types of other units
 	module : *Module;
 	path : []const u8;
 	arena : *ex_arena;
