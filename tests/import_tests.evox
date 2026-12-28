@@ -1009,6 +1009,9 @@ fn main() : i32 {
 	begin("CoreMathImportRuntime");
 		t_PrivateNameIsReported();
 	end();
+	begin("FailedDeclarationIsNotUnknown");
+		t_FailedDeclarationIsNotUnknown();
+	end();
 	begin("CoreMathImportRuntime");
 		t_PrivateNamesDoNotCollide();
 	end();
@@ -1160,6 +1163,26 @@ fn t_PrivateNameIsReported() : void {
 	must_reject("import \"lib\" as lib\nfn main() : void { _ = lib.secret(); }");
 	print_diagnostics = true;
 	check(diagnosed("secret is private to lib, declare it pub to use it here"), "the private function is not reported");
+}
+
+// A declaration which failed to check is not reported again as an unknown symbol.
+fn t_FailedDeclarationIsNotUnknown() : void {
+	file("lib", private_library);
+	file("mid", "
+import \"lib\" as lib
+pub struct Attribute { mode : lib.Mode; }
+pub struct Geometry { attribute : Attribute; }
+pub struct Scene { geometry : Geometry; }
+pub fn first(scene : *const Scene) : void {}
+pub fn second(scene : *const Scene) : void {}
+	");
+	print_diagnostics = false;
+	must_reject("import \"mid\" as mid\nfn use(scene : *mid.Scene) : void {}\nfn other(a : Missing) : void {}\nfn main() : void {}");
+	print_diagnostics = true;
+	check(diagnosed("Mode is private to lib, declare it pub to use it here"), "the private enum is not reported");
+	check(diagnosed("Unknown symbol Missing"), "the unknown symbol is not reported");
+	check(not diagnosed("Unknown symbol Geometry"), "Geometry is reported as unknown");
+	check(not diagnosed("Unknown symbol Scene"), "Scene is reported as unknown");
 }
 
 fn t_PrivateNamesDoNotCollide() : void {

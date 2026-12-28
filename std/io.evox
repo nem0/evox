@@ -83,5 +83,5 @@ pub fn write(values : ...any) : void {
 // `write` followed by a newline.
 pub fn print(values : ...any) : void {
 	for i in 0..values.length { write_value(values[i]); }
-	write_char(10);
+	write_char('\n');
 }
