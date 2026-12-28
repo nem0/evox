@@ -1,0 +1,8 @@
+# build output
+build/
+samples/*/build/
+*.obj
+*.pdb
+
+# VS Code extension dependencies
+editors/vscode/node_modules/
