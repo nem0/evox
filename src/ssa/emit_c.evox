@@ -584,7 +584,6 @@ fn emit_preamble(e : *CEmitter) : void {
 		ln(w, "#endif");
 	}
 	if e.export_macro.length > 0 {
-		ln(w, "#include \"api.h\"");
 		put(w, "#define EX_C_EXPORT ");
 		ln(w, e.export_macro);
 	}

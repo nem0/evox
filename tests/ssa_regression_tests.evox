@@ -183,7 +183,7 @@ export fn math_and_mem(x : f64) : f64 {
 	_ = puts(\"ok\");
 	return sin_f64(x);
 }
-	", true, "EVOX_API"), "cannot emit C");
+	", true, "TEST_EXPORT"), "cannot emit C");
 	const first_hash = text_hash();
 	const first_length = generated.length;
 	check(first_length > 0, "no C emitted");
@@ -205,9 +205,9 @@ export fn math_and_mem(x : f64) : f64 {
 	_ = puts(\"ok\");
 	return sin_f64(x);
 }
-	", true, "EVOX_API"), "cannot emit C again");
+	", true, "TEST_EXPORT"), "cannot emit C again");
 	check(generated.length == first_length and text_hash() == first_hash, "not deterministic");
-	check(text_contains("#define EX_C_EXPORT EVOX_API"), "no export macro");
+	check(text_contains("#define EX_C_EXPORT TEST_EXPORT"), "no export macro");
 	check(text_contains("EX_C_EXPORT i32 add("), "add is not exported");
 	check(text_contains("EX_C_EXPORT i64 sum_slice(ex_s"), "sum_slice is not exported");
 	check(text_contains("ex_c_mem_alloc("), "no alloc");
@@ -250,7 +250,7 @@ export fn ptr_cast_roundtrip() : i32 {
 	var px = p as ?*i32 else return 0;
 	return px.*;
 }
-	", true, "EVOX_API"), "cannot emit C");
+	", true, "TEST_EXPORT"), "cannot emit C");
 	check(text_contains("ex_c_bytes_from_ptr("), "no bytes_from_ptr");
 	check(text_contains("ex_c_mem_copy("), "no memcpy");
 	check(text_contains("ex_c_mem_move("), "no memmove");
@@ -279,7 +279,7 @@ export fn use_host(s : cstr) : i64 {
 	var bytes : []const u8 = cstr_bytes(s);
 	return (sum as i64) + (bytes.length as i64);
 }
-	", true, "EVOX_API"), "cannot emit C");
+	", true, "TEST_EXPORT"), "cannot emit C");
 	check(text_contains("ex_c_cstr_bytes("), "no cstr_bytes");
 	check(text_contains("(void*)(uintptr_t)&add_cb"), "no function address");
 	check(text_contains("null C function pointer call"), "no null check");

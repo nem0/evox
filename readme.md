@@ -63,7 +63,7 @@ A host application compiles scripts and runs them through the C API in [evox.h](
 
 ### 1. Add Evox to your project
 
-`evox_bootstrap.c` is the whole Evox library (compiler, interpreter and JIT) as a single C file. Copy it into your project together with `evox.h` and `api.h`, compile it with your C compiler and link with `user32.lib`. For example, with MSVC:
+`evox_bootstrap.c` is the whole Evox library (compiler, interpreter and JIT) as a single C file. Copy it into your project together with `evox.h`, compile it with your C compiler and link with `user32.lib`. For example, with MSVC:
 
 ```bat
 cl host.cpp evox_bootstrap.c user32.lib
@@ -176,7 +176,7 @@ Set `evox.compilerPath` to the full path of `bin\evoxc.exe`. See the [extension 
 | `editors/vscode` | VS Code extension |
 | `wasm` | WebAssembly host for Node and browsers |
 | `benchmarks` | Benchmarks against C, Lua and Node.js |
-| `evox.h`, `api.h` | C API |
+| `evox.h` | C API |
 | `evox_bootstrap.c` | The library as a single generated C file |
 
 ## Documentation
