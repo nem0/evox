@@ -71,6 +71,10 @@ pub fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckC
 			if t.kind != .UNION { return error_expr(c, expr.token, "::types requires a union type"); }
 			expr.resolved_type = c.slice_of_types;
 			return expr;
+		case .TARGETS:
+			if t.kind != .STRUCT { return error_expr(c, expr.token, "::targets requires a struct type"); }
+			expr.resolved_type = c.slice_of_types;
+			return expr;
 		case .FIELDS:
 			if t.kind != .STRUCT { return error_expr(c, expr.token, "::fields requires a struct type"); }
 			expr.resolved_type = c.slice_of_fields;
@@ -240,7 +244,7 @@ pub fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 }
 
 fn is_sequence_type_member(member : TypeMemberKind) : bool {
-	return member == .FIELDS or member == .VALUES or member == .TYPES or member == .PARAMS;
+	return member == .FIELDS or member == .VALUES or member == .TYPES or member == .PARAMS or member == .TARGETS;
 }
 
 fn check_bracket_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {

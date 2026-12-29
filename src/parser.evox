@@ -733,6 +733,7 @@ fn type_member_kind(name : []const u8, kind : *TypeMemberKind) : bool {
 		case "child": kind.* = .CHILD;
 		case "length": kind.* = .LENGTH;
 		case "attribute": kind.* = .ATTRIBUTE;
+		case "targets": kind.* = .TARGETS;
 		case "frame": kind.* = .FRAME;
 		case: return false;
 	}

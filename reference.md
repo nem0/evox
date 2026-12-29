@@ -3289,6 +3289,7 @@ A `type` value exposes its structure through members accessed with `::`. A value
 | `t::params` | slice of parameter descriptors | `.Fn` |
 | `t::ret` | `type` | `.Fn` |
 | `t::attribute(attr_type)` | `?attr_type` | every type |
+| `t::targets` | sequence of annotated types (`[]type`) | `.Struct` |
 
 ```cpp
 comptime k = i32::kind;       // .I32
@@ -3315,6 +3316,7 @@ comptime value_fields = v::fields;                   // same as typeof(v)::field
 - `t::fields`, `t::values`, and `t::types` are [reflection sequences](#reflection-sequences)
 - `t::params` is the [reflection sequence](#reflection-sequences) of a `.Fn` type's parameter descriptors, in declaration order; `t::ret` is its return type, named `ret` rather than `return` to avoid the keyword. Each descriptor is an ordinary compile-time struct with `.name` and `.type` members; `.name` is a compile-time `[]const u8` and is `""` for unnamed parameters.
 - `t::attribute(attr_type)` looks up the first attribute on `t` whose declaration type is `attr_type`, returning its value as `?attr_type`. It returns `null` when no matching attribute is attached. The argument must be a compile-time type value and the result is compile-time only.
+- `t::targets` is the [reflection sequence](#reflection-sequences) (`[]type`) of all struct types across all loaded units in the program that carry an attribute of type `t`. It requires `t` to be a `.Struct` type and is compile-time only.
 
 All type members are compile-time only. A concrete type receiver is checked immediately. A generic receiver such as an uninstantiated `$T` defers the access as a compile-time constraint until the template is instantiated. A value receiver uses its statically known type, including any flow typing in effect at the access site. Type members are not operators or functions - like any member access they cannot be taken as a value on their own, only applied to a type or value receiver.
 

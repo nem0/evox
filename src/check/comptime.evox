@@ -6,6 +6,7 @@ import "std:os" as os
 import "../capi_types"
 import "../token"
 import "../list"
+import "../vec"
 import "../base"
 import "../ast"
 import "../types"
@@ -433,6 +434,48 @@ fn eval_type_member(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			const cv_types = value_of(expr.resolved_type, types_bytes);
 			set_expr_comptime_value(unit.arena, expr, cv_types);
 			return cv_types;
+		case .TARGETS:
+			var targets : Vec(*ResolvedType) = undefined;
+			targets.init(unit.arena);
+			const prev_by_ref = c.by_reference;
+			c.by_reference = false;
+			defer c.by_reference = prev_by_ref;
+			var u : i32 = 0;
+			while u < c.module.units.size {
+				const other_unit = c.module.units.get(u);
+				for s in 0..other_unit.symbols.size {
+					const sym = other_unit.symbols.at(s);
+					if sym.kind != .COMPTIME { continue; }
+					const st_expr = expression_of_kind(sym, .STRUCT) else continue;
+					const st = cast(st_expr, StructExpression);
+					if st.attributes == null { continue; }
+					if sym.check_state == .UNCHECKED or (sym.check_state == .CHECKED and c.deferred != null) {
+						if not check_symbol(c, other_unit, sym) { return no_value(); }
+					}
+					if sym.check_state != .CHECKED { continue; }
+					if sym.resolved_type.kind != .META { continue; }
+					const target_type = cast(sym.resolved_type, MetaType).inner;
+					if target_type.kind != .STRUCT { continue; }
+					const attributes = st.attributes else continue;
+					for a in 0..attributes.size {
+						const attribute = attributes.at(a);
+						if is_resolved(attribute.resolved_type) and types_equal(attribute.resolved_type, t) {
+							_ = targets.push(target_type);
+							break;
+						}
+					}
+				}
+				u += 1;
+			}
+			const count = targets.size;
+			var flat : cptr = null;
+			if count > 0 { flat = unit.arena.allocate(unit.arena.user_data, (count as u64) * 8, 8); }
+			for i in 0..count { write_type(byte_at(flat, (i as u64) * 8), targets.get(i)); }
+			const targets_bytes = arena_bytes(unit.arena, 16);
+			write_slice(targets_bytes, flat, count as i64);
+			const cv_targets = value_of(expr.resolved_type, targets_bytes);
+			set_expr_comptime_value(unit.arena, expr, cv_targets);
+			return cv_targets;
 		case .FIELDS, .VALUES, .PARAMS: return reflect_descriptors(c, unit, expr, member);
 		case .KIND:
 			var kind = t.kind;

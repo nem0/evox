@@ -492,6 +492,7 @@ pub enum TypeMemberKind : i32 {
 	CHILD,
 	LENGTH,
 	ATTRIBUTE,
+	TARGETS,
 	FRAME
 }
 

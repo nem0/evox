@@ -395,6 +395,151 @@ struct Settings {
 	value : i32;
 }
 	");
+
+	returns("AttributeTargetsEnumeratesAnnotatedStructs", "
+struct loader { id : i32; }
+struct other {}
+
+#[loader { 10 }]
+struct TextureLoader {}
+
+#[other {}]
+struct Ignored {}
+
+#[loader { 20 }]
+struct MaterialLoader {}
+
+fn read_id(v : ?loader) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+
+fn register(T : comptime type) : i32 {
+	comptime found = T::attribute(loader);
+	comptime id = read_id(found);
+	return id;
+}
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for T in loader::targets {
+		sum += register(T);
+	}
+	return sum;
+}
+	", "main", 30);
+
+	returns("AttributeTargetsFindsStructsDeclaredAfterUse", "
+struct loader { id : i32; }
+
+fn read_id(v : ?loader) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for T in loader::targets {
+		comptime found = T::attribute(loader);
+		comptime id = read_id(found);
+		sum += id;
+	}
+	return sum;
+}
+
+#[loader { 7 }]
+struct LateLoader {}
+
+#[loader { 5 }]
+struct LaterLoader {}
+	", "main", 12);
+
+	returns("AttributeTargetsIsEmptyWhenUnused", "
+struct unused_attr {}
+struct Plain {}
+
+fn main() : i32 {
+	var count : i32 = 0;
+	unroll for T in unused_attr::targets {
+		count += 1;
+	}
+	return count + (unused_attr::targets.length as i32);
+}
+	", "main", 0);
+
+	returns("AttributeTargetsDeduplicatesRepeatedAttributeOnSameStruct", "
+struct tag { id : i32; }
+
+#[tag { 3 }, tag { 9 }]
+struct Twice {}
+
+fn main() : i32 {
+	return tag::targets.length as i32;
+}
+	", "main", 1);
+
+	compiles("AttributeTargetsSupportsIndexingAndBinding", "
+struct tag {}
+
+#[tag {}]
+struct First {}
+
+#[tag {}]
+struct Second {}
+
+comptime ts : []type = tag::targets;
+
+fn main() : void {
+	if ts.length != 2 { var bad : MissingType = undefined; }
+	if tag::targets[0] != First { var bad : MissingType = undefined; }
+	if tag::targets[1] != Second { var bad : MissingType = undefined; }
+}
+	");
+
+	rejects("AttributeTargetsRequiresStructType", "
+fn main() : void {
+	comptime ts = i32::targets;
+}
+	");
+
+	begin("AttributeTargetsFindsStructsAcrossImportedUnits");
+	file("attr_def", "
+pub struct resource_loader { id : i32; }
+	");
+	file("tex_loader", "
+import \"attr_def\"
+#[resource_loader { 100 }]
+pub struct TextureLoader {}
+	");
+	file("mat_loader", "
+import \"attr_def\"
+#[resource_loader { 23 }]
+pub struct MaterialLoader {}
+	");
+	load("
+import \"attr_def\"
+import \"tex_loader\"
+import \"mat_loader\"
+
+fn read_id(v : ?resource_loader) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for T in resource_loader::targets {
+		comptime found = T::attribute(resource_loader);
+		comptime id = read_id(found);
+		sum += id;
+	}
+	return sum;
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(123);
+	end();
+
 	begin("UnusedAnnotatedStructIsAvailableThroughBytecodeTypeEnumeration");
 	t_UnusedAnnotatedStructIsAvailableThroughBytecodeTypeEnumeration();
 	end();
