@@ -304,6 +304,14 @@ fn eval_assign(c : *Checker, unit : *Unit, assign : *AssignStatement, frame : *C
 	if not resolve_comptime_lvalue(c, unit, assign.lhs, frame, &target) { return interpret_error(c, assign.lhs.token, "Comptime assignment lhs is not writable"); }
 	const lhs_type = target.value_type;
 	if not is_plain_data(lhs_type) { c.keeps_temporaries = true; }
+	if lhs_type.kind == .META {
+		if value.kind != .TYPE or assign.op != .EQUAL {
+			_ = error_type(c, assign.lhs.token, "Cannot assign comptime value to variable of type ", lhs_type);
+			return no_value();
+		}
+		write_type(target.bytes, value.value_type);
+		return void_value();
+	}
 	if not can_implicitly_convert(value.value_type, lhs_type) {
 		_ = error_type(c, assign.lhs.token, "Cannot assign comptime value to variable of type ", lhs_type);
 		return no_value();
@@ -382,6 +390,13 @@ pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame 
 		case .IF: return eval_if(c, unit, cast(statement, IfStatement), frame);
 		case .VAR_DECL:
 			const decl = cast(statement, VarDeclStatement);
+			if decl.expression.kind == .ZERO and is_resolved(decl.expression.resolved_type) {
+				const size = type_byte_size(decl.expression.resolved_type);
+				var bytes = reserve_comptime_bytes(c, size as u64) else { return no_value(); };
+				zero_bytes(bytes, size);
+				add_frame_local(frame, decl.name, value_of(decl.expression.resolved_type, bytes));
+				return void_value();
+			}
 			const result = evaluate(c, unit, decl.expression, frame);
 			if failed(result) { return result; }
 			add_frame_local(frame, decl.name, result);

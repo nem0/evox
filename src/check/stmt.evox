@@ -133,6 +133,7 @@ pub fn check_function_body(c : *Checker, unit : *Unit, function : *FunctionExpre
 	var function_body = function.body else return true;
 	const return_type = cast(function.base.resolved_type, FunctionResolvedType).return_type;
 	const ctx = new_context(unit.arena);
+	ctx.in_type_factory = is_type_factory(function);
 	push_scope(ctx);
 	for i in 0..function.params.size {
 		const param = function.params.at(i);
@@ -281,10 +282,12 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 		return false;
 	}
 	if var_decl.is_comptime { return check_comptime_var(c, unit, ctx, var_decl, annotation); }
-	if const wanted = annotation {
-		if not is_runtime_materializable(c, wanted) {
-			error_format(c, token, `Type {wanted} cannot be used as a runtime variable type`);
-			return false;
+	if not ctx.in_type_factory {
+		if const wanted = annotation {
+			if not is_runtime_materializable(c, wanted) {
+				error_format(c, token, `Type {wanted} cannot be used as a runtime variable type`);
+				return false;
+			}
 		}
 	}
 
@@ -298,7 +301,7 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 		return false;
 	};
 	ctx.coro_yield_allowed = false;
-	if not require_materializable(c, var_decl.expression, "a runtime variable initializer") { return false; }
+	if not ctx.in_type_factory and not require_materializable(c, var_decl.expression, "a runtime variable initializer") { return false; }
 
 	const has_else_guard = var_decl.else_guard != null;
 	const residual_return = is_residual_return_guard(var_decl);
@@ -447,7 +450,7 @@ fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 		ctx.coro_yield_allowed = false;
 	}
 	const rhs_type = checked_rhs else return false;
-	if not require_materializable(c, assign.rhs, "an assignment value") { return false; }
+	if not ctx.in_type_factory and not require_materializable(c, assign.rhs, "an assignment value") { return false; }
 	const assignment_target = assignment_target_type(ctx, assign, lhs_type);
 
 	if shift_assign and is_numeric_type(lhs_type) {

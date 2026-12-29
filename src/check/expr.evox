@@ -4,6 +4,7 @@ import "std:mem" as mem
 import "../capi_types"
 import "../token"
 import "../base"
+import "../vec"
 import "../ast"
 import "../types"
 import "core"
@@ -794,8 +795,52 @@ fn check_expr_first(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 			// TODO what about meta->inner for `type` itself?
 			if kind != .META { meta_node.inner = primitive(c, kind); }
 			return expr;
-		case .UNION_TYPE, .TUPLE_TYPE, .ARRAY_TYPE, .SLICE_TYPE,
-			.NULLABLE_TYPE, .POINTER_TYPE, .FUNCTION_TYPE:
+		case .UNION_TYPE, .TUPLE_TYPE:
+			if const context = ctx {
+				if context.in_type_factory {
+					var items : *Vec(*Expression) = undefined;
+					if expr.kind == .TUPLE_TYPE {
+						const tt = cast(expr, TupleTypeExpression);
+						items = &tt.elements;
+					} else {
+						const ut = cast(expr, UnionTypeExpression);
+						items = &ut.members;
+					}
+					var has_splice = false;
+					for i in 0..items.size {
+						if items.get(i).kind == .UNPACK_TUPLE {
+							has_splice = true;
+							break;
+						}
+					}
+					if has_splice {
+						for i in 0..items.size {
+							const item = items.get(i);
+							if item.kind == .UNPACK_TUPLE {
+								const unpack = cast(item, UnpackTupleExpression);
+								if unpack.subject.kind == .ARRAY_LITERAL {
+									const al = cast(unpack.subject, ArrayLiteralExpression);
+									for k in 0..al.values.size {
+										if eval_type(c, unit, al.values.get(k), ctx, no_bindings()) == null { return null; }
+									}
+									continue;
+								}
+								const checked = check_expr(c, unit, ctx, unpack.subject, no_type()) else { return null; };
+								const st = checked.resolved_type;
+								var elem_ok = false;
+								if st.kind == .ARRAY { elem_ok = cast(st, ArrayResolvedType).element_type.kind == .META; }
+								else if st.kind == .SLICE { elem_ok = cast(st, SliceResolvedType).element_type.kind == .META; }
+								if not elem_ok { return error_expr(c, unpack.subject.token, "Type splice requires a compile-time array or slice of types"); }
+							}
+							else if eval_type(c, unit, item, ctx, no_bindings()) == null { return null; }
+						}
+						return resolved(expr, make_meta(unit.arena, unresolved_type()), .COMPTIME_ONLY);
+					}
+				}
+			}
+			var t = eval_type(c, unit, expr, ctx, no_bindings()) else { return null; };
+			return resolved(expr, make_meta(unit.arena, t), .COMPTIME_ONLY);
+		case .ARRAY_TYPE, .SLICE_TYPE, .NULLABLE_TYPE, .POINTER_TYPE, .FUNCTION_TYPE:
 			var t = eval_type(c, unit, expr, ctx, no_bindings()) else { return null; };
 			return resolved(expr, make_meta(unit.arena, t), .COMPTIME_ONLY);
 		case .FUNCTION: return check_function_literal(c, unit, expr);

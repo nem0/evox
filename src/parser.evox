@@ -474,8 +474,17 @@ fn tuple_type(p : *Parser, token : Token) : ?*Expression {
 	const tuple_expr = new_node(p, TupleTypeExpression, .TUPLE_TYPE, token);
 	tuple_expr.elements.init(p.unit.arena);
 	while peek_type(p) != .RIGHT_BRACE {
-		var element = parse_type(p) else return null;
-		_ = tuple_expr.elements.push(element);
+		if peek_type(p) == .ELLIPSIS {
+			const ellipsis = consume_token(p);
+			var subject = expression(p, .FULL) else return null;
+			const unpack = new_node(p, UnpackTupleExpression, .UNPACK_TUPLE, ellipsis);
+			unpack.subject = subject;
+			_ = tuple_expr.elements.push(upcast(unpack));
+		}
+		else {
+			var element = parse_type(p) else return null;
+			_ = tuple_expr.elements.push(element);
+		}
 		if peek_type(p) != .COMMA { break; }
 		_ = consume_token(p);
 	}
@@ -1110,20 +1119,31 @@ fn union_type(p : *Parser, token : Token) : ?*Expression {
 	if not expect(p, .LEFT_BRACE) { return null; }
 	const result = new_node(p, UnionTypeExpression, .UNION_TYPE, token);
 	result.members.init(p.unit.arena);
+	var has_splice = false;
 	while peek_type(p) != .RIGHT_BRACE {
-		var member = parse_type(p) else return null;
-		if member.kind == .UNION_TYPE {
-			const nested = cast(member, UnionTypeExpression);
-			for i in 0..nested.members.size { _ = result.members.push(nested.members.at(i).*); }
+		if peek_type(p) == .ELLIPSIS {
+			const ellipsis = consume_token(p);
+			var subject = expression(p, .FULL) else return null;
+			const unpack = new_node(p, UnpackTupleExpression, .UNPACK_TUPLE, ellipsis);
+			unpack.subject = subject;
+			_ = result.members.push(upcast(unpack));
+			has_splice = true;
 		}
 		else {
-			_ = result.members.push(member);
+			var member = parse_type(p) else return null;
+			if member.kind == .UNION_TYPE {
+				const nested = cast(member, UnionTypeExpression);
+				for i in 0..nested.members.size { _ = result.members.push(nested.members.at(i).*); }
+			}
+			else {
+				_ = result.members.push(member);
+			}
 		}
 		if peek_type(p) != .COMMA { break; }
 		_ = consume_token(p);
 	}
 	if not expect(p, .RIGHT_BRACE) { return null; }
-	if result.members.size < 2 {
+	if not has_splice and result.members.size < 2 {
 		error_at(&p.out, token, "union needs at least two members");
 		return null;
 	}

@@ -55,7 +55,7 @@ fn fail_comptime_stack(c : *Checker) : void {
 }
 
 // Values in the scratch stack may be referenced later, so it is never reallocated.
-fn reserve_comptime_bytes(c : *Checker, size : u64) : ?*u8 {
+pub fn reserve_comptime_bytes(c : *Checker, size : u64) : ?*u8 {
 	if c.comptime_aborted { return null; }
 	if c.comptime_stack == null {
 		c.comptime_stack = c.work_arena.allocate(c.work_arena.user_data, COMPTIME_STACK_SIZE, 8);
@@ -1224,6 +1224,127 @@ fn eval_referenced_type(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*
 	return eval_type_in(c, unit, expr, ctx, bindings, frame);
 }
 
+fn eval_type_splice(c : *Checker, unit : *Unit, unpack : *UnpackTupleExpression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame, out : *Vec(*ResolvedType), reject_void : bool) : bool {
+	if unpack.subject.kind == .ARRAY_LITERAL {
+		const al = cast(unpack.subject, ArrayLiteralExpression);
+		for i in 0..al.values.size {
+			const elem_expr = al.values.get(i);
+			const elem = eval_type_in(c, unit, elem_expr, ctx, bindings, frame) else { return false; };
+			if reject_void and elem.kind == .VOID {
+				error_line(c, elem_expr.token, "Union cannot contain void");
+				return false;
+			}
+			_ = out.push(elem);
+		}
+		return true;
+	}
+	const spliced = eval_comptime(c, unit, unpack.subject, ctx, bindings, frame, no_type());
+	if failed(spliced) { return false; }
+	if spliced.kind != .VALUE {
+		error_line(c, unpack.subject.token, "Type splice requires a compile-time array or slice of types");
+		return false;
+	}
+	const container = spliced.value_type;
+	if container.kind != .ARRAY and container.kind != .SLICE {
+		error_line(c, unpack.subject.token, "Type splice requires a compile-time array or slice of types");
+		return false;
+	}
+	var element_type = unresolved_type();
+	var data : cptr = null;
+	var length : i64 = 0;
+	if container.kind == .ARRAY {
+		const array = cast(container, ArrayResolvedType);
+		element_type = array.element_type;
+		length = array.size;
+		data = bytes_of(spliced) as cptr;
+	}
+	else {
+		const slice = read_slice(bytes_of(spliced));
+		element_type = cast(container, SliceResolvedType).element_type;
+		data = slice.data;
+		length = slice.length;
+	}
+	if element_type.kind != .META {
+		error_line(c, unpack.subject.token, "Type splice requires a compile-time array or slice of types");
+		return false;
+	}
+	const stride = type_byte_size(element_type) as u64;
+	for k in 0..length {
+		const elem = read_type(byte_at(data, stride * (k as u64)));
+		if not is_resolved(elem) {
+			error_line(c, unpack.subject.token, "Type splice element is not a valid type");
+			return false;
+		}
+		if reject_void and elem.kind == .VOID {
+			error_line(c, unpack.subject.token, "Union cannot contain void");
+			return false;
+		}
+		_ = out.push(elem);
+	}
+	return true;
+}
+
+fn eval_slice(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ComptimeValue {
+	const sl = cast(expr, SliceExpression);
+	const base_value = eval_comptime(c, unit, sl.subject, ctx, bindings, frame, no_type());
+	if failed(base_value) { return no_value(); }
+	if base_value.kind != .VALUE {
+		error_line(c, sl.subject.token, "Comptime slice requires an array or slice value");
+		return no_value();
+	}
+	const container = base_value.value_type;
+	if container.kind != .ARRAY and container.kind != .SLICE {
+		error_line(c, sl.subject.token, "Comptime slice requires an array or slice value");
+		return no_value();
+	}
+	var element_type = unresolved_type();
+	var data : cptr = null;
+	var length : i64 = 0;
+	var is_const = true;
+	if container.kind == .ARRAY {
+		const array = cast(container, ArrayResolvedType);
+		element_type = array.element_type;
+		length = array.size;
+		data = bytes_of(base_value) as cptr;
+	}
+	else {
+		const slice_type = cast(container, SliceResolvedType);
+		const slice = read_slice(bytes_of(base_value));
+		element_type = slice_type.element_type;
+		is_const = slice_type.is_const;
+		data = slice.data;
+		length = slice.length;
+	}
+	var begin : i64 = 0;
+	if const begin_expr = sl.begin {
+		const bv = eval_comptime(c, unit, begin_expr, ctx, bindings, frame, no_type());
+		if bv.kind != .VALUE or not is_integer_or_untyped(bv.value_type) {
+			error_line(c, begin_expr.token, "Comptime slice bound must be a compile-time integer");
+			return no_value();
+		}
+		begin = comptime_to_i64(bytes_of(bv), bv.value_type.kind);
+	}
+	var end : i64 = length;
+	if const end_expr = sl.end {
+		const ev = eval_comptime(c, unit, end_expr, ctx, bindings, frame, no_type());
+		if ev.kind != .VALUE or not is_integer_or_untyped(ev.value_type) {
+			error_line(c, end_expr.token, "Comptime slice bound must be a compile-time integer");
+			return no_value();
+		}
+		end = comptime_to_i64(bytes_of(ev), ev.value_type.kind);
+	}
+	if begin < 0 or end < begin or end > length {
+		error_line(c, expr.token, "Comptime slice bounds out of range");
+		return no_value();
+	}
+	const out_len = end - begin;
+	var out_data : cptr = null;
+	if out_len > 0 { out_data = byte_at(data, (type_byte_size(element_type) as u64) * (begin as u64)) as cptr; }
+	var bytes = reserve_comptime_bytes(c, 16) else { return no_value(); };
+	write_slice(bytes, out_data, out_len);
+	return value_of(get_slice_type(c, element_type, is_const), bytes);
+}
+
 fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ComptimeValue {
 	const arena = c.work_arena;
 	match expr.kind {
@@ -1248,12 +1369,20 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			const members = new_type_list(arena);
 			for i in 0..ut.members.size {
 				const member_expr = ut.members.get(i);
+				if member_expr.kind == .UNPACK_TUPLE {
+					if not eval_type_splice(c, unit, cast(member_expr, UnpackTupleExpression), ctx, bindings, frame, members, true) { return no_value(); }
+					continue;
+				}
 				var member_type = eval_type_in(c, unit, member_expr, ctx, bindings, frame) else { return no_value(); };
 				if member_type.kind == .VOID {
 					error_line(c, member_expr.token, "Union cannot contain void");
 					return no_value();
 				}
 				_ = members.push(member_type);
+			}
+			if members.size < 2 {
+				error_line(c, expr.token, "union needs at least two members");
+				return no_value();
 			}
 			return type_value(get_union_type(c, members));
 		case .SLICE_TYPE:
@@ -1271,7 +1400,12 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			const tt = cast(expr, TupleTypeExpression);
 			const tuple_type = new_tuple_type(arena);
 			for i in 0..tt.elements.size {
-				var element = eval_type_in(c, unit, tt.elements.get(i), ctx, bindings, frame) else { return no_value(); };
+				const element_expr = tt.elements.get(i);
+				if element_expr.kind == .UNPACK_TUPLE {
+					if not eval_type_splice(c, unit, cast(element_expr, UnpackTupleExpression), ctx, bindings, frame, &tuple_type.elements, false) { return no_value(); }
+					continue;
+				}
+				var element = eval_type_in(c, unit, element_expr, ctx, bindings, frame) else { return no_value(); };
 				_ = tuple_type.elements.push(element);
 			}
 			var size : u32 = 0;
@@ -1388,6 +1522,7 @@ pub fn eval_comptime(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Fun
 			return type_value(cast(expr.resolved_type, MetaType).inner);
 		case .MEMBER: return eval_member(c, unit, expr, ctx, bindings, frame);
 		case .BRACKET: return eval_bracket(c, unit, expr, ctx, bindings, frame);
+		case .SLICE: return eval_slice(c, unit, expr, ctx, bindings, frame);
 		// this is rechecked with check_expr later
 		case .GENERIC_IDENTIFIER: return no_value();
 		case .BINARY: return eval_binary(c, unit, expr, ctx, bindings, frame);

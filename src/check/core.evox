@@ -176,6 +176,7 @@ pub struct FunctionCheckContext {
 	declared_loop_kinds : List(StatementKind);
 	in_defer : i32;
 	in_coro : bool;
+	in_type_factory : bool;
 	coro_yield_allowed : bool;
 	coro_yield_type : *ResolvedType;
 	coro_resume_type : *ResolvedType;

@@ -1284,6 +1284,66 @@ fn main() : i32 {
 	return sum(0, args...);
 }
 	", "main", 42);
+
+	returns("TupleTypeSpliceArrayLiteralAndSlice", "
+comptime ts : [3]type = [i32, f32, bool];
+comptime Full = tuple { ...ts };
+comptime Tail = tuple { ...ts[1:] };
+comptime Mixed = tuple { i16, ...[i32, bool], ...ts[0:1] };
+comptime EmptySplice = tuple { i32, ...ts[0:0] };
+fn main() : i32 {
+	if Full != tuple { i32, f32, bool } { var bad : MissingType = undefined; }
+	if Tail != tuple { f32, bool } { var bad : MissingType = undefined; }
+	if Mixed != tuple { i16, i32, bool, i32 } { var bad : MissingType = undefined; }
+	if EmptySplice != tuple { i32 } { var bad : MissingType = undefined; }
+	const v : Mixed = .{ 2, 10, true, 30 };
+	return (v[0] as i32) + v[1] + v[3];
+}
+	", "main", 42);
+
+	returns("TupleTypeSpliceFromUnionTypes", "
+comptime U = union { i32, f32 };
+comptime T = tuple { ...U::types };
+fn main() : i32 {
+	const v : T = .{ 42, 1.5 };
+	return v[0];
+}
+	", "main", 42);
+
+	returns("TupleTypeSpliceFromFunctionParamsFactory", "
+fn ParamTuple(F : comptime type) : type {
+	var ts : [F::params.length]type = zero;
+	for i in 0..F::params.length { ts[i] = F::params[i].type; }
+	return tuple { ...ts };
+}
+fn add(a : i32, b : i32, flag : bool) : i32 { return flag ? a + b : 0; }
+fn invoke(f : $F) : i32 {
+	var args : ParamTuple(F) = undefined;
+	args[0] = 10;
+	args[1] = 32;
+	args[2] = true;
+	return f(args...);
+}
+fn main() : i32 { return invoke(add); }
+	", "main", 42);
+
+	rejects("TupleTypeSpliceRejectsNonTypeArray", "
+comptime nums : [2]i32 = [1, 2];
+comptime T = tuple { ...nums };
+	");
+
+	rejects("TupleTypeSpliceRejectsScalar", "
+comptime T = tuple { ...42 };
+	");
+
+	rejects("TupleTypeSpliceRejectsUnsetElement", "
+fn Bad() : type {
+	var ts : [1]type = zero;
+	return tuple { ...ts };
+}
+comptime T = Bad();
+	");
+
 	begin("BytecodeTupleUnpackTemporaryOrderAndLifetime");
 	t_BytecodeTupleUnpackTemporaryOrderAndLifetime();
 	end();

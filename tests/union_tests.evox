@@ -1126,4 +1126,33 @@ fn main() : void {
 	}
 }
 	");
+
+	returns("UnionTypeSpliceArrayAndSlice", "
+comptime ts : [2]type = [i32, f32];
+comptime U1 = union { ...ts };
+comptime U2 = union { bool, ...U1::types };
+comptime U3 = union { ...[i32, bool] };
+fn main() : i32 {
+	if U1 != union { i32, f32 } { var bad : MissingType = undefined; }
+	if U2 != union { bool, i32, f32 } { var bad : MissingType = undefined; }
+	if U3 != union { i32, bool } { var bad : MissingType = undefined; }
+	var v : U2 = 42 as i32;
+	if v is i32 { return v; }
+	return 0;
+}
+	", "main", 42);
+
+	rejects("UnionTypeSpliceRejectsFewerThanTwoMembers", "
+comptime ts : [1]type = [i32];
+comptime U = union { ...ts };
+	");
+
+	rejects("UnionTypeSpliceRejectsVoid", "
+comptime U = union { ...[i32, void] };
+	");
+
+	rejects("UnionTypeSpliceRejectsNonTypeArray", "
+comptime nums : [2]i32 = [1, 2];
+comptime U = union { ...nums };
+	");
 }
