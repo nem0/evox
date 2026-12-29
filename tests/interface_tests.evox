@@ -27,6 +27,34 @@ fn main() : i32 {
 	expect_i32(53);
 	end();
 
+	// a template call converts its arguments to interfaces as any other call does
+	begin("InterfaceArgumentOfTemplateCall");
+	file("iface", "
+pub interface Loader { fn get() : i32; }
+pub fn after_type(T : comptime type, loader : Loader) : i32 { return loader.get() + sizeof(T) as i32; }
+pub fn before_type(loader : Loader, T : comptime type) : i32 { return loader.get() + sizeof(T) as i32; }
+pub fn nullable(T : comptime type, loader : ?Loader) : i32 {
+	const l = loader else return 0;
+	return l.get() + sizeof(T) as i32;
+}
+pub fn inferred(value : $T, loader : Loader) : T { return value + loader.get() as T; }
+	");
+	load("
+import \"iface\" as iface
+
+struct Impl { value : i32; }
+fn get(self : *Impl) : i32 { return self.value; }
+
+fn main() : i32 {
+	var impl = Impl { 10 };
+	return iface.after_type(i32, &impl) + iface.before_type(&impl, i32)
+		+ iface.nullable(i32, &impl) + iface.inferred(1, &impl);
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(53);
+	end();
+
 	returns("InterfaceReferencesItself", "
 fn List(T : comptime type) : type { return struct { items : [2]T; }; }
 

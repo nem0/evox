@@ -622,7 +622,7 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 				error_format(c, arg.token, `Invalid type while checking argument {i + 1} of function call; expected {wanted}`);
 				return null;
 			}
-			if not can_implicitly_convert(arg_type, wanted) {
+			if not can_convert_expr(c, unit, arg, arg_type, wanted) {
 				conversion_error(c, arg.token, arg_type, wanted, i);
 				return null;
 			}
