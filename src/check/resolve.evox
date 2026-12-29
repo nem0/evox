@@ -312,10 +312,10 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 		return fail_symbol(sym);
 	}
 	if sym.check_state == .CHECKING {
-		// Recursive functions and structs publish a provisional type while being checked.
+		// Recursive functions, structs and interfaces publish a provisional type while being checked.
 		if const expression = sym.expression { if is_resolved(sym.resolved_type) {
 			if expression.kind == .FUNCTION { return true; }
-			if expression.kind == .STRUCT and sym.resolved_type.kind == .META { return true; }
+			if (expression.kind == .STRUCT or expression.kind == .INTERFACE) and sym.resolved_type.kind == .META { return true; }
 		} }
 		error_name(c, sym.token, "Cyclic definition: ", sym.name);
 		return fail_symbol(sym);

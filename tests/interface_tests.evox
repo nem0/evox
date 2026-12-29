@@ -27,6 +27,30 @@ fn main() : i32 {
 	expect_i32(53);
 	end();
 
+	returns("InterfaceReferencesItself", "
+fn List(T : comptime type) : type { return struct { items : [2]T; }; }
+
+interface Loader {
+	fn load(m : *Manager, next : ?Loader) : i32;
+}
+
+struct Manager {
+	loaders : List(Loader);
+	base : i32;
+}
+
+struct Impl { value : i32; }
+fn load(self : *Impl, m : *Manager, next : ?Loader) : i32 { return self.value + m.base; }
+
+fn main() : i32 {
+	var impl = Impl { 40 };
+	var m : Manager = undefined;
+	m.base = 2;
+	m.loaders.items[0] = &impl;
+	return m.loaders.items[0].load(&m, null);
+}
+	", "main", 42);
+
 	returns("InterfaceBasicDispatch", "
 interface Counter {
 	fn add(n : i32) : void;
