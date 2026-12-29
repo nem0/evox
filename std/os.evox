@@ -54,7 +54,7 @@ pub coro args() yields []const u8 : void {
 }
 
 // Opens a visible window with a client area of the given size. Null if the system refuses.
-pub fn open_window(title : cstr, width : i32, height : i32, style : WindowStyle) : ?Window {
+pub fn open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window {
 	const handle = platform.open_window(title, width, height, style);
 	if handle == null { return null; }
 	return Window { handle };

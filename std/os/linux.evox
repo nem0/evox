@@ -74,7 +74,7 @@ pub fn free_library(library : Library) : void { _ = dlclose(library.handle); }
 pub fn get_symbol(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
 
 // Windowing stubs (X11/Wayland not implemented yet).
-pub fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
+pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
 pub fn close_window(window : cptr) : void {}
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }

@@ -3159,7 +3159,7 @@ export fn main() : i32 {
 }
 ```
 
-- `open_window(title : cstr, width : i32, height : i32, style : WindowStyle) : ?Window` gives a visible window whose client area has that size. `window.handle` is the `HWND`, to render into. `style` is `.Resizable`, or `.Fixed` for a window that the user can't resize or maximize.
+- `open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window` gives a visible window whose client area has that size. A title longer than 255 bytes is cut off. `window.handle` is the `HWND`, to render into. `style` is `.Resizable`, or `.Fixed` for a window that the user can't resize or maximize.
 - `wait_event(event : *Event) : bool` waits for an event, and returns false once no window is open. `poll_event` returns false as soon as nothing is pending, for a loop that renders every frame. `for event in events()` iterates over the pending events the same way.
 - `Event.window` is the handle of the window the event belongs to. `Event.data` is a [tagged union](#tagged-unions) of `os.Close`, `os.Paint`, `os.Resize` (`width`, `height`), `os.KeyDown` and `os.KeyUp` (`key`), `os.MouseMove` (`x`, `y`), and `os.MouseDown` and `os.MouseUp` (`button`, `x`, `y`). A window stays open after `Close` until `close_window` is called.
 - `key` is an `os.Key` (`.Escape`, `.A`, `.Num1`, `.F5`), `.None` for a key it does not list. `button` is an `os.MouseButton`.

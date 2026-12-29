@@ -81,7 +81,7 @@ extern "kernel32.dll" fn LoadLibraryA(path : cstr) : cptr;
 extern "kernel32.dll" fn GetProcAddress(library : cptr, name : cstr) : cptr;
 extern "kernel32.dll" fn FreeLibrary(library : cptr) : i32;
 extern "user32.dll" fn RegisterClassExA(window_class : *const WNDCLASSEXA) : u16;
-extern "user32.dll" fn CreateWindowExA(ex_style : u32, class_name : cstr, window_name : cstr, style : u32,
+extern "user32.dll" fn CreateWindowExA(ex_style : u32, class_name : cstr, window_name : cptr, style : u32,
 	x : i32, y : i32, width : i32, height : i32,
 	parent : cptr, menu : cptr, instance : cptr, param : cptr) : cptr;
 extern "user32.dll" fn AdjustWindowRect(rect : *RECT, style : u32, menu : i32) : i32;
@@ -209,7 +209,7 @@ pub fn free_library(library : Library) : void { _ = FreeLibrary(library.handle);
 
 pub fn get_symbol(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
 
-pub fn open_window(title : cstr, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
+pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
 	const instance = GetModuleHandleA(null);
 	if not g_registered {
 		var window_class : WNDCLASSEXA = zero;
@@ -224,11 +224,16 @@ pub fn open_window(title : cstr, width : i32, height : i32, window_style : os.Wi
 		g_registered = true;
 	}
 
+	// Windows wants a terminated string, a longer title is cut off
+	var name : [256]u8 = zero;
+	const length = title.length < 255 ? title.length : 255;
+	for i in 0..length { name[i] = title[i]; }
+
 	// the size asked for is that of the client area, without the frame
 	var rect = RECT { 0, 0, width, height };
 	const style : u32 = window_style == .Fixed ? WS_FIXED_WINDOW : WS_OVERLAPPEDWINDOW;
 	_ = AdjustWindowRect(&rect, style, 0);
-	const window = CreateWindowExA(0, "evox.window", title, style,
+	const window = CreateWindowExA(0, "evox.window", (&name[0]) as cptr, style,
 		CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, null, null, instance, null);
 	if window == null { return null; }
 	g_windows += 1;
