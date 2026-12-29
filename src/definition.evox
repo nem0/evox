@@ -265,6 +265,15 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 			for i in 0..x.params.size { visit_expression(q, x.params.at(i).type_expr); }
 			visit_expression(q, x.return_type);
 		}
+		case .INTERFACE: {
+			const x = cast(e, InterfaceExpression);
+			for i in 0..x.methods.size {
+				const m = x.methods.at(i);
+				set_self(q, m.name);
+				for k in 0..m.signature.params.size { set_self(q, m.signature.params.at(k).name); }
+				visit_expression(q, cast(m.signature, Expression));
+			}
+		}
 		case .UNION_TYPE: {
 			const x = cast(e, UnionTypeExpression);
 			visit_expressions(q, &x.members);
