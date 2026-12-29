@@ -37,6 +37,9 @@ pub struct Paint {}  // the window needs to be drawn again
 pub struct Resize { width : i32; height : i32; } // the new size of the client area
 pub struct KeyDown { key : Key; }
 pub struct KeyUp { key : Key; }
+// A typed character, with the keyboard layout applied, in the system's code page. ASCII is the same
+// in all of them. Keys which don't type anything, e.g. Enter or Backspace, send only KeyDown.
+pub struct TextInput { character : u32; }
 pub struct MouseMove { x : i32; y : i32; } // position in the client area
 pub struct MouseDown { button : MouseButton; x : i32; y : i32; }
 pub struct MouseUp { button : MouseButton; x : i32; y : i32; }
@@ -45,7 +48,7 @@ pub struct MouseWheel { delta : f32; x : i32; y : i32; }
 
 pub struct Event {
 	window : cptr; // handle of the window the event belongs to
-	data : union { Close, Paint, Resize, KeyDown, KeyUp, MouseMove, MouseDown, MouseUp, MouseWheel };
+	data : union { Close, Paint, Resize, KeyDown, KeyUp, TextInput, MouseMove, MouseDown, MouseUp, MouseWheel };
 }
 
 // The arguments of the program, without its name, for `for arg in args()`. Each yielded slice
