@@ -1208,15 +1208,51 @@ fn is_local_storage(expr : *Expression) : bool {
 	}
 }
 
-// Whether `expr`, stored as `target`, holds a reference to a local or parameter: an address,
-// a slice or an `any`, directly or inside a literal.
+// Whether `expr` names storage which outlives the current call: a global, or something reached
+// through a pointer or a slice. Anything else is a local or a temporary.
+fn is_persistent_storage(expr : *Expression) : bool {
+	match expr.kind {
+		case .IDENTIFIER:
+			const symbol = cast(expr, IdentifierExpression).symbol else return false;
+			return symbol.kind == .VARIABLE or symbol.kind == .CONST;
+		case .MEMBER:
+			const member = cast(expr, MemberExpression);
+			if const symbol = member.resolved_symbol { return symbol.kind == .VARIABLE or symbol.kind == .CONST; }
+			const object = member.expression else return false;
+			// the length of an array is a constant, not a part of it
+			if is_kind(object.resolved_type, .ARRAY) and member.name.value == "length" { return false; }
+			return is_kind(object.resolved_type, .POINTER) or is_persistent_storage(object);
+		case .BRACKET:
+			const subject = cast(expr, BracketExpression).subject;
+			const kind = subject.resolved_type.kind;
+			if kind == .SLICE or kind == .POINTER or kind == .CSTR { return true; }
+			return is_persistent_storage(subject);
+		case .DEREFERENCE: return true;
+		case: return false;
+	}
+}
+
+// Whether an `any` made of `expr` would refer to something which ends with the current call.
+// Unlike an address or a slice, it refers to the source itself, so a temporary is not enough.
+fn any_captures_local(expr : *Expression) : bool {
+	match expr.kind {
+		case .NULL_LITERAL, .ZERO, .UNDEFINED, .PANIC: return false;
+		case .TERNARY:
+			const ternary = cast(expr, TernaryExpression);
+			return any_captures_local(ternary.true_expr) or any_captures_local(ternary.false_expr);
+		case:
+	}
+	// an `any` copied from another `any` keeps referring to the other's source
+	if expr.resolved_type.kind == .ANY { return false; }
+	return not is_persistent_storage(expr);
+}
+
+// Whether `expr`, stored as `target`, holds a reference to a local, parameter or temporary: an
+// address, a slice or an `any`, directly or inside a literal.
 fn captures_local(expr : *Expression, target : *ResolvedType) : bool {
 	match target.kind {
 		case .NULLABLE: return captures_local(expr, cast(target, NullableResolvedType).inner);
-		// an `any` copied from another `any` keeps referring to the other's source
-		case .ANY:
-			if expr.resolved_type.kind == .ANY { return false; }
-			return is_local_identifier(expr);
+		case .ANY: return any_captures_local(expr);
 		// an array converts to a slice of itself
 		case .SLICE:
 			if expr.resolved_type.kind == .ARRAY { if is_local_storage(expr) { return true; } }

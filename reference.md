@@ -2975,6 +2975,22 @@ fn seedEntropy() : u32
 - `seedEntropy()` returns a non-zero `u32` that differs from run to run (clock, CPU time, a counter and an address, mixed; not for cryptography). Successive calls in one run return different values.
 - It is bound by `ex_runtime_create` itself, like the `std:math` and `std:mem` functions, so it can be called from a global initializer, which runs inside `ex_runtime_create` before the host can do anything. Native functions that come from the host's resolver cannot be called there unless the resolver is set in `ex_host` before the runtime is created.
 - The generator itself is plain Evox code. `core:random` in the Lumix scripts seeds its Marsaglia generator from this function.
+## Strings
+
+`std:strings` works with text in `[]const u8`. It is plain Evox code.
+
+```cpp
+import "std:strings"
+
+fn startsWith(text : []const u8, prefix : []const u8) : bool
+fn endsWith(text : []const u8, suffix : []const u8) : bool
+fn parseF32(text : []const u8) : ?f32
+```
+
+- `startsWith` and `endsWith` compare bytes, so they are case sensitive. Every text starts and ends with `""`.
+- `parseF32(text)` accepts `[+-]digits[.digits][(e|E)[+-]digits]`, with a digit before or after the point. It returns `null` for anything else, including surrounding spaces, `inf` and `nan`, and for values too large for an `f32`.
+- The result can differ from the closest `f32` in the last bit.
+
 ## Atomics
 
 `std:atomic` is a builtin module for memory shared between threads.

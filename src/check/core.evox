@@ -585,6 +585,8 @@ pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 	if dst.kind == .NULLABLE {
 		const inner = cast(dst, NullableResolvedType).inner;
 		if types_equal(src, inner) { return true; }
+		// a nullable source would be ambiguous: is its null the null of `?any`, or a value held by it
+		if inner.kind == .ANY { return src.kind != .NULLABLE and can_implicitly_convert(src, inner); }
 		if src.kind == .POINTER and inner.kind == .POINTER { return can_implicitly_convert(src, inner); }
 	}
 	return false;

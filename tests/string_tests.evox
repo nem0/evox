@@ -131,4 +131,87 @@ fn main() : void { const s : cstr = \"a\\0b\"; }
 	begin("UnknownStringEscapeFails");
 	t_UnknownStringEscapeFails();
 	end();
+	returns("StdStringsParseF32", "
+import \"std:strings\"
+
+fn same(text : []const u8, expected : f32) : bool {
+	const value = parseF32(text) else return false;
+	return value == expected;
+}
+
+fn main() : i32 {
+	if not same(\"0\", 0.0) { return 1; }
+	if not same(\"12\", 12.0) { return 2; }
+	if not same(\"-3\", -3.0) { return 3; }
+	if not same(\"+4\", 4.0) { return 4; }
+	if not same(\"1.5\", 1.5) { return 5; }
+	if not same(\".5\", 0.5) { return 6; }
+	if not same(\"5.\", 5.0) { return 7; }
+	if not same(\"0.1\", 0.1) { return 8; }
+	if not same(\"-0.000001\", -0.000001) { return 9; }
+	if not same(\"1e3\", 1000.0) { return 10; }
+	if not same(\"1E+3\", 1000.0) { return 11; }
+	if not same(\"25e-1\", 2.5) { return 12; }
+	if not same(\"1e-3\", 0.001) { return 13; }
+	if not same(\"123456.789\", 123456.789) { return 14; }
+	if not same(\"3.14159265358979323846\", 3.14159265358979323846) { return 15; }
+	if not same(\"000000000000000000000001.5\", 1.5) { return 16; }
+	// too large for a literal, check that both spellings agree and the magnitude
+	const long = parseF32(\"100000000000000000000\") else return 17;
+	const short = parseF32(\"1e20\") else return 17;
+	if long != short { return 17; }
+	var ratio : f32 = long;
+	for i in 0..20 { ratio /= 10.0; }
+	if ratio < 0.999 or ratio > 1.001 { return 18; }
+	if not same(\"0e99999999999\", 0.0) { return 19; }
+	if not same(\"1e-99999999999\", 0.0) { return 20; }
+	if parseF32(\"\") != null { return 100; }
+	if parseF32(\" \") != null { return 101; }
+	if parseF32(\"-\") != null { return 102; }
+	if parseF32(\"+\") != null { return 103; }
+	if parseF32(\".\") != null { return 104; }
+	if parseF32(\"e3\") != null { return 105; }
+	if parseF32(\"1e\") != null { return 106; }
+	if parseF32(\"1e+\") != null { return 107; }
+	if parseF32(\"1.2.3\") != null { return 108; }
+	if parseF32(\"12a\") != null { return 109; }
+	if parseF32(\"a12\") != null { return 110; }
+	if parseF32(\" 1\") != null { return 111; }
+	if parseF32(\"1 \") != null { return 112; }
+	if parseF32(\"--1\") != null { return 113; }
+	if parseF32(\"1e3.5\") != null { return 114; }
+	if parseF32(\"inf\") != null { return 115; }
+	if parseF32(\"nan\") != null { return 116; }
+	if parseF32(\"1e39\") != null { return 117; }
+	if parseF32(\"1e99999999999\") != null { return 118; }
+	if parseF32(\"1,5\") != null { return 119; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("StdStringsStartsWithEndsWith", "
+import \"std:strings\"
+
+fn main() : i32 {
+	const path : []const u8 = \"models/rock.fbx\";
+	if not startsWith(path, \"models/\") { return 1; }
+	if not startsWith(path, path) { return 2; }
+	if not startsWith(path, \"\") { return 3; }
+	if startsWith(path, \"Models\") { return 4; }
+	if startsWith(path, \"rock\") { return 5; }
+	if startsWith(path, \"models/rock.fbx.meta\") { return 6; }
+	if not endsWith(path, \".fbx\") { return 7; }
+	if not endsWith(path, path) { return 8; }
+	if not endsWith(path, \"\") { return 9; }
+	if endsWith(path, \".FBX\") { return 10; }
+	if endsWith(path, \"rock\") { return 11; }
+	if endsWith(path, \"data/models/rock.fbx\") { return 12; }
+	const empty = path[0:0];
+	if not startsWith(empty, \"\") or not endsWith(empty, \"\") { return 13; }
+	if startsWith(empty, \"a\") or endsWith(empty, \"a\") { return 14; }
+	if not startsWith(path[7:path.length], \"rock\") { return 15; }
+	return 0;
+}
+	", "main", 0);
+
 }

@@ -362,6 +362,7 @@ fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:os/linux" { return embed("../../std/os/linux.evox"); }
 	if path == "std:os/wasm" { return embed("../../std/os/wasm.evox"); }
 	if path == "std:hotpatch" { return embed("../../std/hotpatch.evox"); }
+	if path == "std:strings" { return embed("../../std/strings.evox"); }
 	if path == "std:fs" { return embed("../../std/fs.evox"); }
 	return "";
 }

@@ -295,4 +295,110 @@ fn main() : i32 {
 	}
 }
 	", "main", 9);
+
+	// a value converts to `?any` as it does to `any`
+	returns("AnyNullableFromConcreteValue", "
+struct Box { value : any; }
+struct Holder { value : ?any; }
+var g : i32 = 1;
+fn borrow(p : *i32) : ?any { return p.*; }
+fn read(value : ?any) : i32 {
+	const v = value else return 100;
+	match v {
+		case i32: return v;
+		case: return -1;
+	}
+}
+fn main() : i32 {
+	var x : i32 = 3;
+	var initialized : ?any = x;
+	var assigned : ?any = null;
+	assigned = x;
+	const h = Holder { x };
+	return read(borrow(&g)) + read(initialized) * 100
+		+ read(assigned) * 1000 + read(h.value) * 10000 + read(x) * 100000 + read(null);
+}
+	", "main", 333401);
+
+	rejects("AnyNullableRejectsReturnOfLocal", "
+fn f() : ?any {
+	var x : i32 = 1;
+	return x;
+}
+	");
+
+	// an `any` refers to its source, a temporary ends with the function
+	rejects("AnyReturnOfTemporaryLiteral", "
+fn f() : any { return 2; }
+	");
+	rejects("AnyReturnOfTemporaryNullableLiteral", "
+fn f() : ?any { return 2; }
+	");
+	rejects("AnyReturnOfTemporaryCallResult", "
+fn g() : i32 { return 2; }
+fn f() : any { return g(); }
+	");
+	rejects("AnyReturnOfTemporaryArithmetic", "
+fn f(a : i32) : any { return a + 1; }
+	");
+	rejects("AnyReturnOfTemporaryCast", "
+var g : i32 = 1;
+fn f() : any { return g as i64; }
+	");
+	rejects("AnyReturnOfTemporaryAddressOfGlobal", "
+var g : i32 = 1;
+fn f() : any { return &g; }
+	");
+	rejects("AnyReturnOfTemporaryLocalField", "
+struct S { x : i32; }
+fn f() : any { var s = S { 1 }; return s.x; }
+	");
+	rejects("AnyReturnOfTemporaryTemporaryField", "
+struct S { x : i32; }
+fn g() : S { return S { 1 }; }
+fn f() : any { return g().x; }
+	");
+	rejects("AnyReturnOfTemporaryTernaryBranch", "
+var g : i32 = 1;
+fn f(c : bool) : any { return c ? g : 2; }
+	");
+	rejects("AnyReturnOfTemporaryStructLiteralField", "
+struct Box { value : any; }
+fn f() : Box { return Box { 2 }; }
+	");
+
+	returns("AnyReturnOfPersistentStorage", "
+struct S { x : i32; }
+var g : i32 = 1;
+const k : i32 = 2;
+var gs = S { 3 };
+var ga : [2]i32 = zero;
+fn global_var() : any { return g; }
+fn global_const() : any { return k; }
+fn global_field() : any { return gs.x; }
+fn global_element() : any { return ga[1]; }
+fn deref(p : *i32) : any { return p.*; }
+fn field(p : *S) : any { return p.x; }
+fn element(items : []i32) : any { return items[0]; }
+fn forward(value : any) : any { return value; }
+fn call() : any { return global_var(); }
+fn nothing() : ?any { return null; }
+fn read(value : any) : i32 {
+	match value {
+		case i32: return value;
+		case: return -100;
+	}
+}
+fn main() : i32 {
+	ga[1] = 4;
+	var x : i32 = 5;
+	var s = S { 6 };
+	var items : [1]i32 = zero;
+	items[0] = 7;
+	var sum = read(global_var()) + read(global_const()) + read(global_field()) + read(global_element())
+		+ read(deref(&x)) + read(field(&s)) + read(element(items[:])) + read(forward(x)) + read(call());
+	if const v = nothing() { sum += read(v); }
+	return sum;
+}
+	", "main", 34);
 }
