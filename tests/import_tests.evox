@@ -1,4 +1,5 @@
 import "../tests/harness"
+import "../src/driver"
 
 struct MathCase32 { name : []const u8; expected : f32; }
 struct MathCase64 { name : []const u8; expected : f64; }
@@ -1033,6 +1034,7 @@ fn main() : i32 {
 	end();
 	begin("LocalIndexNotClobberedByImportedFunction");
 		t_LocalIndexNotClobberedByImportedFunction();
+		t_StaticLibraryPath();
 	end();
 	begin("CoreMathImportRuntime");
 		t_ImportResolverRejectsImportFails();
@@ -1209,6 +1211,29 @@ fn secret() : i32 { return 100; }
 fn main() : i32 { return secret() + visible(); }
 	", "main", 108);
 }
+
+// A library next to the declaring file wins over the script's directory.
+fn t_StaticLibraryPath() : void {
+	const temporary = "evox_static_library_test.lib";
+	var file_name : Line = zero;
+	add(&file_name, temporary);
+	const handle = fopen(terminate(&file_name), "wb");
+	report("StaticLibraryPath: create a library", handle != null, "fopen failed");
+	_ = fclose(handle);
+	var imports : ImportContext = zero;
+	imports.directory = "no_such_directory";
+	imports.root_path = "main.evox";
+	var path : Line = zero;
+	static_lib_path(&imports, temporary, "main.evox", &path);
+	report("StaticLibraryPath: next to the declaring file", path.data[0:path.length] == ".\\evox_static_library_test.lib", "wrong path");
+	static_lib_path(&imports, "missing.lib", "main.evox", &path);
+	report("StaticLibraryPath: the script's directory", path.data[0:path.length] == "no_such_directory\\missing.lib", "wrong path");
+	static_lib_path(&imports, "c:/absolute.lib", "main.evox", &path);
+	report("StaticLibraryPath: absolute", path.data[0:path.length] == "c:/absolute.lib", "wrong path");
+	_ = remove(terminate(&file_name));
+}
+
+extern fn remove(path : cptr) : i32;
 
 fn t_OnlyDeclarationsCanBePub() : void {
 	print_diagnostics = false;

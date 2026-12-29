@@ -1545,7 +1545,7 @@ An `extern fn` can name the DLL that exports it:
 extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
 ```
 
-`evoxc build` imports the function from that DLL, and fails if the DLL does not export it. Without a name it searches `kernel32.dll`, `ucrtbase.dll`, `ntdll.dll` and the DLLs given with `--lib`. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the directory of the script:
+`evoxc build` imports the function from that DLL, and fails if the DLL does not export it. Without a name it searches `kernel32.dll`, `ucrtbase.dll`, `ntdll.dll` and the DLLs given with `--lib`. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the directory of the file which declares the `extern`, so a module can carry its libraries with it. If there is no library there, the path starts at the directory of the script:
 
 ```cpp
 extern "lib/shokado.lib" fn skd_context_fini(context : *u8) : bool;

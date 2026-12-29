@@ -515,12 +515,9 @@ pub fn hp_build_host_plan(mod : *ssa.Module, arena : *ex_arena, hp : *NativeHotp
 		const t = mod.type_info.at(i);
 		if t.kind != .EX_TYPE_STRUCT or t.name.length == 0 { continue; }
 		const sname = string_from_view(t.name);
-		var dup = false;
-		for k in 0..out_manifest.structs.size {
-			if out_manifest.structs.at(k).name == sname { dup = true; break; }
-		}
-		if dup { continue; }
-		_ = out_manifest.structs.push(HpManifestStruct { sname, hp_hash_ex_type_depth(mod, i as u32, 0) });
+		const lh = hp_hash_ex_type_depth(mod, i as u32, 0);
+		if hp_manifest_has_struct(out_manifest, sname, lh) { continue; }
+		_ = out_manifest.structs.push(HpManifestStruct { sname, lh });
 	}
 }
 
@@ -539,11 +536,21 @@ pub fn hp_manifest_find_global(m : *HpManifest, unit : []const u8, name : []cons
 	return -1;
 }
 
-fn hp_manifest_find_struct(m : *HpManifest, name : []const u8) : i32 {
+// A name is not unique: instances of generics over types with the same name from different units
+// share it, so a struct is known by its name and layout.
+fn hp_manifest_has_struct_name(m : *HpManifest, name : []const u8) : bool {
 	for i in 0..m.structs.size {
-		if m.structs.at(i).name == name { return i; }
+		if m.structs.at(i).name == name { return true; }
 	}
-	return -1;
+	return false;
+}
+
+fn hp_manifest_has_struct(m : *HpManifest, name : []const u8, layout_hash : u64) : bool {
+	for i in 0..m.structs.size {
+		const s = m.structs.at(i);
+		if s.layout_hash == layout_hash and s.name == name { return true; }
+	}
+	return false;
 }
 
 fn hp_align_up(v : u32, align : u32) : u32 {
@@ -578,15 +585,12 @@ pub fn hp_build_patch_plan(mod : *ssa.Module, host : *ex_host, arena : *ex_arena
 		if t.kind != .EX_TYPE_STRUCT or t.name.length == 0 { continue; }
 		const sname = string_from_view(t.name);
 		const lh = hp_hash_ex_type_depth(mod, i as u32, 0);
-		const idx = hp_manifest_find_struct(next_manifest, sname);
-		if idx >= 0 {
-			if next_manifest.structs.at(idx).layout_hash != lh {
-				hp_report(host, "struct '", sname, "' layout changed; full rebuild/restart required");
-				return false;
-			}
-		} else {
-			_ = next_manifest.structs.push(HpManifestStruct { sname, lh });
+		if hp_manifest_has_struct(next_manifest, sname, lh) { continue; }
+		if hp_manifest_has_struct_name(base, sname) {
+			hp_report(host, "struct '", sname, "' layout changed; full rebuild/restart required");
+			return false;
 		}
+		_ = next_manifest.structs.push(HpManifestStruct { sname, lh });
 	}
 
 	// 2. Match existing globals & lay out new globals in patch .bss.

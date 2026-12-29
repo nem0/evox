@@ -877,9 +877,15 @@ fn emit_hp_apply(m : *NatModule, hp : *NativeHotpatch) : void {
 	unwind(m, start, b.size, 40, prolog, null, 0);
 }
 
+// A `.lib` file named by `extern`, as it is written there.
+pub struct StaticLibrary {
+	name : []const u8;
+	unit : []const u8; // path of the unit which declares it, a relative name may start there
+}
+
 pub struct NativeExe {
 	dlls : Vec([]const u8);
-	static_libs : Vec([]const u8); // the `.lib` files named by `extern`, each once
+	static_libs : Vec(StaticLibrary); // each name once per declaring unit
 	lib_write : cptr;
 	lib_userdata : cptr;
 }
@@ -940,6 +946,7 @@ fn entry_point(m : *NatModule) : void {
 struct DeclaredLibrary {
 	name : []const u8;     // empty slot when the length is 0
 	library : []const u8;
+	unit : []const u8;     // where `library` is declared
 	conflict : bool;       // other declarations name another one
 }
 
@@ -954,7 +961,7 @@ fn declared_libraries(m : *NatModule) : Vec(DeclaredLibrary) {
 	while cap < count * 2 { cap *= 2; }
 	var table : Vec(DeclaredLibrary) = undefined;
 	table.init_cap(m.arena, cap as i32);
-	for _ in 0..cap { _ = table.push(DeclaredLibrary { "", "", false }); }
+	for _ in 0..cap { _ = table.push(DeclaredLibrary { "", "", "", false }); }
 	for i in 0..m.mod.functions.size {
 		const f = m.mod.functions.at(i).* else continue;
 		if not f.is_extern or f.library.length == 0 { continue; }
@@ -962,6 +969,7 @@ fn declared_libraries(m : *NatModule) : Vec(DeclaredLibrary) {
 		if entry.name.length > 0 and entry.library != f.library { entry.conflict = true; }
 		entry.name = f.name;
 		entry.library = f.library;
+		entry.unit = f.unit_path;
 	}
 	return table;
 }
@@ -989,6 +997,14 @@ fn add_unique(names : *Vec([]const u8), name : []const u8) : void {
 	_ = names.push(name);
 }
 
+fn add_static_library(libraries : *Vec(StaticLibrary), name : []const u8, unit : []const u8) : void {
+	for i in 0..libraries.size {
+		const library = libraries.at(i);
+		if library.name == name and library.unit == unit { return; }
+	}
+	_ = libraries.push(StaticLibrary { name, unit });
+}
+
 fn import_library(m : *NatModule, exe : *NativeExe) : void {
 	var imports : Vec(ImportSymbol) = undefined;
 	imports.init_cap(m.arena, 64);
@@ -1004,7 +1020,7 @@ fn import_library(m : *NatModule, exe : *NativeExe) : void {
 		var dll = declared.library;
 		// left undefined, for the linker to find in the static library
 		if is_static_library(dll) {
-			add_unique(&exe.static_libs, dll);
+			add_static_library(&exe.static_libs, dll, declared.unit);
 			continue;
 		}
 		if dll.length > 0 {

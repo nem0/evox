@@ -182,20 +182,46 @@ export fn evoxc_file_write(userdata : cptr, data : cptr, size : u64) : void {
 // The static libraries to link, as arguments of the linker.
 struct StaticLibs {
 	arguments : Line;
-	directory : []const u8; // relative paths start here
+	imports : *ImportContext;
 }
 
-export fn evoxc_add_static_lib(userdata : cptr, data : cptr, size : u64) : void {
-	const libs = from_cptr(userdata, StaticLibs);
-	const name = mem.bytes_from_ptr(data, size as i64) as []const u8;
-	const absolute = name[0] == '\\' or name[0] == '/' or (name.length > 1 and name[1] == ':');
-	add(&libs.arguments, " \"");
-	if not absolute {
-		add(&libs.arguments, libs.directory);
-		add_char(&libs.arguments, '\\');
+// The file behind `name`, as written in an `extern` of `unit`. A relative path starts at the
+// directory of the declaring file if the library is there, else at the directory of the script.
+pub fn static_lib_path(imports : *ImportContext, name : []const u8, unit : []const u8, path : *Line) : void {
+	path.length = 0;
+	if is_absolute(name) or name[0] == '\\' {
+		add(path, name);
+		return;
 	}
-	add(&libs.arguments, name);
-	add_char(&libs.arguments, '"');
+	var unit_file : Line = zero;
+	unit_file_name(imports, unit, &unit_file);
+	add(path, script_directory(unit_file.data[0:unit_file.length]));
+	add_char(path, '\\');
+	add(path, name);
+	const file = fopen(terminate(path), "rb");
+	if file != null {
+		_ = fclose(file);
+		return;
+	}
+	path.length = 0;
+	add(path, imports.directory);
+	add_char(path, '\\');
+	add(path, name);
+}
+
+export fn evoxc_add_static_lib(userdata : cptr, name : ex_string_view, unit : ex_string_view) : void {
+	const libs = from_cptr(userdata, StaticLibs);
+	var path : Line = zero;
+	static_lib_path(libs.imports, string_from_view(name), string_from_view(unit), &path);
+	var option : Line = zero;
+	add_quoted(&option, "", path.data[0:path.length]);
+	// several units may name the same file
+	const arguments = libs.arguments.data[0:libs.arguments.length];
+	const quoted = option.data[0:option.length];
+	for i in 0..arguments.length - quoted.length + 1 {
+		if arguments[i:i + quoted.length] == quoted { return; }
+	}
+	add(&libs.arguments, quoted);
 }
 
 // The directory of this executable, with a trailing separator.
@@ -357,20 +383,24 @@ export fn evoxc_resolve_import(userdata : cptr, path : ex_string_view, alias : e
 	return 1;
 }
 
+// The file a unit was read from, possibly relative to the current directory.
+fn unit_file_name(ctx : *ImportContext, name : []const u8, filename : *Line) : void {
+	if name == ctx.root_path { add(filename, name); }
+	else if starts_with(name, "std:") {
+		// built into the compiler, the sources are next to its bin directory
+		add_exe_directory(filename);
+		add(filename, "../std/");
+		add(filename, name[4:name.length]);
+		add(filename, ".evox");
+	}
+	else { add_import_path(ctx, filename, name); }
+}
+
 // The absolute path of the file behind a unit, for debug info.
 export fn evoxc_source_path(userdata : cptr, unit : ex_string_view, path : *ex_string_view) : void {
 	const ctx = from_cptr(userdata, ImportContext);
-	const name = string_from_view(unit);
 	var filename : Line = zero;
-	if name == ctx.root_path { add(&filename, name); }
-	else if starts_with(name, "std:") {
-		// built into the compiler, the sources are next to its bin directory
-		add_exe_directory(&filename);
-		add(&filename, "../std/");
-		add(&filename, name[4:name.length]);
-		add(&filename, ".evox");
-	}
-	else { add_import_path(ctx, &filename, name); }
+	unit_file_name(ctx, string_from_view(unit), &filename);
 	const memory = mem.alloc(PATH_CAPACITY, 16) as cptr;
 	if memory == null { return; }
 	const length = host_os.full_path(terminate(&filename), memory, PATH_CAPACITY);
@@ -1269,9 +1299,7 @@ fn write_executable(module : *CModule, host : *ex_host, options : *Options) : i3
 		_ = remove(terminate(&obj_path));
 		_ = remove(terminate(&lib_path));
 	}
-	var static_libs : StaticLibs = zero;
-	const imports = from_cptr(options.imports, ImportContext);
-	static_libs.directory = imports.directory;
+	var static_libs = StaticLibs { zero, from_cptr(options.imports, ImportContext) };
 	var result : ex_result = .EX_RESULT_FAILURE;
 	if obj.handle != null and lib.handle != null and (not options.hotpatch or manifest.handle != null) {
 		if options.hotpatch {
@@ -1378,9 +1406,7 @@ fn write_patch(module : *CModule, host : *ex_host, options : *Options, out_dll_p
 		_ = remove(terminate(&obj_path));
 		_ = remove(terminate(&lib_path));
 	}
-	var static_libs : StaticLibs = zero;
-	const imports = from_cptr(options.imports, ImportContext);
-	static_libs.directory = imports.directory;
+	var static_libs = StaticLibs { zero, from_cptr(options.imports, ImportContext) };
 	var gen : u32 = 0;
 	var patched_count : u32 = 0;
 	var result : ex_result = .EX_RESULT_FAILURE;

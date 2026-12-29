@@ -343,8 +343,18 @@ pub export fn evoxc_emit_obj(module : ?*CModule, target : ?*ex_host, write_fn : 
 	return result;
 }
 
+fn report_static_libs(exe : *NativeExe, callback : cptr, userdata : cptr) : void {
+	const report = callback as extern fn(cptr, ex_string_view, ex_string_view) : void;
+	for i in 0..exe.static_libs.size {
+		const library = exe.static_libs.at(i);
+		report(userdata, ex_string_view { ((library.name as []byte) as cptr) as cstr, library.name.length as i64 },
+			ex_string_view { ((library.unit as []byte) as cptr) as cstr, library.unit.length as i64 });
+	}
+}
+
 // Writes the object and the import library that link into an executable. `static_lib_fn` is called
-// with every static library named by `extern`, which the linker needs too.
+// with every static library named by `extern`, which the linker needs too, and the path of the
+// unit which declares it.
 pub export fn evoxc_emit_exe(module : ?*CModule, target : ?*ex_host, dlls : *const [16]ex_string_view, dll_count : i32, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, source_path : cptr, source_userdata : cptr) : ex_result {
 	const m = module else return .EX_RESULT_FAILURE;
 	const host = target else return .EX_RESULT_FAILURE;
@@ -368,11 +378,7 @@ pub export fn evoxc_emit_exe(module : ?*CModule, target : ?*ex_host, dlls : *con
 	if source_path != null { debug_info = &debug; }
 	if optimize_native(mod, host, &workers, source_path == null) and ssa_emit_native_parallel(mod, host, &scratch, workers.out, workers.scratch, workers.count, write_fn, userdata, &exe, debug_info, null) {
 		result = .EX_RESULT_OK;
-		const report = static_lib_fn as extern fn(cptr, cptr, u64) : void;
-		for i in 0..exe.static_libs.size {
-			const name = exe.static_libs.get(i);
-			report(static_lib_userdata, (name as []byte) as cptr, name.length as u64);
-		}
+		report_static_libs(&exe, static_lib_fn, static_lib_userdata);
 	}
 	return result;
 }
@@ -420,11 +426,7 @@ pub export fn evoxc_emit_hotpatch_exe(module : ?*CModule, target : ?*ex_host, dl
 		return .EX_RESULT_FAILURE;
 	}
 	if not hp_manifest_write(&manifest, manifest_write_fn, manifest_userdata) { return .EX_RESULT_FAILURE; }
-	const report = static_lib_fn as extern fn(cptr, cptr, u64) : void;
-	for i in 0..exe.static_libs.size {
-		const name = exe.static_libs.get(i);
-		report(static_lib_userdata, (name as []byte) as cptr, name.length as u64);
-	}
+	report_static_libs(&exe, static_lib_fn, static_lib_userdata);
 	return .EX_RESULT_OK;
 }
 
@@ -466,11 +468,7 @@ pub export fn evoxc_emit_hotpatch_dll(module : ?*CModule, target : ?*ex_host, dl
 		return .EX_RESULT_FAILURE;
 	}
 	if not hp_manifest_write(&next_manifest, manifest_write_fn, manifest_userdata) { return .EX_RESULT_FAILURE; }
-	const report = static_lib_fn as extern fn(cptr, cptr, u64) : void;
-	for i in 0..exe.static_libs.size {
-		const name = exe.static_libs.get(i);
-		report(static_lib_userdata, (name as []byte) as cptr, name.length as u64);
-	}
+	report_static_libs(&exe, static_lib_fn, static_lib_userdata);
 	return .EX_RESULT_OK;
 }
 
