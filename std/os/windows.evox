@@ -35,6 +35,11 @@ extern struct RECT {
 	bottom : i32;
 }
 
+extern struct POINT {
+	x : i32;
+	y : i32;
+}
+
 extern struct WinSystemInfo {
 	oem_id : u32;
 	page_size : u32;
@@ -85,6 +90,7 @@ extern "user32.dll" fn CreateWindowExA(ex_style : u32, class_name : cstr, window
 	x : i32, y : i32, width : i32, height : i32,
 	parent : cptr, menu : cptr, instance : cptr, param : cptr) : cptr;
 extern "user32.dll" fn AdjustWindowRect(rect : *RECT, style : u32, menu : i32) : i32;
+extern "user32.dll" fn ScreenToClient(window : cptr, point : *POINT) : i32;
 extern "user32.dll" fn DefWindowProcA(window : cptr, message : u32, wparam : u64, lparam : i64) : i64;
 extern "user32.dll" fn DestroyWindow(window : cptr) : i32;
 extern "user32.dll" fn ShowWindow(window : cptr, command : i32) : i32;
@@ -121,6 +127,8 @@ def WM_RBUTTONDOWN = 0x0204;
 def WM_RBUTTONUP = 0x0205;
 def WM_MBUTTONDOWN = 0x0207;
 def WM_MBUTTONUP = 0x0208;
+def WM_MOUSEWHEEL = 0x020A;
+def WHEEL_DELTA : f32 = 120; // of one notch
 
 def MEM_COMMIT = 0x1000;
 def MEM_RESERVE = 0x2000;
@@ -160,6 +168,14 @@ fn push_button(T : comptime type, window : cptr, button : os.MouseButton, lparam
 	push(os.Event { window, T { button, mouse_x(lparam), mouse_y(lparam) } });
 }
 
+// the wheel moved by the signed high half of wparam, its position is relative to the screen
+fn push_wheel(window : cptr, wparam : u64, lparam : i64) : void {
+	var point = POINT { mouse_x(lparam), mouse_y(lparam) };
+	_ = ScreenToClient(window, &point);
+	const delta = ((wparam as u32 >> 16) as u16 as i16) as f32 / WHEEL_DELTA;
+	push(os.Event { window, os.MouseWheel { delta, point.x, point.y } });
+}
+
 fn push_key(T : comptime type, window : cptr, wparam : u64) : void {
 	var key : os.Key = .None;
 	unroll for e in os.Key::values {
@@ -190,6 +206,7 @@ export fn evox_os_window_proc(window : cptr, message : u32, wparam : u64, lparam
 		case WM_RBUTTONUP: push_button(os.MouseUp, window, .Right, lparam);
 		case WM_MBUTTONDOWN: push_button(os.MouseDown, window, .Middle, lparam);
 		case WM_MBUTTONUP: push_button(os.MouseUp, window, .Middle, lparam);
+		case WM_MOUSEWHEEL: push_wheel(window, wparam, lparam);
 		case: {}
 	}
 	return DefWindowProcA(window, message, wparam, lparam);

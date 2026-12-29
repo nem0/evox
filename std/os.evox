@@ -40,10 +40,12 @@ pub struct KeyUp { key : Key; }
 pub struct MouseMove { x : i32; y : i32; } // position in the client area
 pub struct MouseDown { button : MouseButton; x : i32; y : i32; }
 pub struct MouseUp { button : MouseButton; x : i32; y : i32; }
+// `delta` is in notches, positive away from the user, a fraction with fine wheels and touchpads
+pub struct MouseWheel { delta : f32; x : i32; y : i32; }
 
 pub struct Event {
 	window : cptr; // handle of the window the event belongs to
-	data : union { Close, Paint, Resize, KeyDown, KeyUp, MouseMove, MouseDown, MouseUp };
+	data : union { Close, Paint, Resize, KeyDown, KeyUp, MouseMove, MouseDown, MouseUp, MouseWheel };
 }
 
 // The arguments of the program, without its name, for `for arg in args()`. Each yielded slice
