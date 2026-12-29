@@ -241,9 +241,10 @@ struct Settings {}
 struct Settings {}
 	");
 
-	rejects("AttributeCannotBeAttachedToAFunction", "
+	rejects("AttributeCannotBeAttachedToAnExternFunction", "
 struct tag { value : i32; }
 #[tag { 1 }]
+extern fn GetTickCount() : u32;
 fn main() : void {}
 	");
 
@@ -500,6 +501,174 @@ fn main() : void {
 fn main() : void {
 	comptime ts = i32::targets;
 }
+	");
+
+	returns("AttributeFunctionsAreIteratedInDeclarationOrder", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { 1 }]
+fn first() : i32 { return 3; }
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for i, f in command::functions {
+		comptime found = f::attribute(command);
+		comptime id = id_of(found);
+		sum = sum * 1000 + id * 100 + f() * 10 + i;
+	}
+	return sum;
+}
+
+#[command { 2 }]
+pub fn second() : i32 { return 4; }
+	", "main", 130241);
+
+	returns("AttributeFunctionsCanHaveDifferentSignaturesAndBeStored", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { 1 }]
+fn none() : i32 { return 10; }
+
+#[command { 2 }]
+fn one(x : i32) : i32 { return x + 20; }
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	var stored : fn() : i32 = none;
+	unroll for f in command::functions {
+		if f::params.length == 0 {
+			stored = f;
+		} else {
+			sum += f(5);
+		}
+	}
+	return sum + stored();
+}
+	", "main", 35);
+
+	returns("AttributeOfNamedFunction", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { 8 }]
+fn tagged() : void {}
+
+fn plain() : void {}
+
+fn main() : i32 {
+	comptime found = tagged::attribute(command);
+	comptime missing = plain::attribute(command);
+	comptime a = id_of(found);
+	comptime b = id_of(missing);
+	return a * 10 + b;
+}
+	", "main", 80);
+
+	returns("AttributeFunctionsIsEmptyWhenUnused", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+fn main() : i32 {
+	var count : i32 = 0;
+	unroll for f in command::functions { count += 1; }
+	return count;
+}
+	", "main", 0);
+
+	returns("AttributeFunctionsCanEnumerateTheEnclosingFunction", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { 1 }]
+fn main() : i32 {
+	var count : i32 = 0;
+	unroll for f in command::functions { count += 1; }
+	return count;
+}
+	", "main", 1);
+
+	begin("AttributeFunctionsFindsPrivateFunctionsAcrossImportedUnits");
+	file("command_def", "
+pub struct command { id : i32; }
+	");
+	file("command_user", "
+import \"command_def\"
+#[command { 100 }]
+fn hidden() : i32 { return 7; }
+	");
+	load("
+import \"command_def\"
+import \"command_user\"
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for f in command::functions { sum += f(); }
+	return sum;
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(7);
+	end();
+
+	rejects("AttributeFunctionsRequiresUnrollFor", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+fn main() : void {
+	comptime fs = command::functions;
+}
+	");
+
+	rejects("AttributeFunctionsRequiresStructType", "
+fn main() : void {
+	unroll for f in i32::functions {}
+}
+	");
+
+	rejects("AttributeOnFunctionMustBeValid", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { true }]
+fn bad() : void {}
+
+fn main() : void {}
+	");
+
+	rejects("AttributeOnTemplatedFunctionIsRejected", "
+struct command { id : i32; }
+
+fn id_of(v : ?command) : i32 {
+	if const attr = v { return attr.id; }
+	return 0;
+}
+#[command { 1 }]
+fn generic(T : comptime type) : void {}
+
+fn main() : void {}
 	");
 
 	begin("AttributeTargetsFindsStructsAcrossImportedUnits");

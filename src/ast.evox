@@ -493,6 +493,7 @@ pub enum TypeMemberKind : i32 {
 	LENGTH,
 	ATTRIBUTE,
 	TARGETS,
+	FUNCTIONS,
 	FRAME
 }
 
@@ -502,6 +503,7 @@ pub struct TypeMemberExpression {
 	member : TypeMemberKind;
 	comptime_string : []const u8;
 	reflected_type : ?*ResolvedType;
+	reflected_function : ?*FunctionExpression; // of `f::attribute()`
 }
 
 pub struct BracketExpression {
@@ -563,6 +565,7 @@ pub struct FunctionExpression {
 	params : Vec(FunctionParam);
 	return_type : *Expression;
 	body : ?*Statement; // null for `extern fn`
+	attributes : ?*List(Attribute);
 	is_extern : bool;
 	is_export : bool;
 	is_template : bool;

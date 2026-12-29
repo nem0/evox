@@ -3,6 +3,7 @@
 import "../capi_types"
 import "../token"
 import "../list"
+import "../vec"
 import "../base"
 import "../ast"
 import "../types"
@@ -657,13 +658,15 @@ fn resolve_unroll_elements(expr : *Expression) : ?*ArrayLiteralExpression {
 
 enum UnrollKind : i32 {
 	SLICE,
-	RANGE
+	RANGE,
+	FUNCTIONS // each iteration has its own type, so there is no slice of them
 }
 
 struct UnrollSource {
 	kind : UnrollKind;
 	data : cptr;
 	element_type : *ResolvedType;
+	functions : ?*Vec(*Symbol);
 }
 
 fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, source : *UnrollSource, i : i64) : void {
@@ -677,6 +680,16 @@ fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 		var index = i as i32;
 		const i32_type = primitive(c, .I32);
 		add_comptime_local(ctx, fs.key_var, i32_type, copy_comptime_value(c, i32_type, (&index) as cptr, 4), null);
+	}
+	if source.kind == .FUNCTIONS {
+		const functions = source.functions else return;
+		const sym = functions.get(i as i32);
+		const function = as_function_expression(sym) else return;
+		var index = function_index(c, function);
+		const value = copy_comptime_value(c, sym.resolved_type, (&index) as cptr, 4);
+		add_comptime_local(ctx, fs.value_var, sym.resolved_type, value, &fs.value_token);
+		if const binding = find_local(ctx, fs.value_var) { binding.function = function; }
+		return;
 	}
 	const stride = type_byte_size(source.element_type) as u64;
 	const value = value_at(source.element_type, byte_at(source.data, stride * (i as u64)));
@@ -773,7 +786,7 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 	if fs.end == null and elements.kind == .VALUE { slice_unroll = is_kind(elements.value_type, .SLICE); }
 	if slice_unroll {
 		const slice = read_slice(bytes_of(elements));
-		var source = UnrollSource { .SLICE, slice.data, cast(elements.value_type, SliceResolvedType).element_type };
+		var source = UnrollSource { .SLICE, slice.data, cast(elements.value_type, SliceResolvedType).element_type, null };
 		done.* = true;
 		return expand_unroll(c, unit, ctx, fs, return_type, "", slice.length, &source);
 	}
@@ -782,7 +795,7 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 			return stmt_error(c, token, "unroll for bounds must be compile-time constant integers");
 		}
 		// The loop variable is a comptime binding so it can index a heterogeneous tuple.
-		var source = UnrollSource { .RANGE, null, begin_type };
+		var source = UnrollSource { .RANGE, null, begin_type, null };
 		done.* = true;
 		return expand_unroll(c, unit, ctx, fs, return_type, pending_label, fs.unroll_end - fs.unroll_begin, &source);
 	}
@@ -791,8 +804,55 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 	return true;
 }
 
+// All functions of all units with an attribute of type `t`, private ones too.
+fn collect_functions(c : *Checker, t : *ResolvedType, functions : *Vec(*Symbol)) : bool {
+	const by_reference = c.by_reference;
+	c.by_reference = false;
+	defer c.by_reference = by_reference;
+	var u : i32 = 0;
+	while u < c.module.units.size {
+		const unit = c.module.units.get(u);
+		for s in 0..unit.symbols.size {
+			const sym = unit.symbols.at(s);
+			const function = as_function_expression(sym) else continue;
+			const attributes = function.attributes else continue;
+			if sym.check_state == .UNCHECKED {
+				if not check_symbol(c, unit, sym) { return false; }
+			}
+			if sym.check_state == .FAILED { return false; }
+			for a in 0..attributes.size {
+				const attribute = attributes.at(a);
+				if is_resolved(attribute.resolved_type) and types_equal(attribute.resolved_type, t) {
+					_ = functions.push(sym);
+					break;
+				}
+			}
+		}
+		u += 1;
+	}
+	return true;
+}
+
+// `unroll for f in T::functions`
+fn check_unroll_functions(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, return_type : *ResolvedType, pending_label : []const u8) : bool {
+	const token = fs.base.token;
+	if fs.value_by_reference { return stmt_error(c, token, "Mutable for-in references are not supported by unroll for"); }
+	const member = cast(fs.begin, TypeMemberExpression);
+	const t = eval_type(c, unit, member.expression, ctx, no_bindings()) else return false;
+	if t.kind != .STRUCT { return stmt_error(c, token, "::functions requires a struct type"); }
+	fs.begin.eval_stage = .COMPTIME_ONLY;
+	var functions : Vec(*Symbol) = undefined;
+	functions.init(unit.arena);
+	if not collect_functions(c, t, &functions) { return false; }
+	var source = UnrollSource { .FUNCTIONS, null, t, &functions };
+	return expand_unroll(c, unit, ctx, fs, return_type, pending_label, functions.size as i64, &source);
+}
+
 fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, return_type : *ResolvedType, pending_label : []const u8) : bool {
 	const token = fs.base.token;
+	if fs.is_unroll and fs.end == null and fs.begin.kind == .TYPE_MEMBER and cast(fs.begin, TypeMemberExpression).member == .FUNCTIONS {
+		return check_unroll_functions(c, unit, ctx, fs, return_type, pending_label);
+	}
 	// Bounds are checked without a hint first so an untyped bound can adopt the other's type.
 	var begin_expr = check_expr(c, unit, ctx, fs.begin, no_type()) else { return false; };
 	var begin_type = begin_expr.resolved_type;

@@ -734,6 +734,7 @@ fn type_member_kind(name : []const u8, kind : *TypeMemberKind) : bool {
 		case "length": kind.* = .LENGTH;
 		case "attribute": kind.* = .ATTRIBUTE;
 		case "targets": kind.* = .TARGETS;
+		case "functions": kind.* = .FUNCTIONS;
 		case "frame": kind.* = .FRAME;
 		case: return false;
 	}
@@ -2049,7 +2050,7 @@ fn operator_decl(p : *Parser) : bool {
 }
 
 // `export fn` and `fn` declarations.
-fn function_decl(p : *Parser, is_export : bool) : bool {
+fn function_decl(p : *Parser, is_export : bool, attributes : ?*List(Attribute)) : bool {
 	if is_export {
 		const declaration = consume_token(p);
 		if declaration.type != .FN {
@@ -2077,6 +2078,11 @@ fn function_decl(p : *Parser, is_export : bool) : bool {
 		}
 		function.is_export = true;
 	}
+	if attributes != null and function.is_template {
+		error_at(&p.out, name_token, "Attributes cannot be attached to templated functions");
+		return false;
+	}
+	function.attributes = attributes;
 	function.base.token = name_token;
 	return named_comptime_decl(p, name_token, upcast(function));
 }
@@ -2148,15 +2154,17 @@ fn attributed_decl(p : *Parser, is_pub : *bool) : bool {
 		declaration = consume_token(p);
 	}
 	if declaration.type == .STRUCT { return struct_decl(p, attributes, false); }
+	if declaration.type == .FN { return function_decl(p, false, attributes); }
+	if declaration.type == .EXPORT { return function_decl(p, true, attributes); }
 	if declaration.type == .EXTERN {
 		const extern_declaration = consume_token(p);
 		if extern_declaration.type != .STRUCT {
-			error_at(&p.out, extern_declaration, "Attributes can only be attached to structs");
+			error_at(&p.out, extern_declaration, "Attributes can only be attached to structs and functions");
 			return false;
 		}
 		return struct_decl(p, attributes, true);
 	}
-	error_at(&p.out, declaration, "Attributes can only be attached to structs");
+	error_at(&p.out, declaration, "Attributes can only be attached to structs and functions");
 	return false;
 }
 
@@ -2211,7 +2219,7 @@ fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 			case .CONST: ok = symbol_decl(p, .CONST);
 			case .VAR: ok = symbol_decl(p, .VARIABLE);
 			case .COMPTIME, .DEF: ok = symbol_decl(p, .COMPTIME);
-			case .FN: ok = function_decl(p, false);
+			case .FN: ok = function_decl(p, false, null);
 			case .CORO: ok = coro_decl(p);
 			case .STRUCT: ok = struct_decl(p, null, false);
 			case .INTERFACE: ok = interface_decl(p);
@@ -2219,7 +2227,7 @@ fn parse_source(p : *Parser, source : []const u8, unit_index : u32) : bool {
 			case .ENUM: ok = enum_decl(p);
 			case .IMPORT: ok = import_decl(p);
 			case .EXTERN: ok = extern_decl(p);
-			case .EXPORT: ok = function_decl(p, true);
+			case .EXPORT: ok = function_decl(p, true, null);
 			case .OPERATOR: ok = operator_decl(p);
 			case:
 				error_at_name(&p.out, token, "Unexpected ", token.value);

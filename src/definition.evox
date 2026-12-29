@@ -278,7 +278,11 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 			const x = cast(e, UnionTypeExpression);
 			visit_expressions(q, &x.members);
 		}
-		case .FUNCTION: visit_function(q, cast(e, FunctionExpression));
+		case .FUNCTION: {
+			const x = cast(e, FunctionExpression);
+			visit_attributes(q, x.attributes);
+			visit_function(q, x);
+		}
 		case .TYPEOF: visit_expression(q, cast(e, TypeofExpression).operand);
 		case .SIZEOF: visit_expression(q, cast(e, SizeofExpression).type_expr);
 		case .ARRAY_TYPE: {

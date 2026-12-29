@@ -230,6 +230,17 @@ fn address_ufcs_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	return addressable;
 }
 
+// The declaration named by the receiver of `f::attribute()`, null if it is not a function.
+fn reflected_function(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, receiver : *Expression) : ?*FunctionExpression {
+	if receiver.kind == .IDENTIFIER {
+		const name = cast(receiver, IdentifierExpression).base.token.value;
+		if const local = find_local(ctx, name) { return local.function; }
+	}
+	const ref = resolve_symbol_expr(c, unit, receiver);
+	if not symbol_found(ref) { return null; }
+	return as_function_expression(symbol_of(ref));
+}
+
 fn check_attribute_call(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression) : ?*Expression {
 	if check_type_member_expr(c, unit, ctx, call.callee) == null { return null; }
 	if call.args.size != 1 { return error_expr(c, call.base.token, "::attribute expects exactly one type argument"); }
@@ -239,6 +250,8 @@ fn check_attribute_call(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext
 	var attribute_type = no_type();
 	if value.kind == .TYPE { attribute_type = value.value_type; }
 	const reflected = attribute_type else return error_expr(c, argument.token, "::attribute argument must be a compile-time type");
+	const member = cast(call.callee, TypeMemberExpression);
+	member.reflected_function = reflected_function(c, unit, ctx, member.expression);
 	call.base.resolved_type = get_nullable_type(c, reflected);
 	call.base.eval_stage = .COMPTIME_ONLY;
 	return cast(call, Expression);

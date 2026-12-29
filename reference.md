@@ -402,6 +402,13 @@ to a type:
 struct Foo {}
 ```
 
+to a function (`fn` or `export fn`, not a templated one, a `coro` or an `extern fn`):
+
+```cpp
+#[command_attr {"quit"}]
+fn quit(console : *Console) : void {}
+```
+
 or to a field:
 
 ```cpp
@@ -3290,6 +3297,7 @@ A `type` value exposes its structure through members accessed with `::`. A value
 | `t::ret` | `type` | `.Fn` |
 | `t::attribute(attr_type)` | `?attr_type` | every type |
 | `t::targets` | sequence of annotated types (`[]type`) | `.Struct` |
+| `t::functions` | annotated functions, only for `unroll for` | `.Struct` |
 
 ```cpp
 comptime k = i32::kind;       // .I32
@@ -3317,6 +3325,17 @@ comptime value_fields = v::fields;                   // same as typeof(v)::field
 - `t::params` is the [reflection sequence](#reflection-sequences) of a `.Fn` type's parameter descriptors, in declaration order; `t::ret` is its return type, named `ret` rather than `return` to avoid the keyword. Each descriptor is an ordinary compile-time struct with `.name` and `.type` members; `.name` is a compile-time `[]const u8` and is `""` for unnamed parameters.
 - `t::attribute(attr_type)` looks up the first attribute on `t` whose declaration type is `attr_type`, returning its value as `?attr_type`. It returns `null` when no matching attribute is attached. The argument must be a compile-time type value and the result is compile-time only.
 - `t::targets` is the [reflection sequence](#reflection-sequences) (`[]type`) of all struct types across all loaded units in the program that carry an attribute of type `t`. It requires `t` to be a `.Struct` type and is compile-time only.
+- `t::functions` enumerates the functions of all loaded units which carry an attribute of type `t`, in the order of units and declarations. It can only be iterated: `unroll for f in t::functions { ... }` (or `for i, f`). Functions have different signatures, so there is no slice of them, it cannot be bound, indexed or measured. In each copy of the body `f` is a compile-time function value, `f(...)` calls it, and `f::attribute(a)` returns its attribute. Private functions are included.
+
+```cpp
+unroll for f in command_attr::functions {
+	comptime found = f::attribute(command_attr);
+	const attribute = found else return;
+	register(attribute.name, f);
+}
+```
+
+`::attribute` also accepts the name of a function, `quit::attribute(command_attr)`. A function value stored in a variable has no attributes.
 
 All type members are compile-time only. A concrete type receiver is checked immediately. A generic receiver such as an uninstantiated `$T` defers the access as a compile-time constraint until the template is instantiated. A value receiver uses its statically known type, including any flow typing in effect at the access site. Type members are not operators or functions - like any member access they cannot be taken as a value on their own, only applied to a type or value receiver.
 
@@ -4037,7 +4056,7 @@ core:vec3: line 28, column 14: Arithmetic operands must have the same type
 	- the attribute metadata is also exposed to C++ so native code can consume it
 	- a string payload such as `#"min = 32, max = 52"` was rejected because typos and malformed values are unchecked
 	- an array of primitive key/value pairs was rejected because names remain unchecked and user-defined structured values such as `#[range {0, 10}]` do not fit naturally
-	- function attributes were rejected because a function such as `fn min_attr(i : i32) : void {}` has no meaningful execution semantics in an attribute position
+	- using a function as an attribute was rejected because a function such as `fn min_attr(i : i32) : void {}` has no meaningful execution semantics in an attribute position
 	- Rust-style macros were rejected as a new, complex macro system with the disadvantages of the other approaches
 	- C#-style attributes were rejected because they require a base class, while Evox has no inheritance
 	- sidecar declarations were rejected because they require more code and make associating metadata with the intended type error-prone

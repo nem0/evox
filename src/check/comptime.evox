@@ -509,16 +509,16 @@ fn eval_attribute_call(c : *Checker, unit : *Unit, call : *CallExpression, ctx :
 	zero_bytes(bytes, 1 + payload_size);
 
 	const reflected = member.reflected_type else return no_value();
-	if reflected.kind == .STRUCT {
-		const declaration = cast(reflected, StructResolvedType).decl;
-		if const attributes = declaration.attributes {
-			for i in 0..attributes.size {
-				const attribute = attributes.at(i);
-				if not types_equal(attribute.resolved_type, result_inner) { continue; }
-				bytes.* = 1;
-				if const attribute_bytes = attribute.comptime_bytes { copy_bytes(offset_of(bytes, 1), attribute_bytes, attribute.comptime_byte_size); }
-				break;
-			}
+	var declared : ?*List(Attribute) = null;
+	if const function = member.reflected_function { declared = function.attributes; }
+	else if reflected.kind == .STRUCT { declared = cast(reflected, StructResolvedType).decl.attributes; }
+	if const attributes = declared {
+		for i in 0..attributes.size {
+			const attribute = attributes.at(i);
+			if not types_equal(attribute.resolved_type, result_inner) { continue; }
+			bytes.* = 1;
+			if const attribute_bytes = attribute.comptime_bytes { copy_bytes(offset_of(bytes, 1), attribute_bytes, attribute.comptime_byte_size); }
+			break;
 		}
 	}
 	return value_of(result_type, bytes);

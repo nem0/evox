@@ -205,7 +205,7 @@ fn is_c_abi_compatible_field_type(t : *ResolvedType) : bool {
 	}
 }
 
-fn resolve_attributes(c : *Checker, unit : *Unit, optional : ?*List(Attribute)) : bool {
+pub fn resolve_attributes(c : *Checker, unit : *Unit, optional : ?*List(Attribute)) : bool {
 	var attributes = optional else return true;
 	for i in 0..attributes.size {
 		const attribute = attributes.at(i);
