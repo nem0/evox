@@ -895,6 +895,27 @@ fn main() : void {
 }
 	");
 
+	// a bound used at a wider type than its own keeps its sign
+	returns("IntrospectionSignedMinKeepsSignWhenWidened", "
+fn wide(value : i64) : i64 { return value; }
+fn main() : i32 {
+	var passed : i32 = 0;
+	const v1 = wide(i8::min as i64);
+	if v1 == -128 { passed += 1; }
+	const v2 = wide(i8::min);
+	if v2 == -128 { passed += 2; }
+	const v4 = wide(i16::min as i64);
+	if v4 == -32768 { passed += 4; }
+	const v8 = wide(i16::min);
+	if v8 == -32768 { passed += 8; }
+	const v16 = wide(i32::min as i64);
+	if v16 == -2147483648 { passed += 16; }
+	const v32 = wide(i32::min);
+	if v32 == -2147483648 { passed += 32; }
+	return passed;
+}
+	", "main", 63);
+
 	returns("IntrospectionNamesSelectUnrolledBranchWithSliceEquality", "
 struct S { hp : i32; mana : i32; }
 
