@@ -1172,6 +1172,15 @@ fn eval_aggregate(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Functi
 	return value_of(t, data);
 }
 
+// A type which is only referred to, so a struct named here does not need its fields yet.
+fn eval_referenced_type(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ?*ResolvedType {
+	const by_reference = c.by_reference;
+	// only a name, anything computed may need the fields of the structs it uses
+	c.by_reference = expr.kind == .IDENTIFIER or expr.kind == .MEMBER;
+	defer c.by_reference = by_reference;
+	return eval_type_in(c, unit, expr, ctx, bindings, frame);
+}
+
 fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ComptimeValue {
 	const arena = c.work_arena;
 	match expr.kind {
@@ -1185,10 +1194,10 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			}
 			for i in 0..ft.params.size {
 				const param = ft.params.at(i);
-				var param_type = eval_type(c, unit, param.type_expr, ctx, bindings) else { return no_value(); };
+				var param_type = eval_referenced_type(c, unit, param.type_expr, ctx, bindings, no_frame()) else { return no_value(); };
 				_ = fn_type.params.push(FunctionResolvedParam { param.name.value, param_type, param.is_comptime });
 			}
-			const returned = eval_type(c, unit, ft.return_type, ctx, bindings) else return no_value();
+			const returned = eval_referenced_type(c, unit, ft.return_type, ctx, bindings, no_frame()) else return no_value();
 			fn_type.return_type = returned;
 			return type_value(as_type(fn_type));
 		case .UNION_TYPE:
@@ -1206,14 +1215,14 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			return type_value(get_union_type(c, members));
 		case .SLICE_TYPE:
 			const st = cast(expr, SliceTypeExpression);
-			var slice_element = eval_type_in(c, unit, st.element_type, ctx, bindings, frame) else { return no_value(); };
+			var slice_element = eval_referenced_type(c, unit, st.element_type, ctx, bindings, frame) else { return no_value(); };
 			return type_value(get_slice_type(c, slice_element, st.is_const));
 		case .NULLABLE_TYPE:
 			var nullable_inner = eval_type_in(c, unit, cast(expr, NullableTypeExpression).inner, ctx, bindings, frame) else { return no_value(); };
 			return type_value(get_nullable_type(c, nullable_inner));
 		case .POINTER_TYPE:
 			const pt = cast(expr, PointerTypeExpression);
-			var pointee = eval_type_in(c, unit, pt.inner, ctx, bindings, frame) else { return no_value(); };
+			var pointee = eval_referenced_type(c, unit, pt.inner, ctx, bindings, frame) else { return no_value(); };
 			return type_value(get_pointer_type(c, pointee, pt.is_const));
 		case .TUPLE_TYPE:
 			const tt = cast(expr, TupleTypeExpression);

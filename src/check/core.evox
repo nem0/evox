@@ -23,6 +23,13 @@ import "call"
 import "stmt"
 import "coro"
 
+// A struct which a `def` refers to without needing its content, the fields are checked after it.
+pub struct DeferredStruct {
+	unit : *Unit;
+	sym : *Symbol;
+	next : ?*DeferredStruct;
+}
+
 pub struct Checker {
 	module : *Module;
 	out : Output;
@@ -64,6 +71,10 @@ pub struct Checker {
 	waiting_on : ?*PendingWork;
 	coro_locals : ?*CoroLocalMap;
 	import_resolver : ?*ImportResolver;
+	value_depth : i32;      // `def`s of values or types being checked, one inside another
+	by_reference : bool;    // the name being evaluated is behind a pointer, a slice or in a signature
+	declare_struct : bool;  // the struct being checked is only declared
+	deferred : ?*DeferredStruct;
 }
 
 // Whether `owner` waits, maybe through others, for `c`: waiting for it would never end.
@@ -380,6 +391,10 @@ pub fn init_checker(c : *Checker, module : *Module, host : *ex_host) : void {
 	c.shared_lock = null;
 	c.lock_depth = 0;
 	c.defer_function_bodies = false;
+	c.value_depth = 0;
+	c.by_reference = false;
+	c.declare_struct = false;
+	c.deferred = null;
 	c.waiting_on = null;
 	c.coro_locals = null;
 	c.import_resolver = null;

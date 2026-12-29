@@ -701,6 +701,13 @@ fn check_comptime_struct_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : boo
 	const st_type = new_struct_type(unit.arena);
 	st_type.decl = st;
 	sym.resolved_type = make_meta(unit.arena, as_type(st_type));
+	if c.declare_struct {
+		const memory = unit.arena.allocate(unit.arena.user_data, sizeof(DeferredStruct), alignof(DeferredStruct));
+		const deferred = from_cptr(memory, DeferredStruct);
+		deferred.* = DeferredStruct { unit, sym, c.deferred };
+		c.deferred = deferred;
+		return true;
+	}
 	return resolve_struct_fields(c, unit, sym, st, st_type);
 }
 

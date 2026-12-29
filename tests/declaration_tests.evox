@@ -38,6 +38,51 @@ fn bad() : i32 {
 }
 
 pub fn declaration_tests() : void {
+	returns("FunctionTypeAliasBeforeTheStructItPointsTo", "
+def Callback = fn(s : *S) : i32;
+struct S { callback : Callback; value : i32; }
+fn get(s : *S) : i32 { return s.value; }
+
+fn main() : i32 {
+	var s = S { get, 7 };
+	return s.callback(&s);
+}
+	", "main", 7);
+	returns("FunctionTypeAliasAfterTheStructWhichUsesIt", "
+struct S { callback : Callback; value : i32; }
+def Callback = fn(s : *S) : i32;
+fn get(s : *S) : i32 { return s.value; }
+
+fn main() : i32 {
+	var s = S { get, 7 };
+	return s.callback(&s);
+}
+	", "main", 7);
+	compiles("PointerAndSliceAliasesBeforeTheStruct", "
+def Pointer = *S;
+def Slice = []S;
+struct S { next : ?Pointer; children : Slice; }
+fn main() : void {}
+	");
+	compiles("FunctionTypeAliasWithStructByValueBeforeIt", "
+def Make = fn(s : S) : S;
+struct S { make : ?Make; }
+fn main() : void {}
+	");
+	returns("DeferredStructIsCompletedWhenItsSizeIsNeeded", "
+def Pair = tuple { *S, [sizeof(S)]u8 };
+struct S { a : i32; b : i32; }
+fn main() : i32 {
+	var bytes : Pair = undefined;
+	return bytes[1].length as i32;
+}
+	", "main", 8);
+	rejects("ByValueFieldThroughAliasStillRecursive", "
+def A = [2]S;
+struct S { a : A; }
+fn main() : void {}
+	");
+
 	compiles("ExternStructDeclarationCompiles", "
 extern struct Vec2 {
 	x : f32;

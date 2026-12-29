@@ -295,8 +295,52 @@ fn fail_symbol(sym : *Symbol) : bool {
 	return false;
 }
 
+fn resolve_deferred(c : *Checker, deferred : *DeferredStruct) : bool {
+	const sym = deferred.sym;
+	const st = cast(expression_of(sym), StructExpression);
+	const st_type = cast(cast(sym.resolved_type, MetaType).inner, StructResolvedType);
+	const by_reference = c.by_reference;
+	c.by_reference = false;
+	defer c.by_reference = by_reference;
+	// uses of the struct inside its fields are recursive ones
+	sym.check_state = .CHECKING;
+	if not resolve_struct_fields(c, deferred.unit, sym, st, st_type) { return fail_symbol(sym); }
+	sym.check_state = .CHECKED;
+	return true;
+}
+
+// Checks the fields of `sym` now if they were deferred, something needs them.
+fn complete_struct(c : *Checker, sym : *Symbol) : bool {
+	var previous : ?*DeferredStruct = null;
+	var next = c.deferred;
+	while true {
+		const deferred = next else return true;
+		if deferred.sym == sym {
+			if const before = previous { before.next = deferred.next; }
+			else { c.deferred = deferred.next; }
+			return resolve_deferred(c, deferred);
+		}
+		previous = deferred;
+		next = deferred.next;
+	}
+	return true;
+}
+
+fn complete_deferred_structs(c : *Checker) : bool {
+	var ok = true;
+	while true {
+		const deferred = c.deferred else break;
+		c.deferred = deferred.next;
+		if not resolve_deferred(c, deferred) { ok = false; }
+	}
+	return ok;
+}
+
 pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
-	if sym.check_state == .CHECKED { return true; }
+	if sym.check_state == .CHECKED {
+		if c.deferred != null and not c.by_reference { return complete_struct(c, sym); }
+		return true;
+	}
 	if sym.check_state == .FAILED { return false; }
 	// A declaration is checked on first use, which can be inside a speculative (suppressed)
 	// check. Its failure is cached and never reported again, so report it right away.
@@ -334,13 +378,37 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 		}
 	}
 
+	var is_value = false;
+	var is_struct = false;
+	var is_alias = false; // another name of a type, `def B = A;`
+	if const expression = sym.expression {
+		match expression.kind {
+			case .FUNCTION, .ENUM, .INTERFACE: {}
+			case .STRUCT: is_struct = true;
+			case:
+				is_value = sym.kind == .COMPTIME;
+				is_alias = expression.kind == .IDENTIFIER or expression.kind == .MEMBER;
+		}
+	}
+	const by_reference = c.by_reference;
+	const declare_struct = c.declare_struct;
+	c.declare_struct = is_struct and by_reference and c.value_depth > 0;
+	c.by_reference = by_reference and is_alias;
+	if is_value { c.value_depth += 1; }
+
 	var checked = false;
 	if sym.kind == .COMPTIME { checked = check_comptime_symbol(c, unit, sym); }
 	else { checked = check_runtime_symbol(c, unit, sym); }
-	if not checked { return fail_symbol(sym); }
 
-	sym.check_state = .CHECKED;
-	return true;
+	c.by_reference = by_reference;
+	c.declare_struct = declare_struct;
+	if checked { sym.check_state = .CHECKED; }
+	else { _ = fail_symbol(sym); }
+	if is_value {
+		c.value_depth -= 1;
+		if c.value_depth == 0 and not complete_deferred_structs(c) { return false; }
+	}
+	return checked;
 }
 
 // The standard library is in std/, built into the compiler.
