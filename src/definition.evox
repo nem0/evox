@@ -44,13 +44,25 @@ fn declaration_of(q : *DefinitionQuery, optional : ?*Symbol, usage : Token) : vo
 	if const symbol = optional { set_target(q, usage, symbol.token, symbol.name.length as u32); }
 }
 
+fn is_instance_of(instance : *FunctionExpression, template : *Expression) : bool {
+	if template.kind != .FUNCTION { return false; }
+	const function = cast(template, FunctionExpression);
+	for i in 0..function.template_function_instances.size {
+		const specialized = function.template_function_instances.at(i).instance else continue;
+		if specialized == instance { return true; }
+	}
+	return false;
+}
+
+// the declaration of `function`, a generic one if `function` is its instance
 fn owner_symbol(q : *DefinitionQuery, optional : ?*FunctionExpression) : ?*Symbol {
 	var function = optional else return null;
 	for u in 0..q.module.units.size {
 		const unit = q.module.units.get(u);
 		for i in 0..unit.symbols.size {
 			const s = unit.symbols.at(i);
-			if s.expression != null and expression_of(s) == cast(function, Expression) { return s; }
+			if s.expression == null { continue; }
+			if expression_of(s) == cast(function, Expression) or is_instance_of(function, expression_of(s)) { return s; }
 		}
 	}
 	return null;

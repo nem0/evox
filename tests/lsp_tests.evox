@@ -181,6 +181,13 @@ pub fn lsp_tests() : void {
 	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":26}");
 	lsp_said(&server, "LspDefinitionInImport", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":12}}}");
 
+	// a call of a generic function has an instance of it as the callee
+	lsp_change(&server, util, "pub struct S { x : i32; }\npub fn first(s : *S, v : *$T) : i32 { return s.x; }");
+	lsp_change(&server, main, "import \"util\" as u\nfn main(p : *u.S) : i32 { return p.first(p); }");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":35}");
+	lsp_said(&server, "LspDefinitionOfGenericMethod", "util.evox\",\"range\":{\"start\":{\"line\":1,\"character\":7},\"end\":{\"line\":1,\"character\":12}}}");
+	lsp_change(&server, util, "pub fn twice(v : i32) : i32 { return v * 2; }");
+
 	// the column is in UTF-16 units: each of the two emojis is two units and four bytes
 	lsp_change(&server, main, "fn main() : void { const s = \"😀😀\"; const b : bool = s; }");
 	lsp_said(&server, "LspColumnsAreUtf16", "\"start\":{\"line\":0,\"character\":37}");
