@@ -100,6 +100,8 @@ pub fn clone_function(c : *Checker, unit : *Unit, source : *FunctionExpression, 
 	function.library = source.library;
 	function.instances_by_args = zero;
 	function.body_check = zero;
+	function.body_checked = false;
+	function.body_failed = false;
 	function.is_export = source.is_export;
 	function.is_template = source.is_template;
 	function.is_variadic = source.is_variadic;

@@ -165,6 +165,8 @@ fn new_function(p : *Parser) : *FunctionExpression {
 	function.library = "";
 	function.instances_by_args = zero;
 	function.body_check = zero;
+	function.body_checked = false;
+	function.body_failed = false;
 	return function;
 }
 

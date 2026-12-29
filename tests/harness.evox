@@ -16,6 +16,8 @@ pub var print_diagnostics : bool = true;
 // optimize the bytecode of the next compiled source
 var optimize : bool = false;
 pub var target_os : i32 = 0;
+// type check the next compiled source as with multiple workers, which defers function bodies
+pub var parallel : bool = false;
 pub var current_test : []const u8 = "";
 
 extern fn AddVectoredExceptionHandler(first : u32, handler : cptr) : cptr;
@@ -98,12 +100,22 @@ pub struct Compiled {
 	checked : bool;
 }
 
+// runs the tasks one by one, so the order is the same every time
+export fn test_parallel_for(userdata : cptr, count : u32, task : cptr, task_userdata : cptr) : void {
+	const run = task as extern fn(cptr, u32, u32) : void;
+	for i in 0..count { run(task_userdata, i, 0); }
+}
+
 pub fn compile(c : *Compiled, name : []const u8, source : []const u8) : void {
 	current_test = name;
 	diagnostics_length = 0;
 	c.host = zero;
 	ex_default_arena_create(&c.host.arena);
 	c.host.print = (test_print as cptr) as extern fn(cptr, ex_string_view) : void;
+	if parallel {
+		c.host.parallel_for = (test_parallel_for as cptr) as extern fn(cptr, u32, cptr, cptr) : void;
+		c.host.max_workers = 2;
+	}
 	c.module = ex_module_create(&c.host);
 	c.bytecode = null;
 	c.checked = false;
@@ -125,6 +137,7 @@ pub fn destroy(c : *Compiled) : void {
 	ex_default_arena_destroy(&c.host.arena);
 	file_count = 0;
 	target_os = 0;
+	parallel = false;
 }
 
 // `source` has to compile

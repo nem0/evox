@@ -818,14 +818,6 @@ fn promote_template_instances(unit : *Unit) : void {
 	}
 }
 
-fn unit_has_templates(unit : *Unit) : bool {
-	for i in 0..unit.symbols.size {
-		const expression = expression_of_kind(unit.symbols.at(i), .FUNCTION) else continue;
-		if cast(expression, FunctionExpression).is_template { return true; }
-	}
-	return false;
-}
-
 fn check_unit_function_bodies(c : *Checker, unit : *Unit) : bool {
 	var ok = true;
 	for i in 0..unit.symbols.size {
@@ -833,7 +825,7 @@ fn check_unit_function_bodies(c : *Checker, unit : *Unit) : bool {
 		const expression = expression_of_kind(sym, .FUNCTION) else continue;
 		const function = cast(expression, FunctionExpression);
 		if function.is_template or function.body == null { continue; }
-		if not check_function_body(c, unit, function) {
+		if not ensure_body_checked(c, unit, function) {
 			ok = false;
 			if c.out.error_count >= MAX_ERRORS { break; }
 		}
@@ -858,7 +850,6 @@ export fn ex_self_locked_arena_alloc(user_data : cptr, size : u64, align : u64) 
 
 struct CheckParallelCtx {
 	units : **Unit;
-	has_templates : *u8;
 	workers : *Checker;
 	worker_count : u32;
 	ok : *u8;
@@ -870,10 +861,6 @@ export fn ex_self_typecheck_unit_task(ud : cptr, index : u32, worker_idx : u32) 
 	const unit = raw_element_at(ctx.units as cptr, index, *Unit).*;
 	const w = worker_idx < ctx.worker_count ? worker_idx : 0;
 	const local_c = raw_element_at(ctx.workers as cptr, w, Checker);
-	// Template-defining units keep their dedicated locked arena; others use the worker's arena.
-	if raw_element_at(ctx.has_templates as cptr, index, u8).* == 0 {
-		unit.arena = local_c.work_arena;
-	}
 	const passed = check_unit_function_bodies(local_c, unit);
 	raw_element_at(ctx.ok as cptr, index, u8).* = passed ? 1 as u8 : 0 as u8;
 	raw_element_at(ctx.aborted as cptr, index, u8).* = local_c.comptime_aborted ? 1 as u8 : 0 as u8;
@@ -935,9 +922,9 @@ pub fn typecheck_units(c : *Checker) : bool {
 		c.defer_function_bodies = false;
 		if not phase2a_ok { return false; }
 
-		// Pre-build symbol and lookup tables so Phase 2b lookups are read-only. Give template-defining
-		// units a dedicated locked arena so they can be checked in parallel while other units instantiate
-		// their templates.
+		// Pre-build symbol and lookup tables so Phase 2b lookups are read-only. Give every unit a
+		// dedicated locked arena: other workers allocate in it too, when they instantiate its templates
+		// or check a body which they run at compile time.
 		var parallel_units : Vec(*Unit) = undefined;
 		parallel_units.init_cap(c.module.arena, c.module.units.size);
 		var locked_arenas : Vec(*LockedArena) = undefined;
@@ -948,19 +935,17 @@ pub fn typecheck_units(c : *Checker) : bool {
 			const unit = c.module.units.get(u);
 			ensure_symbol_table(unit);
 			ensure_lookup_table(unit);
-			if unit_has_templates(unit) {
-				var wa : ex_arena = undefined;
-				ex_default_arena_create(&wa);
-				const inner = c.module.worker_arenas.push(wa);
-				const la = alloc_zeroed(c.module.arena, LockedArena);
-				la.inner = inner;
-				la.unit = unit;
-				la.arena.allocate = (ex_self_locked_arena_alloc as cptr) as extern fn(cptr, u64, u64) : cptr;
-				la.arena.restore = null;
-				la.arena.user_data = la as cptr;
-				unit.arena = &la.arena;
-				_ = locked_arenas.push(la);
-			}
+			var wa : ex_arena = undefined;
+			ex_default_arena_create(&wa);
+			const inner = c.module.worker_arenas.push(wa);
+			const la = alloc_zeroed(c.module.arena, LockedArena);
+			la.inner = inner;
+			la.unit = unit;
+			la.arena.allocate = (ex_self_locked_arena_alloc as cptr) as extern fn(cptr, u64, u64) : cptr;
+			la.arena.restore = null;
+			la.arena.user_data = la as cptr;
+			unit.arena = &la.arena;
+			_ = locked_arenas.push(la);
 			_ = parallel_units.push(unit);
 		}
 
@@ -974,10 +959,6 @@ pub fn typecheck_units(c : *Checker) : bool {
 					parallel_units.at(j).* = tmp;
 					j -= 1;
 				}
-			}
-			const tmpl_flags = c.module.arena.allocate(c.module.arena.user_data, parallel_units.size as u64, 1);
-			for i in 0..parallel_units.size {
-				raw_element_at(tmpl_flags, i, u8).* = unit_has_templates(parallel_units.get(i)) ? 1 as u8 : 0 as u8;
 			}
 			const base_arena_idx = c.module.worker_arenas.size;
 			for wi in 0..worker_count {
@@ -1003,7 +984,6 @@ pub fn typecheck_units(c : *Checker) : bool {
 			const aborted_mem = c.module.arena.allocate(c.module.arena.user_data, parallel_units.size as u64, 1);
 			var ctx = CheckParallelCtx {
 				from_cptr(parallel_units.data, *Unit),
-				from_cptr(tmpl_flags, u8),
 				from_cptr(workers_mem, Checker),
 				worker_count,
 				from_cptr(ok_mem, u8),

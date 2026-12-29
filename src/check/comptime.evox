@@ -556,7 +556,12 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 	}
 	if function.is_extern { return no_value(); }
 	var function_body = function.body else return no_value();
-	wait_for_work(c, &function.body_check); // the body is run here
+	// the body is run here, so it must be checked
+	if function == decl and (c.defer_function_bodies or c.shared_lock != null) {
+		if not ensure_body_checked(c, owner_of(ref), function) { return no_value(); }
+	} else {
+		wait_for_work(c, &function.body_check);
+	}
 
 	// Fast path: nullary function whose body is a single `return <expr>`.
 	if call.args.size == 0 {
@@ -590,7 +595,8 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 
 	if c.interpreter_depth == 0 { c.loop_steps = 0; }
 	c.interpreter_depth += 1;
-	const result = eval_statement(c, unit, function_body, callee_frame);
+	// names in the body are those of the unit which declares the function
+	const result = eval_statement(c, owner_of(ref), function_body, callee_frame);
 	c.interpreter_depth -= 1;
 	if result.kind == .TYPE and is_resolved(result.value_type) {
 		lock_shared(c);

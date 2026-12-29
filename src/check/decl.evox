@@ -462,6 +462,31 @@ fn find_instance(c : *Checker, function : *FunctionExpression, bindings : *Templ
 	return null;
 }
 
+// Checks a body which may not be checked yet: bodies are checked after the declarations when there
+// are multiple workers, and both those and comptime calls need them. Whoever comes first does it,
+// the others wait. False if the body is not valid.
+pub fn ensure_body_checked(c : *Checker, unit : *Unit, function : *FunctionExpression) : bool {
+	lock_shared(c);
+	if function.body_checked {
+		unlock_shared(c);
+		// returns right away for a recursive call
+		wait_for_work(c, &function.body_check);
+		return not function.body_failed;
+	}
+	function.body_checked = true;
+	start_work(c, &function.body_check);
+	unlock_shared(c);
+
+	// The failure is cached, so diagnostics are on even during a speculative check.
+	const previous_suppress = c.suppress_errors;
+	c.suppress_errors = 0;
+	defer c.suppress_errors = previous_suppress;
+	const passed = check_function_body(c, unit, function);
+	function.body_failed = not passed;
+	finish_work(c, &function.body_check);
+	return passed;
+}
+
 pub fn instantiate_function_template(c : *Checker, unit : *Unit, function : *FunctionExpression, bindings : *TemplateBindings) : ?*FunctionExpression {
 	var args_hash : u64 = 0;
 	for i in 0..bindings.values.size { args_hash = hash_mix(args_hash, comptime_value_hash(bindings.values.at(i).arg)); }

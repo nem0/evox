@@ -568,7 +568,9 @@ pub struct FunctionExpression {
 	is_variadic : bool;
 	template_function_instances : List(TemplateFunctionInstance);
 	instances_by_args : InstanceMap;
-	body_check : PendingWork; // of a template instance
+	body_check : PendingWork; // of a template instance, or of a deferred body
+	body_checked : bool;      // a deferred body was checked, or is being checked
+	body_failed : bool;
 	bytecode_index : u32;
 	library : []const u8; // `extern "user32.dll" fn`, else empty
 	is_coro : bool;

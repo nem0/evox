@@ -1034,6 +1034,9 @@ fn main() : i32 {
 	end();
 	begin("LocalIndexNotClobberedByImportedFunction");
 		t_LocalIndexNotClobberedByImportedFunction();
+	t_ImportedComptimeCallSeesItsUnit();
+	t_ComptimeCallOfDeferredBodyInDeclaration();
+	t_ComptimeCallOfDeferredBodyInBody();
 		t_StaticLibraryPath();
 	end();
 	begin("CoreMathImportRuntime");
@@ -1234,6 +1237,66 @@ fn t_StaticLibraryPath() : void {
 }
 
 extern fn remove(path : cptr) : i32;
+
+fn t_ImportedComptimeCallSeesItsUnit() : void {
+	file("lib", "
+def SEED = 40;
+fn add(n : i32) : i32 { return n + SEED; }
+pub fn make(n : i32) : i32 { return add(n); }
+	");
+	returns("ImportedComptimeCallSeesItsUnit", "
+import \"lib\" as lib
+
+def VALUE = lib.make(2);
+
+fn main() : i32 { return VALUE; }
+	", "main", 42);
+}
+
+// More than four units, so that the bodies are checked after the declarations. A comptime call must
+// not run a body which is not checked yet.
+fn deferredBodyUnits() : void {
+	file("leaf", "");
+	file("inner", "import \"leaf\"");
+	file("middle", "import \"inner\"");
+	file("lib", "
+import \"middle\" as middle
+
+pub fn make(n : i32) : i32 {
+	var result = 0;
+	for i in 0..n { result += 1; }
+	return result;
+}
+	");
+	parallel = true;
+}
+
+fn t_ComptimeCallOfDeferredBodyInDeclaration() : void {
+	deferredBodyUnits();
+	returns("ComptimeCallOfDeferredBodyInDeclaration", "
+import \"lib\" as lib
+
+def VALUE = lib.make(42);
+
+fn main() : i32 { return VALUE; }
+	", "main", 42);
+}
+
+// this unit has more symbols than lib, so its bodies are checked first
+fn t_ComptimeCallOfDeferredBodyInBody() : void {
+	deferredBodyUnits();
+	returns("ComptimeCallOfDeferredBodyInBody", "
+import \"lib\" as lib
+
+fn a() : void {}
+fn b() : void {}
+
+fn main() : i32 {
+	def VALUE = lib.make(42);
+	return VALUE;
+}
+	", "main", 42);
+}
 
 fn t_OnlyDeclarationsCanBePub() : void {
 	print_diagnostics = false;
