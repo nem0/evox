@@ -175,6 +175,8 @@ fn eval_sequence_for(c : *Checker, unit : *Unit, fs : *ForStatement, frame : *Co
 }
 
 fn eval_for(c : *Checker, unit : *Unit, fs : *ForStatement, frame : *ComptimeFrame) : ComptimeValue {
+	// the checker already replaced the body of such an `unroll for` by a copy for each iteration
+	if fs.is_expanded { return eval_statement(c, unit, cast(fs.body, Statement), frame); }
 	// Array/slice unroll loops use the resolved source literal.
 	var end_node = fs.end else return eval_sequence_for(c, unit, fs, frame);
 	const begin = evaluate(c, unit, fs.begin, frame);

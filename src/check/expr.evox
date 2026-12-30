@@ -98,13 +98,17 @@ pub fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckC
 			return expr;
 		case .LENGTH:
 			if t.kind != .ARRAY { return error_expr(c, expr.token, "::length requires an array type"); }
-			return resolved(expr, primitive(c, .UNTYPED_INT), .COMPTIME_VALUE);
+			_ = resolved(expr, primitive(c, .UNTYPED_INT), .COMPTIME_VALUE);
+			fold_into(c, unit, expr, ctx);
+			return expr;
 		case .MAX, .MIN:
 			if not is_numeric_type(t) and t.kind != .BYTE {
 				return error_expr(c, expr.token, member.member == .MIN ? "::min requires a numeric type" : "::max requires a numeric type");
 			}
 			const bound_kind = is_float_type(t) ? TypeKind.UNTYPED_FLOAT : TypeKind.UNTYPED_INT;
-			return resolved(expr, primitive(c, bound_kind), .COMPTIME_VALUE);
+			_ = resolved(expr, primitive(c, bound_kind), .COMPTIME_VALUE);
+			fold_into(c, unit, expr, ctx);
+			return expr;
 		// The call checker validates the argument and supplies the nullable result type.
 		case .ATTRIBUTE: return expr;
 		case .RET:
