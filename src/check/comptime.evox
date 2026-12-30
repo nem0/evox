@@ -592,6 +592,11 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 		}
 		return no_value();
 	}
+	// a type such as `Array(i32)` is only evaluated here, go-to-definition needs the symbol
+	if call.callee.kind == .IDENTIFIER {
+		const callee = cast(call.callee, IdentifierExpression);
+		callee.symbol = symbol_of(ref);
+	}
 	var decl = as_function_expression(ref.symbol) else { return no_value(); };
 	var function = decl;
 	if const resolved = call.resolved_fn { function = resolved; }

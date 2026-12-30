@@ -68,6 +68,28 @@ fn owner_symbol(q : *DefinitionQuery, optional : ?*FunctionExpression) : ?*Symbo
 	return null;
 }
 
+// A generic function is checked only as its instances, so a call written in it, such as the type
+// `List($T)` of a parameter, has no symbol. It is looked up here by name.
+fn visit_unchecked_callee(q : *DefinitionQuery, callee : *IdentifierExpression) : void {
+	if callee.symbol != null or callee.declaration_token != null or callee.resolved_fn != null { return; }
+	const token = callee.base.token;
+	if not covers(q, token) { return; }
+	const unit = q.module.units.get(q.unit_index as i32);
+	for i in 0..unit.symbols.size {
+		const s = unit.symbols.at(i);
+		if s.name == token.value { declaration_of(q, s, token); return; }
+	}
+	for i in 0..unit.imports.size {
+		const imp = unit.imports.at(i);
+		if imp.alias.length > 0 { continue; }
+		const imported = imp.unit else continue;
+		for k in 0..imported.symbols.size {
+			const s = imported.symbols.at(k);
+			if s.name == token.value and not s.is_private { declaration_of(q, s, token); return; }
+		}
+	}
+}
+
 fn strip_indirection(type_ : *ResolvedType) : *ResolvedType {
 	var t = type_;
 	while is_resolved(t) and (t.kind == .POINTER or t.kind == .NULLABLE) {
@@ -179,6 +201,7 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 					declaration_of(q, owner_symbol(q, function), m.name);
 				}
 			}
+			if x.callee.kind == .IDENTIFIER { visit_unchecked_callee(q, cast(x.callee, IdentifierExpression)); }
 			visit_expression(q, x.callee);
 			visit_expressions(q, &x.args);
 		}
@@ -384,6 +407,8 @@ pub fn find_definition(module : *Module, source_name : []const u8, line : u32, c
 			const s = unit.symbols.at(i);
 			set_target(&q, s.token, s.token, s.name.length as u32);
 			visit_expression(&q, s.expression);
+			// the written type of a global
+			visit_optional(&q, s.type_expr);
 			// functions and types were visited with the list above
 			if const expression = s.expression {
 				match expression.kind {

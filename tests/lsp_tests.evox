@@ -193,6 +193,23 @@ pub fn lsp_tests() : void {
 	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":27}");
 	lsp_said(&server, "LspDefinitionInInterface", "main.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}}}");
 
+	// a generic type in the type of a field
+	lsp_change(&server, util, "pub fn List(T : comptime type) : type { return struct { item : T; }; }");
+	lsp_change(&server, main, "import \"util\"\nstruct S { items : List(i32); }");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":20}");
+	lsp_said(&server, "LspDefinitionOfGenericType", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":11}}}");
+
+	// and of a global
+	lsp_change(&server, main, "import \"util\"\nvar g : List(i32) = zero;");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":9}");
+	lsp_said(&server, "LspDefinitionOfGlobalType", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":11}}}");
+
+	// and of a parameter of a generic function, which is not checked itself
+	lsp_change(&server, main, "import \"util\"\nfn f(a : *List($T)) : void {}");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":11}");
+	lsp_said(&server, "LspDefinitionInGeneric", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":11}}}");
+	lsp_change(&server, util, "pub fn twice(v : i32) : i32 { return v * 2; }");
+
 	// the column is in UTF-16 units: each of the two emojis is two units and four bytes
 	lsp_change(&server, main, "fn main() : void { const s = \"😀😀\"; const b : bool = s; }");
 	lsp_said(&server, "LspColumnsAreUtf16", "\"start\":{\"line\":0,\"character\":37}");
