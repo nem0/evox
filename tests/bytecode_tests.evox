@@ -20,9 +20,9 @@ fn serialized_strings(source : []const u8) : void {
 	var host : ex_host = undefined;
 	new_host(&host);
 	defer ex_default_arena_destroy(&host.arena);
-	const loaded = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
-	defer ex_bytecode_destroy(loaded);
-	const runtime = ex_runtime_create(loaded, &host, null) else { check(false, "no runtime"); return; };
+	const code = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
+	defer ex_bytecode_destroy(code);
+	const runtime = ex_runtime_create(code, &host, null) else { check(false, "no runtime"); return; };
 	defer ex_runtime_destroy(runtime);
 	const task = ex_task_create(runtime) else { check(false, "no task"); return; };
 	defer ex_task_destroy(task);
@@ -33,16 +33,16 @@ fn serialized_strings(source : []const u8) : void {
 		const begin = text.begin as cptr as u64;
 		const end_address = begin + text.length as u64;
 		var owned = false;
-		const strings = loaded.strings;
+		const strings = code.strings;
 		if const table = strings {
-			for j in 0..loaded.string_count {
+			for j in 0..code.string_count {
 				const entry = raw_element_at(table as cptr, j, ex_string_view);
 				if begin == entry.begin as cptr as u64 and text.length == entry.length { owned = true; }
 			}
 		}
-		if const data = loaded.const_data {
+		if const data = code.const_data {
 			const data_begin = data as cptr as u64;
-			if begin >= data_begin and end_address <= data_begin + loaded.const_data_size as u64 { owned = true; }
+			if begin >= data_begin and end_address <= data_begin + code.const_data_size as u64 { owned = true; }
 		}
 		// check ownership before dereferencing a potentially dangling compiler pointer
 		check(owned, "the string is not owned by the loaded bytecode");
@@ -58,9 +58,9 @@ fn serialized_i32_slices(source : []const u8) : void {
 	var host : ex_host = undefined;
 	new_host(&host);
 	defer ex_default_arena_destroy(&host.arena);
-	const loaded = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
-	defer ex_bytecode_destroy(loaded);
-	const runtime = ex_runtime_create(loaded, &host, null) else { check(false, "no runtime"); return; };
+	const code = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
+	defer ex_bytecode_destroy(code);
+	const runtime = ex_runtime_create(code, &host, null) else { check(false, "no runtime"); return; };
 	defer ex_runtime_destroy(runtime);
 	const task = ex_task_create(runtime) else { check(false, "no task"); return; };
 	defer ex_task_destroy(task);
@@ -732,14 +732,14 @@ fn main() : i32 {
 	var host : ex_host = undefined;
 	new_host(&host);
 	defer ex_default_arena_destroy(&host.arena);
-	const loaded = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
-	defer ex_bytecode_destroy(loaded);
-	check(original.function_count == loaded.function_count, "function count differs");
-	check(original.type_info_count == loaded.type_info_count, "type count differs");
-	check(original.global_size == loaded.global_size, "global size differs");
-	check(original.location_count == loaded.location_count, "location count differs");
+	const code = ex_bytecode_load(&host, image_ptr(), image_size as u64) else { check(false, "cannot load"); return; };
+	defer ex_bytecode_destroy(code);
+	check(original.function_count == code.function_count, "function count differs");
+	check(original.type_info_count == code.type_info_count, "type count differs");
+	check(original.global_size == code.global_size, "global size differs");
+	check(original.location_count == code.location_count, "location count differs");
 	{
-		const runtime = ex_runtime_create(loaded, &host, null) else { check(false, "no runtime"); return; };
+		const runtime = ex_runtime_create(code, &host, null) else { check(false, "no runtime"); return; };
 		defer ex_runtime_destroy(runtime);
 		const task = ex_task_create(runtime) else { check(false, "no task"); return; };
 		defer ex_task_destroy(task);
@@ -747,8 +747,8 @@ fn main() : i32 {
 	}
 	// type metadata, including attribute payloads, survives the round trip
 	var settings : cptr = null;
-	for i in 0..ex_bytecode_type_count(loaded) {
-		const handle = ex_bytecode_type(loaded, i);
+	for i in 0..ex_bytecode_type_count(code) {
+		const handle = ex_bytecode_type(code, i);
 		if type_name_of(handle) == "BytecodeSaveLoadRoundTrip.Settings" { settings = handle; }
 	}
 	check(settings != null, "no Settings type");

@@ -994,6 +994,7 @@ pub fn check_and_lower_coro(c : *Checker, unit : *Unit, function : *FunctionExpr
 			error_format(c, tok, `Parameter {p.name.value} shadows a global symbol`);
 			return false;
 		}
+		if hides_imported_value(c, unit, p.name, p.name.value) { return false; }
 		_ = add_local(ctx, p.name.value, p.resolved_type, true, &p.slot, &p.name);
 	}
 	const body = cast(raw_body, BlockStatement);

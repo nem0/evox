@@ -647,4 +647,173 @@ import \"a\" as x
 
 fn main() : i32 { return 0; }
 	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LocalVarHidesImportedDefFails", "
+import \"a\"
+fn main() : i32 {
+	var LIMIT : i32 = 2;
+	return LIMIT;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LocalConstHidesImportedConstFails", "
+import \"a\"
+fn main() : i32 {
+	const WIDTH : i32 = 5;
+	return WIDTH;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LocalVarHidesImportedVarFails", "
+import \"a\"
+fn main() : i32 {
+	var counter : i32 = 5;
+	return counter;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LocalDefHidesImportedDefFails", "
+import \"a\"
+fn main() : i32 {
+	def LIMIT = 2;
+	return LIMIT;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("ParamHidesImportedDefFails", "
+import \"a\"
+fn f(LIMIT : i32) : i32 { return LIMIT; }
+fn main() : i32 { return f(0); }
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("CoroParamHidesImportedDefFails", "
+import \"a\"
+coro f(LIMIT : i32) yields i32 : void { yield LIMIT; }
+fn main() : i32 {
+	var co = f(1);
+	_ = co;
+	return 0;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LoopVarHidesImportedDefFails", "
+import \"a\"
+fn main() : i32 {
+	for LIMIT in 0..3 { return LIMIT as i32; }
+	return 0;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("LoopKeyHidesImportedDefFails", "
+import \"a\"
+fn main() : i32 {
+	var values : [2]i32 = [1, 2];
+	for LIMIT, v in values[:] { return v; }
+	return 0;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("UnrollVarHidesImportedDefFails", "
+import \"a\"
+fn main() : i32 {
+	unroll for LIMIT in 0..3 { return LIMIT as i32; }
+	return 0;
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	rejects("NullableBindingHidesImportedDefFails", "
+import \"a\"
+fn get() : ?i32 { return 1; }
+fn main() : i32 {
+	if const LIMIT = get() { return LIMIT; }
+	return 0;
+}
+	");
+
+	file("a", "
+pub fn limit() : i32 { return 1; }
+pub struct Shape { a : i32; }
+pub enum Color { RED }
+pub def alias = limit;
+pub fn pick(T : comptime type, v : T) : T { return v; }
+pub fn boxed(T : comptime type) : type { return struct { v : T; }; }
+pub def Other = Shape;
+const PRIVATE : i32 = 1;
+	");
+	compiles("LocalMayHideImportedFunctionTypeOrPrivateName", "
+import \"a\"
+fn f(limit : i32, Shape : i32) : i32 { return limit + Shape; }
+fn main() : i32 {
+	var Color : i32 = 1;
+	var alias : i32 = 2;
+	var Other : i32 = 3;
+	var pick : i32 = 0;
+	var boxed : i32 = 0;
+	var PRIVATE : i32 = 4;
+	return f(Color, alias + Other + PRIVATE);
+}
+	");
+
+	file("a", "
+pub def LIMIT = 1;
+pub const WIDTH : i32 = 2;
+pub var counter : i32 = 3;
+	");
+	compiles("LocalMayUseNameOfAliasedImportConstant", "
+import \"a\" as a
+fn main() : i32 {
+	var LIMIT : i32 = 2;
+	return LIMIT + a.LIMIT;
+}
+	");
 }

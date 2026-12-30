@@ -194,6 +194,7 @@ Rules:
 - if no match is found and the call has at least one argument, the first argument's type namespace is also searched (see [Argument-dependent lookup](#argument-dependent-lookup))
 - if a bare name matches more than one declaration, using it is a compile-time error
 - unaliased imports are not a separate namespace and do not override local declarations
+- a local, parameter or loop variable cannot have the name of a constant or global of an unaliased import, but can have the name of its functions, types and modules, see [Shadowing](#shadowing)
 
 ```cpp
 import "core:vec3" as core
@@ -1903,8 +1904,26 @@ Rules:
 - `var` and `const` declarations concretize untyped numeric initializers during declaration-time inference. Integers use the narrowest representable type (`i32`, then `i64`, then `u64`); untyped decimal literals infer `f64`. An unannotated `comptime` binding preserves its untyped value until a later use supplies a concrete numeric target
 - `const` cannot be reassigned
 - variables are block scoped
+
+#### Shadowing
+
 - shadowing is a compile-time error: a new declaration in the same scope or an inner scope cannot re-use a name that is already visible
 - a **name** is any identifier introduced by `var`, `const`, `comptime`, `fn`, `struct`, `enum`, or `import` alias; the same rules apply to all of them
+- names from unaliased imports are the exception: a local, parameter or loop variable hides a function, type or module of an unaliased import, and takes priority over it. It cannot hide a constant or global (`const`, `var`, or a `def` whose value is not a function, type or module), so removing an import alias does not silently change which value a name refers to
+
+```cpp
+// a.evox
+pub def LIMIT = 10;
+pub fn length() : i32 { return 1; }
+
+// main.evox
+import "a"
+
+fn main() : void {
+	var length = 2; // allowed, hides the function
+	var LIMIT = 3;  // compile-time error: LIMIT is a constant of a
+}
+```
 
 ### Zero initializer
 

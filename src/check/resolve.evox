@@ -242,6 +242,34 @@ pub fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name :
 	return ref;
 }
 
+// A local must not hide a constant or global of an unaliased import: dropping the alias of an import
+// would otherwise change what an existing name means. Functions, types and modules can be hidden.
+pub fn hides_imported_value(c : *Checker, unit : *Unit, token : Token, name : []const u8) : bool {
+	for i in 0..unit.imports.size {
+		const entry = unit.imports.at(i);
+		if entry.alias.length > 0 { continue; }
+		const owner = entry.unit else continue;
+		const symbol = find_symbol(owner, name) else continue;
+		if symbol.is_private or symbol.kind == .IMPORT { continue; }
+		if symbol.kind == .COMPTIME {
+			// declarations, generic ones have no type to look at
+			if const expression = symbol.expression {
+				const declared = expression.kind;
+				if declared == .FUNCTION or declared == .STRUCT or declared == .ENUM { continue; }
+			}
+			// one which is being checked is evaluating something which declares the local
+			if symbol.check_state != .CHECKING {
+				if not check_symbol(c, owner, symbol) { return true; }
+				const kind = symbol.resolved_type.kind;
+				if kind == .META or kind == .FUNCTION or kind == .IMPORT { continue; }
+			}
+		}
+		error_format(c, token, `{name} hides a constant or global of {owner.path}, rename it or import with an alias`);
+		return true;
+	}
+	return false;
+}
+
 // Reports a bare name matched by several declarations, listing the modules which declare it.
 pub fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const u8) : void {
 	if not err_at(c, token) { return; }

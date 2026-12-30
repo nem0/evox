@@ -141,6 +141,7 @@ pub fn check_function_body(c : *Checker, unit : *Unit, function : *FunctionExpre
 			error_format(c, function.base.token, `Parameter {param.name.value} shadows a global symbol`);
 			return false;
 		}
+		if hides_imported_value(c, unit, param.name, param.name.value) { return false; }
 		_ = add_local(ctx, param.name.value, param.resolved_type, true, &param.slot, &param.name);
 	}
 
@@ -264,6 +265,8 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 	// TODO collision with templates
 	if find_local(ctx, var_decl.name) != null { return variable_error(c, token, var_decl.name, " shadows an existing local or parameter"); }
 	if find_symbol(unit, var_decl.name) != null { return variable_error(c, token, var_decl.name, " conflicts with a symbol of the same name in the same unit"); }
+
+	if hides_imported_value(c, unit, token, var_decl.name) { return false; }
 
 	var annotation = no_type();
 	if const type_expr = var_decl.type_expr {
@@ -581,6 +584,7 @@ fn check_if_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, i
 		if find_local(ctx, binding.name) != null or find_symbol(unit, binding.name) != null {
 			return variable_error(c, binding.base.token, binding.name, " shadows an existing local or symbol");
 		}
+		if hides_imported_value(c, unit, binding.base.token, binding.name) { return false; }
 		var cond = check_expr(c, unit, ctx, binding.expression, no_type()) else { return false; };
 		binding.expression = cond;
 		ifst.condition = cond;
@@ -895,6 +899,9 @@ fn is_annotated_sequence(expression : *Expression) : bool {
 
 fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, return_type : *ResolvedType, pending_label : []const u8) : bool {
 	const token = fs.base.token;
+	if hides_imported_value(c, unit, fs.value_token, fs.value_var) { return false; }
+	// without `for i, v` the key is a hidden variable
+	if fs.is_key_value and hides_imported_value(c, unit, fs.key_token, fs.key_var) { return false; }
 	if fs.is_unroll and fs.end == null and is_annotated_sequence(fs.begin) {
 		return check_unroll_annotated(c, unit, ctx, fs, return_type, pending_label);
 	}
