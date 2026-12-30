@@ -69,10 +69,10 @@ A host application compiles scripts and runs them through the C API in [evox.h](
 cl host.cpp evox_bootstrap.c user32.lib
 ```
 
-It is generated from `src`, so regenerate it after changing the compiler sources:
+It is generated from `src`. `build.bat` regenerates it, so run that after changing the compiler sources:
 
 ```bat
-bin\evoxc.exe build --kind c -o evox_bootstrap.c src\lib.evox
+build.bat
 ```
 
 This was tested on Windows x64 with MSVC 2022.

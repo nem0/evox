@@ -2826,6 +2826,19 @@ native function call. Several arguments are not limited in total length.
 An [interpolated string](#strings) is several arguments, so it works as long as
 every interpolated expression is a string: ``panic(`unknown asset {path}`)``.
 
+A `panic` reached while a function is evaluated at compile time is a compile
+error. It reports the message, the location of the `panic` and the location of
+the call which started the evaluation, so it works as a compile-time assertion:
+
+```cpp
+fn checkSize(T : comptime type, N : comptime isize) : bool {
+	if sizeof(T) as isize != N { panic(`unexpected size of {T::name}`); }
+	return true;
+}
+
+comptime CHECK_Vertex = checkSize(Vertex, 32);
+```
+
 ### Argument-dependent lookup
 
 When a bare function name cannot be resolved through the current module or unaliased imports, the compiler also searches the declaring namespace of the first argument's type.

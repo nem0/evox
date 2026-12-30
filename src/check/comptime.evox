@@ -638,11 +638,16 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 		add_frame_local(callee_frame, param.name.value, arg);
 	}
 
-	if c.interpreter_depth == 0 { c.loop_steps = 0; }
+	if c.interpreter_depth == 0 {
+		c.loop_steps = 0;
+		c.comptime_panicked = false;
+	}
 	c.interpreter_depth += 1;
 	// names in the body are those of the unit which declares the function
 	const result = eval_statement(c, owner_of(ref), function_body, callee_frame);
 	c.interpreter_depth -= 1;
+	// the panic points into the called function, this says which evaluation got there
+	if c.interpreter_depth == 0 and c.comptime_panicked { error_line(c, expr.token, "Compile-time panic was reached from this call"); }
 	if result.kind == .TYPE and is_resolved(result.value_type) {
 		lock_shared(c);
 		// Record the produced type so inference can match a factory call pattern.

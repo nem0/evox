@@ -51,6 +51,7 @@ pub struct Checker {
 	comptime_stack_used : u64;
 	// an evaluation limit was hit, nothing is evaluated after that
 	comptime_aborted : bool;
+	comptime_panicked : bool; // the current evaluation reached a panic
 	probe : u32;       // identifies the current quiet check of a left operand and all inside it
 	probe_depth : i32; // how many of them are nested
 	call_epoch : u32;  // identifies the outermost call being checked
@@ -406,6 +407,7 @@ pub fn init_checker(c : *Checker, module : *Module, host : *ex_host) : void {
 	c.comptime_stack = null;
 	c.comptime_stack_used = 0;
 	c.comptime_aborted = false;
+	c.comptime_panicked = false;
 	c.probe = 0;
 	c.probe_depth = 0;
 	c.call_epoch = 0;

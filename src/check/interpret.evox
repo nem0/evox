@@ -366,6 +366,34 @@ fn eval_if(c : *Checker, unit : *Unit, ifs : *IfStatement, frame : *ComptimeFram
 	return void_value();
 }
 
+// Reports the panic as a compile error. It's not fatal, a speculative fold which reaches it just fails.
+fn eval_panic(c : *Checker, unit : *Unit, panic_expr : *PanicExpression, frame : *ComptimeFrame) : ComptimeValue {
+	var parts : List([]const u8) = undefined;
+	parts.init(unit.arena);
+	for i in 0..panic_expr.messages.size {
+		const message = panic_expr.messages.get(i);
+		const value = evaluate(c, unit, message, frame);
+		if failed(value) { return value; }
+		var is_text = value.kind == .VALUE;
+		if is_text { is_text = value.value_type.kind == .SLICE or value.value_type.kind == .ARRAY; }
+		if not is_text { return interpret_error(c, message.token, "Comptime panic message must be a compile-time string"); }
+		if value.value_type.kind == .SLICE {
+			_ = parts.push(from_cptr(bytes_of(value) as cptr, []const u8).*);
+		}
+		else {
+			const length = cast(value.value_type, ArrayResolvedType).size as isize;
+			_ = parts.push(mem.bytes_from_ptr(bytes_of(value) as cptr, length as i64) as []const u8);
+		}
+	}
+	c.comptime_panicked = true;
+	if err_at(c, panic_expr.base.token) {
+		err(c, "Compile-time panic: ");
+		for i in 0..parts.size { err_view(c, parts.get(i)); }
+		err_end(c);
+	}
+	return no_value();
+}
+
 pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame : *ComptimeFrame) : ComptimeValue {
 	match statement.kind {
 		case .FOR: return eval_for(c, unit, cast(statement, ForStatement), frame);
@@ -386,6 +414,11 @@ pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame 
 				end_step(c, &iteration);
 			}
 			return void_value();
+		case .EXPRESSION:
+			const expression = cast(statement, ExpressionStatement).expression;
+			if expression.kind == .PANIC { return eval_panic(c, unit, cast(expression, PanicExpression), frame); }
+			error_format(c, statement.token, "Comptime evaluation of this statement kind is not implemented yet");
+			return no_value();
 		case .ASSIGN: return eval_assign(c, unit, cast(statement, AssignStatement), frame);
 		case .IF: return eval_if(c, unit, cast(statement, IfStatement), frame);
 		case .VAR_DECL:

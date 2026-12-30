@@ -4,7 +4,8 @@ setlocal
 REM build.bat - Build evoxc.exe, the library or the tests
 REM
 REM Usage:
-REM   build.bat                  replaces bin\evoxc.exe with a compiler built from src
+REM   build.bat                  replaces bin\evoxc.exe with a compiler built from src and
+REM                              regenerates evox_bootstrap.c with it
 REM   build.bat bootstrap        builds build\bootstrap\native\lib.obj, leaves bin\evoxc.exe alone
 REM   build.bat tests            bootstrap, then build\tests.exe
 REM
@@ -45,6 +46,10 @@ fc /b "%BOOT%\stage1\evoxc.obj" "%BOOT%\stage2\evoxc.obj" >nul || (echo ERROR: T
 if /I not "%TARGET%"=="evoxc" goto :library
 copy /y "%STAGE2%" "%STAGE0%" >nul || exit /b 1
 echo Built %STAGE0%
+REM paths are relative to the root, so that the generated file does not depend on where it is
+pushd "%ROOT%"
+"%STAGE2%" build --kind c -o evox_bootstrap.c src\lib.evox || (popd & echo ERROR: Generating evox_bootstrap.c failed & exit /b 1)
+popd
 exit /b 0
 
 :library
