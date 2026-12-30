@@ -785,6 +785,10 @@ pub fn limit() : i32 { return 1; }
 pub struct Shape { a : i32; }
 pub enum Color { RED }
 pub def alias = limit;
+pub extern fn floor(v : f32) : f32;
+pub export fn exported() : i32 { return 1; }
+pub coro ticks() yields i32 : void { yield 1; }
+pub interface Sized { fn size() : i32; }
 pub fn pick(T : comptime type, v : T) : T { return v; }
 pub fn boxed(T : comptime type) : type { return struct { v : T; }; }
 pub def Other = Shape;
@@ -797,6 +801,10 @@ fn main() : i32 {
 	var Color : i32 = 1;
 	var alias : i32 = 2;
 	var Other : i32 = 3;
+	var floor : i32 = 0;
+	var exported : i32 = 0;
+	var ticks : i32 = 0;
+	var Sized : i32 = 0;
 	var pick : i32 = 0;
 	var boxed : i32 = 0;
 	var PRIVATE : i32 = 4;

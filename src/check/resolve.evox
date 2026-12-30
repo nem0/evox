@@ -251,11 +251,15 @@ pub fn hides_imported_value(c : *Checker, unit : *Unit, token : Token, name : []
 		const owner = entry.unit else continue;
 		const symbol = find_symbol(owner, name) else continue;
 		if symbol.is_private or symbol.kind == .IMPORT { continue; }
+		// `extern fn` is a variable bound to a function without a body
+		if const expression = symbol.expression {
+			if expression.kind == .FUNCTION and cast(expression, FunctionExpression).is_extern { continue; }
+		}
 		if symbol.kind == .COMPTIME {
 			// declarations, generic ones have no type to look at
 			if const expression = symbol.expression {
 				const declared = expression.kind;
-				if declared == .FUNCTION or declared == .STRUCT or declared == .ENUM { continue; }
+				if declared == .FUNCTION or declared == .STRUCT or declared == .ENUM or declared == .INTERFACE { continue; }
 			}
 			// one which is being checked is evaluating something which declares the local
 			if symbol.check_state != .CHECKING {
