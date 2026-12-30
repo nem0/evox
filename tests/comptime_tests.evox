@@ -2057,6 +2057,29 @@ fn main() : i32 { return A; }
 	call("main", .EX_CALL_RESULT_OK);
 	expect_i32(221421);
 	end();
+	begin("ComptimeUnrollVariableAsTypeArgument");
+	load("
+struct tag { id : i32; }
+#[tag {1}] struct A { x : i32; }
+#[tag {2}] struct B { x : i32; y : i32; }
+fn size(T : comptime type) : i32 { return sizeof(T) as i32; }
+fn scaled(N : comptime i32) : i32 { return N * 10; }
+fn f() : i32 {
+	var r = 0;
+	unroll for T in tag::targets {
+		def direct = size(T);
+		if direct > 0 { r += size(T); }
+		r += direct;
+	}
+	unroll for i in 1..3 { r = r * 100 + scaled(i); }
+	return r;
+}
+comptime C = f();
+fn main() : i32 { return C; }
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(241020);
+	end();
 	begin("TypeBoundMembersInConcreteContext");
 	load("
 fn main() : i32 {

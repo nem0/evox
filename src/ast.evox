@@ -780,6 +780,8 @@ pub struct ForStatement {
 	unroll_begin : i64;
 	unroll_end : i64;
 	unroll_elements : ?*ArrayLiteralExpression;
+	// of an expanded one, the value of the loop variable in each copy of the body, for the interpreter
+	unroll_values : ?*List(ComptimeValue);
 }
 
 pub struct BreakStatement {

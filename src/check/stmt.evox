@@ -716,10 +716,20 @@ fn expand_unroll(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *
 	expanded.statements.init(unit.arena);
 	expanded.base.token = fs.body.base.token;
 	_ = ctx.loop_labels.push(label);
+	const values = alloc_zeroed(unit.arena, List(ComptimeValue));
+	values.init(unit.arena);
 	for i in 0..count {
 		const body = clone_statement(c, unit, cast(fs.body, Statement), no_bindings());
 		push_scope(ctx);
 		bind_unroll_iteration(c, unit, ctx, fs, source, i);
+		// the variable of `T::variables` is not a compile-time value
+		if const binding = find_local(ctx, fs.value_var) {
+			if binding.is_comptime {
+				var value = binding.comptime_value;
+				if value.kind == .VALUE { value = persist(unit.arena, value); }
+				_ = values.push(value);
+			}
+		}
 		const body_ok = check_statement(c, unit, ctx, body, return_type, "");
 		pop_scope(ctx);
 		if not body_ok { return false; }
@@ -728,6 +738,7 @@ fn expand_unroll(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *
 	ctx.loop_labels.size -= 1;
 	fs.body = expanded;
 	fs.is_expanded = true;
+	fs.unroll_values = values;
 	return true;
 }
 

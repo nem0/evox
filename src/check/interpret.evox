@@ -174,9 +174,27 @@ fn eval_sequence_for(c : *Checker, unit : *Unit, fs : *ForStatement, frame : *Co
 	return void_value();
 }
 
+// Runs the copies of an expanded `unroll for`, each with its value of the loop variable in the frame.
+fn eval_expanded_for(c : *Checker, unit : *Unit, fs : *ForStatement, frame : *ComptimeFrame) : ComptimeValue {
+	const values = fs.unroll_values else return interpret_error(c, fs.base.token, "Comptime for loop requires an unrolled array or range");
+	for i in 0..fs.body.statements.size {
+		const mark = frame.locals.size;
+		if i < values.size { add_frame_local(frame, fs.value_var, values.at(i).*); }
+		if fs.is_key_value {
+			var index = i as i32;
+			const i32_type = primitive(c, .I32);
+			add_frame_local(frame, fs.key_var, copy_comptime_value(c, i32_type, (&index) as cptr, 4));
+		}
+		const result = eval_statement(c, unit, fs.body.statements.get(i), frame);
+		frame.locals.truncate(mark);
+		if failed(result) or result.kind != .VOID { return result; }
+	}
+	return void_value();
+}
+
 fn eval_for(c : *Checker, unit : *Unit, fs : *ForStatement, frame : *ComptimeFrame) : ComptimeValue {
 	// the checker already replaced the body of such an `unroll for` by a copy for each iteration
-	if fs.is_expanded { return eval_statement(c, unit, cast(fs.body, Statement), frame); }
+	if fs.is_expanded { return eval_expanded_for(c, unit, fs, frame); }
 	// Array/slice unroll loops use the resolved source literal.
 	var end_node = fs.end else return eval_sequence_for(c, unit, fs, frame);
 	const begin = evaluate(c, unit, fs.begin, frame);

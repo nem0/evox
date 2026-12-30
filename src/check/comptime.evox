@@ -1461,14 +1461,6 @@ fn eval_identifier(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 		return binding.arg;
 	}
 
-	// Of a compile-time local of the body being interpreted, e.g. the variable of an `unroll for`. The
-	// checker recorded its value here, the frame does not know it.
-	if frame != null {
-		const recorded = expr_comptime_value(expr);
-		if recorded.kind == .TYPE { return recorded; }
-		if recorded.kind == .VALUE { return copy_comptime_value(c, recorded.value_type, bytes_of(recorded) as cptr, type_byte_size(recorded.value_type)); }
-	}
-
 	if frame != null {
 		if const local = find_frame_local(frame, id.base.token.value) {
 			if not failed(local.value) and local.value.kind != .VALUE { return local.value; }
