@@ -165,6 +165,8 @@ struct SemanticLocalBinding {
 	declaration_token : ?*Token;
 	// the function named by a binding of `unroll for f in T::functions`
 	function : ?*FunctionExpression;
+	// the global named by a binding of `unroll for v in T::variables`, its slot is the binding's
+	variable : ?*Symbol;
 }
 
 pub struct FunctionCheckContext {
@@ -973,7 +975,7 @@ pub fn same_slot(a : ?*StorageSlot, b : ?*StorageSlot) : bool {
 }
 
 pub fn add_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, is_immutable : bool, slot : ?*StorageSlot, declaration_token : ?*Token) : *SemanticLocalBinding {
-	return ctx.locals.push(SemanticLocalBinding { name, value_type, is_immutable, false, no_value(), slot, declaration_token, null });
+	return ctx.locals.push(SemanticLocalBinding { name, value_type, is_immutable, false, no_value(), slot, declaration_token, null, null });
 }
 
 pub fn add_comptime_local(ctx : *FunctionCheckContext, name : []const u8, value_type : *ResolvedType, value : ComptimeValue, declaration_token : ?*Token) : void {

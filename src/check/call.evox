@@ -3,6 +3,7 @@
 import "../capi_types"
 import "../token"
 import "../base"
+import "../list"
 import "../ast"
 import "../types"
 import "core"
@@ -230,15 +231,53 @@ fn address_ufcs_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	return addressable;
 }
 
-// The declaration named by the receiver of `f::attribute()`, null if it is not a function.
-fn reflected_function(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, receiver : *Expression) : ?*FunctionExpression {
+fn reflect_attributes(member : *TypeMemberExpression, attributes : ?*List(Attribute)) : void {
+	member.reflects_declaration = true;
+	member.declared_attributes = attributes;
+}
+
+// `name::attribute()` reads the attributes of the declaration `name`. Of a type it reads those of the
+// type, which member.reflected_type is enough for. An alias without its own forwards.
+fn reflect_symbol(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ref : SymbolRef, member : *TypeMemberExpression) : bool {
+	const sym = symbol_of(ref);
+	const owner = owner_of(ref);
+	if sym.check_state == .UNCHECKED {
+		if not check_symbol(c, owner, sym) { return false; }
+	}
+	if sym.kind != .COMPTIME or sym.attributes != null {
+		reflect_attributes(member, sym.attributes);
+		return true;
+	}
+	const expression = sym.expression else return true;
+	match expression.kind {
+		case .FUNCTION: reflect_attributes(member, null);
+		case .STRUCT, .ENUM, .INTERFACE: {}
+		case .IDENTIFIER, .MEMBER:
+			const target = resolve_symbol_expr(c, owner, expression);
+			if symbol_found(target) { return reflect_symbol(c, owner, ctx, target, member); }
+		case:
+			c.suppress_errors += 1;
+			const named = eval_type(c, unit, member.expression, ctx, no_bindings());
+			c.suppress_errors -= 1;
+			if named == null { reflect_attributes(member, null); }
+	}
+	return true;
+}
+
+fn reflect_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, member : *TypeMemberExpression) : bool {
+	const receiver = member.expression;
 	if receiver.kind == .IDENTIFIER {
 		const name = cast(receiver, IdentifierExpression).base.token.value;
-		if const local = find_local(ctx, name) { return local.function; }
+		if const local = find_local(ctx, name) {
+			// bindings of `unroll for` over T::functions and T::variables stand for the declaration
+			if const function = local.function { reflect_attributes(member, function.attributes); }
+			if const variable = local.variable { reflect_attributes(member, variable.attributes); }
+			return true;
+		}
 	}
 	const ref = resolve_symbol_expr(c, unit, receiver);
-	if not symbol_found(ref) { return null; }
-	return as_function_expression(symbol_of(ref));
+	if not symbol_found(ref) { return true; }
+	return reflect_symbol(c, unit, ctx, ref, member);
 }
 
 fn check_attribute_call(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression) : ?*Expression {
@@ -251,7 +290,7 @@ fn check_attribute_call(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext
 	if value.kind == .TYPE { attribute_type = value.value_type; }
 	const reflected = attribute_type else return error_expr(c, argument.token, "::attribute argument must be a compile-time type");
 	const member = cast(call.callee, TypeMemberExpression);
-	member.reflected_function = reflected_function(c, unit, ctx, member.expression);
+	if not reflect_receiver(c, unit, ctx, member) { return null; }
 	call.base.resolved_type = get_nullable_type(c, reflected);
 	call.base.eval_stage = .COMPTIME_ONLY;
 	return cast(call, Expression);

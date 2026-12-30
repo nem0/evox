@@ -494,6 +494,7 @@ pub enum TypeMemberKind : i32 {
 	ATTRIBUTE,
 	TARGETS,
 	FUNCTIONS,
+	VARIABLES,
 	FRAME
 }
 
@@ -503,7 +504,9 @@ pub struct TypeMemberExpression {
 	member : TypeMemberKind;
 	comptime_string : []const u8;
 	reflected_type : ?*ResolvedType;
-	reflected_function : ?*FunctionExpression; // of `f::attribute()`
+	// of `name::attribute()` whose receiver names a declaration rather than a type
+	reflects_declaration : bool;
+	declared_attributes : ?*List(Attribute);
 }
 
 pub struct BracketExpression {
@@ -620,6 +623,7 @@ pub struct InterfaceMethodDecl {
 
 pub struct InterfaceExpression {
 	base : Expression;
+	attributes : ?*List(Attribute);
 	methods : List(InterfaceMethodDecl);
 	cached_name : []const u8;
 	cached_owner : ?*Unit;
@@ -646,6 +650,7 @@ pub struct EnumMember {
 
 pub struct EnumExpression {
 	base : Expression;
+	attributes : ?*List(Attribute);
 	backing_type_expr : ?*Expression;
 	members : List(EnumMember);
 	cached_name : []const u8;
@@ -827,6 +832,7 @@ pub struct Symbol {
 	comptime_value : ComptimeValue = {};
 	is_private : bool = false; // declared without `pub`, invisible to other units
 	used_outside : bool = false; // looked up from another unit, for --pub-usage
+	attributes : ?*List(Attribute) = null;
 }
 
 pub struct Import {

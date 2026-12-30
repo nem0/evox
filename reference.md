@@ -395,23 +395,20 @@ conversion of a whole struct.
 #### Attributes
 
 Attributes are typed metadata attached to declarations. They can be attached
-to a type:
+to any top-level declaration (`struct`, `enum`, `interface`, `fn`, `export fn`,
+`extern fn`, `coro`, `var`, `const`, `def` / `comptime`) except `import`,
+`operator` and templated functions, and to struct fields.
 
 ```cpp
 #[some_tag]
-struct Foo {}
-```
+pub struct Foo {}
 
-to a function (`fn` or `export fn`, not a templated one, a `coro` or an `extern fn`):
-
-```cpp
 #[command_attr {"quit"}]
 fn quit(console : *Console) : void {}
-```
 
-or to a field:
+#[variable_attr {"r_shadows"}]
+var shadows = true;
 
-```cpp
 struct range_attr {
 	min : f32;
 	max : f32;
@@ -3298,6 +3295,7 @@ A `type` value exposes its structure through members accessed with `::`. A value
 | `t::attribute(attr_type)` | `?attr_type` | every type |
 | `t::targets` | sequence of annotated types (`[]type`) | `.Struct` |
 | `t::functions` | annotated functions, only for `unroll for` | `.Struct` |
+| `t::variables` | annotated global variables, only for `unroll for` | `.Struct` |
 
 ```cpp
 comptime k = i32::kind;       // .I32
@@ -3335,7 +3333,29 @@ unroll for f in command_attr::functions {
 }
 ```
 
-`::attribute` also accepts the name of a function, `quit::attribute(command_attr)`. A function value stored in a variable has no attributes.
+- `t::variables` enumerates the global `var`s of all loaded units which carry an attribute of type `t`, private ones included. Like `::functions` it can only be iterated with `unroll for`. In each copy of the body the loop variable is the global itself, not a copy: it can be read, assigned and addressed, and `v::attribute(a)` returns its attribute. `const` and `def` declarations are not included. The loop name must not shadow a local.
+
+```cpp
+struct cvar { name : []const u8; }
+
+#[cvar {"r_shadows"}]
+var shadows = true;
+
+fn disable(name : []const u8) : void {
+	unroll for v in cvar::variables {
+		comptime found = v::attribute(cvar);
+		const attribute = found else return;
+		if attribute.name == name { v = false; }
+	}
+}
+```
+
+When the receiver of `::attribute` is the name of a top-level declaration, the result is the attribute of that declaration:
+
+- of a `var` or `const` it never falls back to the attributes of its type; use `typeof(v)::attribute(a)` for those
+- a `def` which only names another declaration, such as `def Alias = Settings;`, forwards to it unless it has attributes of its own
+
+Any other receiver, such as a local, a parameter or a field, gives the attributes of its type. A local bound to a function value has no attributes.
 
 All type members are compile-time only. A concrete type receiver is checked immediately. A generic receiver such as an uninstantiated `$T` defers the access as a compile-time constraint until the template is instantiated. A value receiver uses its statically known type, including any flow typing in effect at the access site. Type members are not operators or functions - like any member access they cannot be taken as a value on their own, only applied to a type or value receiver.
 

@@ -241,19 +241,6 @@ struct Settings {}
 struct Settings {}
 	");
 
-	rejects("AttributeCannotBeAttachedToAnExternFunction", "
-struct tag { value : i32; }
-#[tag { 1 }]
-extern fn GetTickCount() : u32;
-fn main() : void {}
-	");
-
-	rejects("AttributeCannotBeAttachedToAnEnum", "
-struct tag { value : i32; }
-#[tag { 1 }]
-enum State { Idle }
-	");
-
 	rejects("TypeAttributeLookupArgumentMustBeAType", "
 struct tag { value : i32; }
 #[tag { 1 }]
@@ -707,6 +694,271 @@ fn main() : i32 {
 	", false);
 	call("main", .EX_CALL_RESULT_OK);
 	expect_i32(123);
+	end();
+
+	returns("AttributesCanBeAttachedToEveryDeclaration", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+enum State { Idle }
+#[tag { 2 }]
+interface Shape { fn area() : i32; }
+#[tag { 3 }]
+var runtime = 0;
+#[tag { 4 }]
+const constant = 0;
+#[tag { 5 }]
+def number = 0;
+#[tag { 6 }]
+pub extern fn GetTickCount() : u32;
+#[tag { 7 }]
+coro numbers() yields i32 : void { yield 1; }
+#[tag { 8 }]
+comptime other = 0;
+
+fn main() : i32 {
+	comptime found_a = State::attribute(tag);
+	comptime a = id_of(found_a);
+	comptime found_b = Shape::attribute(tag);
+	comptime b = id_of(found_b);
+	comptime found_c = runtime::attribute(tag);
+	comptime c = id_of(found_c);
+	comptime found_d = constant::attribute(tag);
+	comptime d = id_of(found_d);
+	comptime found_e = number::attribute(tag);
+	comptime e = id_of(found_e);
+	comptime found_f = GetTickCount::attribute(tag);
+	comptime f = id_of(found_f);
+	comptime found_g = numbers::attribute(tag);
+	comptime g = id_of(found_g);
+	comptime found_h = other::attribute(tag);
+	comptime h = id_of(found_h);
+	comptime sum = a * 10000000 + b * 1000000 + c * 100000 + d * 10000 + e * 1000 + f * 100 + g * 10 + h;
+	return sum;
+}
+	", "main", 12345678);
+
+	returns("AttributeOfAVariableIsNotThatOfItsType", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+struct Settings {}
+#[tag { 2 }]
+var tagged : Settings = zero;
+var plain : Settings = zero;
+def value = Settings {};
+
+fn main() : i32 {
+	var local : Settings = zero;
+	comptime found_a = tagged::attribute(tag);
+	comptime a = id_of(found_a);
+	comptime found_b = plain::attribute(tag);
+	comptime b = id_of(found_b);
+	comptime found_c = typeof(plain)::attribute(tag);
+	comptime c = id_of(found_c);
+	comptime found_d = local::attribute(tag);
+	comptime d = id_of(found_d);
+	comptime found_e = value::attribute(tag);
+	comptime e = id_of(found_e);
+	return a * 10000 + b * 1000 + c * 100 + d * 10 + e;
+}
+	", "main", 20110);
+
+	returns("AttributeLookupForwardsThroughAliases", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+struct Settings {}
+#[tag { 2 }]
+fn command() : void {}
+def Alias = Settings;
+def alias = command;
+#[tag { 3 }]
+def Own = Settings;
+def Primitive = i32;
+
+fn read(T : comptime type) : i32 {
+	comptime found = T::attribute(tag);
+	comptime id = id_of(found);
+	return id;
+}
+
+fn main() : i32 {
+	comptime found_a = Alias::attribute(tag);
+	comptime a = id_of(found_a);
+	comptime found_b = alias::attribute(tag);
+	comptime b = id_of(found_b);
+	comptime found_c = Own::attribute(tag);
+	comptime c = id_of(found_c);
+	comptime found_d = Primitive::attribute(tag);
+	comptime d = id_of(found_d);
+	return a * 10000 + b * 1000 + c * 100 + d * 10 + read(Own);
+}
+	", "main", 12301);
+
+	returns("AttributeVariablesCanBeReadWrittenAndAddressed", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+var first = 10;
+var skipped = 1000;
+#[tag { 2 }]
+pub var second : f32 = 0.5;
+
+fn double(v : *$T) : void { v.* = v.* + v.*; }
+
+fn main() : i32 {
+	var ids : i32 = 0;
+	unroll for v in tag::variables {
+		comptime found_id = v::attribute(tag);
+	comptime id = id_of(found_id);
+		ids = ids * 10 + id;
+		v = v + 1;
+		v += 1;
+		double(&v);
+	}
+	return ids * 10000 + first * 100 + (second * 2.0) as i32;
+}
+	", "main", 122410);
+
+	returns("AttributeVariablesExcludeConstantsAndExternFunctions", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+const constant = 1;
+#[tag { 2 }]
+def number = 2;
+#[tag { 3 }]
+extern fn GetTickCount() : u32;
+#[tag { 4 }]
+fn function() : void {}
+
+fn main() : i32 {
+	var count : i32 = 0;
+	unroll for v in tag::variables { count += 1; }
+	return count;
+}
+	", "main", 0);
+
+	returns("AttributeVariablesOfFunctionTypeCanBeCalled", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+fn seven() : i32 { return 7; }
+#[tag { 1 }]
+var callback : fn() : i32 = seven;
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	unroll for v in tag::variables { sum += v(); }
+	unroll for f in tag::functions { sum += 100; }
+	return sum;
+}
+	", "main", 7);
+
+	rejects("AttributeVariablesRequiresUnrollFor", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+fn main() : void { comptime vs = tag::variables; }
+	");
+
+	rejects("AttributeCannotBeAttachedToAnImport", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+import \"std:io\"
+	");
+
+	rejects("AttributeCannotBeAttachedToATemplateDefinedByDef", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { 1 }]
+def generic = fn(v : $T) : void {};
+	");
+
+	rejects("AttributeOnAVariableMustBeValid", "
+struct tag { value : i32; }
+fn id_of(v : ?tag) : i32 {
+	if const attr = v { return attr.value; }
+	return 0;
+}
+
+#[tag { true }]
+var bad = 0;
+	");
+
+	rejects("AttributeVariablesLoopNameCannotShadowALocal", "
+struct tag {}
+#[tag {}]
+var global = 5;
+
+fn main() : void {
+	var v = 100;
+	unroll for v in tag::variables {}
+}
+	");
+
+	begin("AttributeVariablesFindsPrivateVariablesAcrossImportedUnits");
+	file("cvar_def", "
+pub struct cvar { name : []const u8; }
+	");
+	file("cvar_user", "
+import \"cvar_def\"
+#[cvar { \"hidden\" }]
+var hidden = 7;
+pub fn get() : i32 { return hidden; }
+	");
+	load("
+import \"cvar_def\"
+import \"cvar_user\"
+
+fn main() : i32 {
+	unroll for v in cvar::variables {
+		comptime found = v::attribute(cvar);
+		if const attribute = found {
+			if attribute.name == \"hidden\" { v = 42; }
+		}
+	}
+	return get();
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(42);
 	end();
 
 	begin("UnusedAnnotatedStructIsAvailableThroughBytecodeTypeEnumeration");

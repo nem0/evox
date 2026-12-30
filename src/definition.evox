@@ -252,6 +252,7 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 		}
 		case .ENUM: {
 			const x = cast(e, EnumExpression);
+			visit_attributes(q, x.attributes);
 			visit_optional(q, x.backing_type_expr);
 			for i in 0..x.members.size {
 				const m = x.members.at(i);
@@ -267,6 +268,7 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 		}
 		case .INTERFACE: {
 			const x = cast(e, InterfaceExpression);
+			visit_attributes(q, x.attributes);
 			for i in 0..x.methods.size {
 				const m = x.methods.at(i);
 				set_self(q, m.name);
@@ -382,6 +384,13 @@ pub fn find_definition(module : *Module, source_name : []const u8, line : u32, c
 			const s = unit.symbols.at(i);
 			set_target(&q, s.token, s.token, s.name.length as u32);
 			visit_expression(&q, s.expression);
+			// functions and types were visited with the list above
+			if const expression = s.expression {
+				match expression.kind {
+					case .FUNCTION, .STRUCT, .ENUM, .INTERFACE: {}
+					case: visit_attributes(&q, s.attributes);
+				}
+			}
 		}
 		if not q.found { return false; }
 		out.* = q.result;

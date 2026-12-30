@@ -744,6 +744,7 @@ fn type_member_kind(name : []const u8, kind : *TypeMemberKind) : bool {
 		case "attribute": kind.* = .ATTRIBUTE;
 		case "targets": kind.* = .TARGETS;
 		case "functions": kind.* = .FUNCTIONS;
+		case "variables": kind.* = .VARIABLES;
 		case "frame": kind.* = .FRAME;
 		case: return false;
 	}
@@ -2165,6 +2166,32 @@ fn coro_decl(p : *Parser) : bool {
 	return named_comptime_decl(p, name_token, upcast(function));
 }
 
+// Attributes of a declaration are on its symbol. A function or type also has them itself, so that
+// they are found through its value or type.
+fn attach_attributes(p : *Parser, symbol : *Symbol, attributes : *List(Attribute)) : bool {
+	symbol.attributes = attributes;
+	const value = symbol.expression else return true;
+	match value.kind {
+		case .FUNCTION:
+			var function = cast(value, FunctionExpression);
+			// `var f = fn...` declares a variable, not the function
+			if symbol.kind != .COMPTIME and not function.is_extern { return true; }
+			if function.is_template {
+				error_at(&p.out, symbol.token, "Attributes cannot be attached to templated functions");
+				return false;
+			}
+			function.attributes = attributes;
+		case .STRUCT: var declared = cast(value, StructExpression);
+			if symbol.kind == .COMPTIME { declared.attributes = attributes; }
+		case .ENUM: var declared = cast(value, EnumExpression);
+			if symbol.kind == .COMPTIME { declared.attributes = attributes; }
+		case .INTERFACE: var declared = cast(value, InterfaceExpression);
+			if symbol.kind == .COMPTIME { declared.attributes = attributes; }
+		case:
+	}
+	return true;
+}
+
 // Attributes come before `pub`: `#tag pub struct S { ... }`.
 fn attributed_decl(p : *Parser, is_pub : *bool) : bool {
 	var attributes = parse_attribute_list(p) else return false;
@@ -2173,19 +2200,26 @@ fn attributed_decl(p : *Parser, is_pub : *bool) : bool {
 		is_pub.* = true;
 		declaration = consume_token(p);
 	}
-	if declaration.type == .STRUCT { return struct_decl(p, attributes, false); }
-	if declaration.type == .FN { return function_decl(p, false, attributes); }
-	if declaration.type == .EXPORT { return function_decl(p, true, attributes); }
-	if declaration.type == .EXTERN {
-		const extern_declaration = consume_token(p);
-		if extern_declaration.type != .STRUCT {
-			error_at(&p.out, extern_declaration, "Attributes can only be attached to structs and functions");
-			return false;
-		}
-		return struct_decl(p, attributes, true);
+	const first_symbol = p.unit.symbols.size;
+	var ok = false;
+	match declaration.type {
+		case .CONST: ok = symbol_decl(p, .CONST);
+		case .VAR: ok = symbol_decl(p, .VARIABLE);
+		case .COMPTIME, .DEF: ok = symbol_decl(p, .COMPTIME);
+		case .FN: ok = function_decl(p, false, attributes);
+		case .EXPORT: ok = function_decl(p, true, attributes);
+		case .CORO: ok = coro_decl(p);
+		case .STRUCT: ok = struct_decl(p, attributes, false);
+		case .INTERFACE: ok = interface_decl(p);
+		case .ENUM: ok = enum_decl(p);
+		case .EXTERN: ok = extern_decl(p);
+		case: error_at(&p.out, declaration, "Attributes can only be attached to declarations");
 	}
-	error_at(&p.out, declaration, "Attributes can only be attached to structs and functions");
-	return false;
+	if not ok { return false; }
+	for i in first_symbol..p.unit.symbols.size {
+		if not attach_attributes(p, p.unit.symbols.at(i), attributes) { return false; }
+	}
+	return true;
 }
 
 fn is_top_level_start(kind : TokenType) : bool {

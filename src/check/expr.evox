@@ -78,6 +78,7 @@ pub fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckC
 			return expr;
 		// iterated by check_unroll_functions(), it has no type
 		case .FUNCTIONS: return error_expr(c, expr.token, "::functions can only be iterated with unroll for");
+		case .VARIABLES: return error_expr(c, expr.token, "::variables can only be iterated with unroll for");
 		case .FIELDS:
 			if t.kind != .STRUCT { return error_expr(c, expr.token, "::fields requires a struct type"); }
 			expr.resolved_type = c.slice_of_fields;

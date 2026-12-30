@@ -510,8 +510,10 @@ fn eval_attribute_call(c : *Checker, unit : *Unit, call : *CallExpression, ctx :
 
 	const reflected = member.reflected_type else return no_value();
 	var declared : ?*List(Attribute) = null;
-	if const function = member.reflected_function { declared = function.attributes; }
+	if member.reflects_declaration { declared = member.declared_attributes; }
 	else if reflected.kind == .STRUCT { declared = cast(reflected, StructResolvedType).decl.attributes; }
+	else if reflected.kind == .ENUM { declared = cast(reflected, EnumResolvedType).decl.attributes; }
+	else if reflected.kind == .INTERFACE { declared = cast(reflected, InterfaceResolvedType).decl.attributes; }
 	if const attributes = declared {
 		for i in 0..attributes.size {
 			const attribute = attributes.at(i);

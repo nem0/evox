@@ -396,9 +396,9 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	c.by_reference = by_reference and is_alias;
 	if is_value { c.value_depth += 1; }
 
-	// attributes of a function are known before its body is checked, the body can enumerate them
-	if const function = as_function_expression(sym) {
-		if not resolve_attributes(c, unit, function.attributes) { return fail_symbol(sym); }
+	// known before the body of a function is checked, the body can enumerate them
+	if not is_struct {
+		if not resolve_attributes(c, unit, sym.attributes) { return fail_symbol(sym); }
 	}
 
 	var checked = false;
