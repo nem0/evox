@@ -1032,6 +1032,9 @@ fn main() : i32 {
 	begin("CoreMathImportRuntime");
 		t_OnlyDeclarationsCanBePub();
 	end();
+	begin("MethodCallThroughDefAliasOfImportedFunction");
+		t_MethodCallThroughDefAliasOfImportedFunction();
+	end();
 	begin("LocalIndexNotClobberedByImportedFunction");
 		t_LocalIndexNotClobberedByImportedFunction();
 	t_ImportedComptimeCallSeesItsUnit();
@@ -1350,4 +1353,32 @@ fn main() : i32 {
 	return s.length as i32 * 100 + s[2] as i32;
 }
 	", "main", 330);
+}
+
+// used to panic in codegen with "vec index out of bounds", e.g. `m.lock()` on an os.Mutex
+fn t_MethodCallThroughDefAliasOfImportedFunction() : void {
+	file("os_mod", "
+import \"platform_mod\" as platform
+pub struct Mutex { value : i32; }
+pub def lock = platform.lock;
+pub def lock_again = lock;
+pub def add = platform.add;
+	");
+	file("platform_mod", "
+import \"os_mod\" as os
+pub fn lock(m : *os.Mutex) : void { m.value += 1; }
+pub fn add(m : *os.Mutex, amount : i32) : void { m.value += amount; }
+	");
+	returns("MethodCallThroughDefAliasOfImportedFunction", "
+import \"os_mod\" as os
+
+fn main() : i32 {
+	var m : os.Mutex = zero;
+	m.lock();
+	m.lock_again();
+	m.add(100);
+	m.add(10);
+	return m.value;
+}
+	", "main", 112);
 }

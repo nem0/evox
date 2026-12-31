@@ -45,6 +45,25 @@ fn symbol_kind_name(symbol : *Symbol) : []const u8 {
 	}
 }
 
+// The function `optional` declares, or for `def name = module.function;`, also through several
+// such aliases, the function it stands for.
+fn function_behind_alias(optional : ?*Symbol) : ?*FunctionExpression {
+	const symbol = optional else return null;
+	if const function = as_function_expression(symbol) { return function; }
+	if symbol.kind != .Comptime { return null; }
+	if const member_expr = expression_of_kind(symbol, .Member) {
+		const member = cast(member_expr, MemberExpression);
+		if const function = member.resolved_fn { return function; }
+		return function_behind_alias(member.resolved_symbol);
+	}
+	if const identifier_expr = expression_of_kind(symbol, .Identifier) {
+		const id = cast(identifier_expr, IdentifierExpression);
+		if const function = id.resolved_fn { return function; }
+		return function_behind_alias(id.symbol);
+	}
+	return null;
+}
+
 fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) : CallTarget {
 	const member = cast(call.callee, MemberExpression);
 	var object = member.expression else return zero;
@@ -83,7 +102,8 @@ fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) 
 		return zero;
 	}
 
-	const function = as_function_expression(ref.symbol);
+	// a method call needs the function itself, to call it directly and pass the receiver
+	const function = function_behind_alias(ref.symbol);
 	var declared = symbol_of(ref).resolved_type;
 	if const template_or_function = function {
 		if template_or_function.is_template { return CallTarget { null, template_or_function, owner_of(ref), 1 }; }
