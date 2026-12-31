@@ -4461,1160 +4461,1162 @@ static const char ex_c_str_267[]="std:os/linux";
 static const char ex_c_str_268[]="// Linux implementation of std:os (x86-64).\n\nimport \"std:atomic\" as atomic\nimport \"std:mem\" as mem\nimport \"std:os\" as os\n\nextern struct Timespec {\n\ttv_sec : i64;\n\ttv_nsec : i64;\n}\n\nextern struct PthreadAttr {\n\topaque : [56]u8;\n}\n\nextern fn readlink(path : cstr, buffer : cptr, size : u64) : i64;\nextern fn dlopen(filename : cstr, flags : i32) : cptr;\nextern fn dlclose(handle : cptr) : i32;\nextern fn dlsym(handle : cptr, symbol : cstr) : cptr;\n\nextern fn clock_gettime(clock_id : i32, tp : *Timespec) : i32;\nextern fn nanosleep(req : *const Timespec, rem : ?*Timespec) : i32;\nextern fn sysconf(name : i32) : i64;\n\nextern fn mmap(addr : cptr, length : u64, prot : i32, flags : i32, fd : i32, offset : i64) : cptr;\nextern fn mprotect(addr : cptr, length : u64, prot : i32) : i32;\nextern fn munmap(addr : cptr, length : u64) : i32;\n\nextern fn syscall(number : i64, a0 : cptr, a1 : i32, a2 : i32, a3 : cptr, a4 : cptr, a5 : i32) : i64;\n\nextern fn pthread_self() : u64;\nextern fn pthread_getattr_np(thread : u64, attr : *PthreadAttr) : i32;\nextern fn pthread_attr_getstack(attr : *const PthreadAttr, stackaddr : *cptr, stacksize : *u64) : i32;\nextern fn pthread_attr_init(attr : *PthreadAttr) : i32;\nextern fn pthread_attr_destroy(attr : *PthreadAttr) : i32;\nextern fn pthread_attr_setstacksize(attr : *PthreadAttr, stack_size : u64) : i32;\nextern fn pthread_create(thread : *u64, attr : ?*const PthreadAttr, start : cptr, arg : cptr) : i32;\nextern fn pthread_join(thread : u64, retval : cptr) : i32;\nextern fn pthread_detach(thread : u64) : i32;\nextern fn pthread_setaffinity_np(thread : u64, cpusetsize : u64, cpuset : *const u64) : i32;\n\nextern fn pthread_key_create(key : *u32, destructor : cptr) : i32;\nextern fn pthread_key_delete(key : u32) : i32;\nextern fn pthread_getspecific(key : u32) : cptr;\nextern fn pthread_setspecific(key : u32, value : cptr) : i32;\n\ndef RTLD_NOW = 2;\ndef CLOCK_MONOTONIC = 1;\ndef _SC_PAGESIZE = 30;\ndef _SC_NPROCESSORS_ONLN = 84;\n\ndef PROT_NONE = 0;\ndef PROT_READ = 1;\ndef PROT_WRITE = 2;\ndef PROT_EXEC = 4;\ndef MAP_PRIVATE = 0x02;\ndef MAP_ANONYMOUS = 0x20;\ndef MAP_FAILED : u64 = 0xffffffffffffffff;\n\ndef SYS_FUTEX : i64 = 202;\ndef FUTEX_WAIT_PRIVATE : i32 = 128;\ndef FUTEX_WAKE_PRIVATE : i32 = 129;\n\npub struct Library {\n\thandle : cptr;\n}\n\npub fn executable_path(body : closure(path : []const u8) : void) : bool {\n\tvar buf : [4096]u8 = undefined;\n\tconst length = readlink(\"/proc/self/exe\", (&buf[0]) as cptr, 4096) as isize;\n\t// a path which was cut off fills the whole buffer\n\tif length <= 0 or length >= 4096 { return false; }\n\tbody(buf[0:length]);\n\treturn true;\n}\n\npub fn load_library(path : cstr) : ?Library {\n\tconst handle = dlopen(path, RTLD_NOW);\n\tif handle == null { return null; }\n\treturn Library { handle };\n}\n\npub fn free_library(library : Library) : void { _ = dlclose(library.handle); }\npub fn get_symbol_raw(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }\npub fn executable_symbol_raw(name : cstr) : cptr { return dlsym(null, name); }\n\n// Windowing stubs (X11/Wayland not implemented yet).\npub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }\npub fn close_window(window : cptr) : void {}\npub fn is_minimized(window : cptr) : bool { return false; }\npub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {\n\t_ = kind;\n\tif title.length > 0 {\n\t\t_ = write(2, &title[0], title.length as u64);\n\t\tvar sep : [2]u8 = [':', ' '];\n\t\t_ = write(2, &sep[0], 2);\n\t}\n\tif text.length > 0 { _ = write(2, &text[0], text.length as u64); }\n\tvar nl : [1]u8 = ['\\n'];\n\t_ = write(2, &nl[0], 1);\n}\npub fn poll_event(event : *os.Event) : bool { return false; }\npub fn wait_event(event : *os.Event) : bool { return false; }\n\npub fn ticks() : u64 {\n\tvar ts : Timespec = zero;\n\t_ = clock_gettime(CLOCK_MONOTONIC, &ts);\n\treturn (ts.tv_sec as u64) * 1000000000 + (ts.tv_nsec as u64);\n}\n\npub fn ticks_per_second() : u64 { return 1000000000; }\n\npub fn page_size() : u64 {\n\tconst s = sysconf(_SC_PAGESIZE);\n\treturn s > 0 ? s as u64 : 4096;\n}\n\npub fn cpu_count() : u32 {\n\tconst n = sysconf(_SC_NPROCESSORS_ONLN);\n\treturn n > 0 ? n as u32 : 1;\n}\n\npub fn stack_limits(left : *u64, size : *u64) : void {\n\tvar attr : PthreadAttr = zero;\n\tvar low : cptr = null;\n\tvar stack_size : u64 = 0;\n\tif pthread_getattr_np(pthread_self(), &attr) == 0 {\n\t\t_ = pthread_attr_getstack(&attr, &low, &stack_size);\n\t\t_ = pthread_attr_destroy(&attr);\n\t}\n\tvar here : u8 = 0;\n\tconst sp = ((&here) as cptr) as u64;\n\tconst base = low as u64;\n\tif base != 0 and sp >= base {\n\t\tleft.* = sp - base;\n\t\tsize.* = stack_size;\n\t} else {\n\t\tleft.* = 0;\n\t\tsize.* = 0;\n\t}\n}\n\npub fn reserve(size : u64) : cptr {\n\tconst p = mmap(null, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);\n\treturn (p as u64) == MAP_FAILED ? null : p;\n}\n\npub fn commit(address : cptr, size : u64) : bool {\n\treturn mprotect(address, size, PROT_READ | PROT_WRITE) == 0;\n}\n\npub fn release(address : cptr, size : u64) : void {\n\tif address != null { _ = munmap(address, size); }\n}\n\npub fn alloc_exec(size : u64) : cptr {\n\tconst p = mmap(null, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);\n\treturn (p as u64) == MAP_FAILED ? null : p;\n}\n\npub fn protect_exec(address : cptr, size : u64) : bool {\n\treturn mprotect(address, size, PROT_READ | PROT_EXEC) == 0;\n}\n\npub fn free_exec(address : cptr, size : u64) : void {\n\tif address != null { _ = munmap(address, size); }\n}\n\n// Zero-initialized futex mutex stored in the 8-byte handle slot (0 = unlocked, 1 = locked, 2 = contended).\npub fn lock(m : *os.Mutex) : void {\n\tconst state = ((&m.handle) as cptr) as ?*i32 else return;\n\tif atomic.compare_exchange(state, 0, 1) { return; }\n\twhile true {\n\t\tconst prev = atomic.exchange(state, 2);\n\t\tif prev == 0 { return; }\n\t\t_ = syscall(SYS_FUTEX, (&m.handle) as cptr, FUTEX_WAIT_PRIVATE, 2, null, null, 0);\n\t}\n}\n\npub fn unlock(m : *os.Mutex) : void {\n\tconst state = ((&m.handle) as cptr) as ?*i32 else return;\n\tif atomic.exchange(state, 0) == 2 {\n\t\t_ = syscall(SYS_FUTEX, (&m.handle) as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);\n\t}\n}\n\n// Zero-initialized futex condition variable (sequence counter in the 8-byte handle slot).\npub fn cond_wait(c : *os.Cond, m : *os.Mutex) : void {\n\tconst seq = ((&c.handle) as cptr) as ?*i32 else return;\n\tconst before = atomic.load(seq);\n\tunlock(m);\n\t_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAIT_PRIVATE, before, null, null, 0);\n\tlock(m);\n}\n\npub fn cond_wait_timeout(c : *os.Cond, m : *os.Mutex, milliseconds : u32) : bool {\n\tconst seq = ((&c.handle) as cptr) as ?*i32 else return false;\n\tconst before = atomic.load(seq);\n\tvar ts = Timespec { (milliseconds / 1000) as i64, ((milliseconds % 1000) as i64) * 1000000 };\n\tunlock(m);\n\tconst rc = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAIT_PRIVATE, before, (&ts) as cptr, null, 0);\n\tlock(m);\n\t// ETIMEDOUT is -110 on Linux\n\treturn rc != -110;\n}\n\npub fn cond_signal(c : *os.Cond) : void {\n\tconst seq = ((&c.handle) as cptr) as ?*i32 else return;\n\t_ = atomic.add(seq, 1);\n\t_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);\n}\n\npub fn cond_broadcast(c : *os.Cond) : void {\n\tconst seq = ((&c.handle) as cptr) as ?*i32 else return;\n\t_ = atomic.add(seq, 1);\n\t_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAKE_PRIVATE, 0x7fffffff, null, null, 0);\n}\n\npub struct Fiber {\n\thandle : cptr;\n}\n\npub fn convert_thread_to_fiber() : ?Fiber { return null; }\npub fn convert_fiber_to_thread() : void {}\npub fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber { return null; }\npub fn switch_to_fiber(fiber : Fiber) : void {}\npub fn delete_fiber(fiber : Fiber) : void {}\n\npub struct Thread {\n\thandle : u64;\n}\n\nstruct Start {\n\tentry : fn(data : cptr) : void;\n\tdata : cptr;\n}\n\nfn new_start(data : *$T, entry : fn(data : *T) : void) : ?*Start {\n\tconst memory = mem.alloc(sizeof(Start) as isize, alignof(Start) as isize) as cptr;\n\tconst start = memory as ?*Start else return null;\n\tvar typed = entry;\n\tconst erased = (&typed) as cptr as ?*fn(data : cptr) : void else return null;\n\tstart.entry = erased.*;\n\tstart.data = data as cptr;\n\treturn start;\n}\n\nfn free_start(start : *Start) : void {\n\tmem.free(mem.bytes_from_ptr(start as cptr, sizeof(Start) as i64));\n}\n\nexport fn evox_os_thread_start(param : cptr) : cptr {\n\tconst start = param as ?*Start else panic(\"thread without a function\");\n\tconst entry = start.entry;\n\tconst data = start.data;\n\tfree_start(start);\n\tentry(data);\n\treturn null;\n}\n\npub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread {\n\tconst start = new_start(data, entry) else return null;\n\tvar tid : u64 = 0;\n\tvar rc : i32 = 0;\n\tif stack_size > 0 {\n\t\tvar attr : PthreadAttr = zero;\n\t\t_ = pthread_attr_init(&attr);\n\t\t_ = pthread_attr_setstacksize(&attr, stack_size);\n\t\trc = pthread_create(&tid, &attr, evox_os_thread_start as cptr, start as cptr);\n\t\t_ = pthread_attr_destroy(&attr);\n\t} else {\n\t\trc = pthread_create(&tid, null, evox_os_thread_start as cptr, start as cptr);\n\t}\n\tif rc != 0 {\n\t\tfree_start(start);\n\t\treturn null;\n\t}\n\treturn Thread { tid };\n}\n\npub fn join_thread(thread : Thread) : void { _ = pthread_join(thread.handle, null); }\npub fn detach_thread(thread : Thread) : void { _ = pthread_detach(thread.handle); }\n\npub fn set_thread_affinity(thread : Thread, mask : u64) : bool {\n\tvar m = mask;\n\treturn pthread_setaffinity_np(thread.handle, sizeof(u64) as u64, &m) == 0;\n}\n\npub fn sleep(milliseconds : u32) : void {\n\tvar ts = Timespec { (milliseconds / 1000) as i64, ((milliseconds % 1000) as i64) * 1000000 };\n\t_ = nanosleep(&ts, null);\n}\n\npub fn create_tls_key() : ?os.TlsKey {\n\tvar key : u32 = 0;\n\tif pthread_key_create(&key, null) != 0 { return null; }\n\treturn os.TlsKey { key };\n}\n\npub fn delete_tls_key(key : os.TlsKey) : void { _ = pthread_key_delete(key.index); }\npub fn tls_get(index : u32) : cptr { return pthread_getspecific(index); }\npub fn tls_set(index : u32, value : cptr) : void { _ = pthread_setspecific(index, value); }\n\nextern fn open(path : cstr, flags : i32) : i32;\nextern fn read(fd : i32, buffer : *u8, count : u64) : i64;\nextern fn write(fd : i32, buffer : *const u8, count : u64) : i64;\nextern fn close(fd : i32) : i32;\n\nfn read_cmdline_chunk(fd : i32, stack_buf : []u8, heap : *[]u8, used : *isize) : bool {\n\tif heap.*.length == 0 {\n\t\tif used.* == stack_buf.length {\n\t\t\tvar next = mem.alloc(stack_buf.length * 2, 1) as []u8;\n\t\t\tmem.memcpy((next[0:used.*]) as []byte, (stack_buf[0:used.*]) as []const byte);\n\t\t\theap.* = next;\n\t\t} else {\n\t\t\tconst n = read(fd, &stack_buf[used.*], (stack_buf.length - used.*) as u64);\n\t\t\tif n <= 0 { return false; }\n\t\t\tused.* += n as isize;\n\t\t\treturn true;\n\t\t}\n\t}\n\tif used.* == heap.*.length {\n\t\tconst new_cap = heap.*.length * 2;\n\t\tvar next = mem.alloc(new_cap, 1) as []u8;\n\t\tmem.memcpy((next[0:used.*]) as []byte, (heap.*[0:used.*]) as []const byte);\n\t\tmem.free(heap.* as []byte);\n\t\theap.* = next;\n\t}\n\tconst n = read(fd, &heap.*[used.*], (heap.*.length - used.*) as u64);\n\tif n <= 0 { return false; }\n\tused.* += n as isize;\n\treturn true;\n}\n\nfn as_const(s : []const u8) : []const u8 { return s; }\n\n// /proc/self/cmdline has the arguments, each ends with a zero, the first is the program\npub coro args() yields []const u8 : void {\n\tconst fd = open(\"/proc/self/cmdline\", 0);\n\tif fd < 0 { return; }\n\tdefer _ = close(fd);\n\n\tvar stack_buf : [4096]u8 = undefined;\n\tvar heap : []u8 = null;\n\tdefer if heap.length > 0 { mem.free(heap as []byte); }\n\n\tvar used : isize = 0;\n\tvar skipped_program = false;\n\twhile read_cmdline_chunk(fd, stack_buf[:], &heap, &used) {\n\t\tvar start : isize = 0;\n\t\tfor i in 0..used {\n\t\t\tconst c = heap.length > 0 ? heap[i] : stack_buf[i];\n\t\t\tif c != 0 { continue; }\n\t\t\tif skipped_program {\n\t\t\t\tif heap.length > 0 {\n\t\t\t\t\tyield as_const(heap[start:i]);\n\t\t\t\t} else {\n\t\t\t\t\tyield as_const(stack_buf[start:i]);\n\t\t\t\t}\n\t\t\t} else {\n\t\t\t\tskipped_program = true;\n\t\t\t}\n\t\t\tstart = i + 1;\n\t\t}\n\t\tif start > 0 {\n\t\t\tconst remaining = used - start;\n\t\t\tif remaining > 0 {\n\t\t\t\tif heap.length > 0 {\n\t\t\t\t\tmem.memmove((heap[0:remaining]) as []byte, (heap[start:used]) as []const byte);\n\t\t\t\t} else {\n\t\t\t\t\tmem.memmove((stack_buf[0:remaining]) as []byte, (stack_buf[start:used]) as []const byte);\n\t\t\t\t}\n\t\t\t}\n\t\t\tused = remaining;\n\t\t}\n\t}\n\tif used > 0 and skipped_program {\n\t\tif heap.length > 0 {\n\t\t\tyield as_const(heap[0:used]);\n\t\t} else {\n\t\t\tyield as_const(stack_buf[0:used]);\n\t\t}\n\t}\n}\n";
 static const char ex_c_str_269[]="std:os/wasm";
 static const char ex_c_str_270[]="// WebAssembly implementation of std:os.\n//\n// There is one thread and no operating system. What can fail on other platforms fails here:\n// no windows, threads, fibers, libraries or virtual memory. Calls which can neither work nor\n// report failure are declared as `extern \"unsupported\"`, which the wasm backend rejects.\n\nimport \"std:os\" as os\nimport \"std:io\" as io\n\n// the clock of the host, in nanoseconds\nextern \"evox\" fn ticks_ns() : u64;\n\nextern \"unsupported\" fn sleep_unsupported() : void;\nextern \"unsupported\" fn cond_wait_unsupported() : void;\nextern \"unsupported\" fn cond_wait_timeout_unsupported() : void;\n\ndef PAGE_SIZE = 65536;\ndef TLS_SLOTS = 64;\ndef STACK_BOTTOM = 1024; // the stack of the wasm backend, see wasm/codegen.evox\ndef STACK_SIZE = 1048576;\n\nvar tls_used : [64]bool = zero;\nvar tls_values : [64]cptr = zero;\n\npub struct Library {\n\thandle : cptr;\n}\n\npub fn executable_path(body : closure(path : []const u8) : void) : bool { return false; }\npub fn load_library(path : cstr) : ?Library { return null; }\npub fn free_library(library : Library) : void {}\npub fn get_symbol_raw(library : Library, name : cstr) : cptr { return null; }\npub fn executable_symbol_raw(name : cstr) : cptr { return null; }\n\npub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }\npub fn close_window(window : cptr) : void {}\npub fn is_minimized(window : cptr) : bool { return false; }\npub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {\n\t_ = kind;\n\tio.print(title, \": \", text);\n}\npub fn poll_event(event : *os.Event) : bool { return false; }\npub fn wait_event(event : *os.Event) : bool { return false; }\n\npub fn ticks() : u64 { return ticks_ns(); }\npub fn ticks_per_second() : u64 { return 1000000000; }\n\npub fn page_size() : u64 { return PAGE_SIZE; }\npub fn cpu_count() : u32 { return 1; }\n\npub fn stack_limits(left : *u64, size : *u64) : void {\n\tvar here : u8 = 0;\n\tleft.* = ((&here) as cptr) as u64 - STACK_BOTTOM;\n\tsize.* = STACK_SIZE;\n}\n\npub fn reserve(size : u64) : cptr { return null; }\npub fn commit(address : cptr, size : u64) : bool { return false; }\npub fn release(address : cptr, size : u64) : void {}\npub fn alloc_exec(size : u64) : cptr { return null; }\npub fn protect_exec(address : cptr, size : u64) : bool { return false; }\npub fn free_exec(address : cptr, size : u64) : void {}\n\n// Nothing else can hold the lock, so locking it again would never return.\npub fn lock(m : *os.Mutex) : void {\n\tif m.handle != null { panic(\"mutex is already locked\"); }\n\tm.handle = (&m.handle) as cptr;\n}\n\npub fn unlock(m : *os.Mutex) : void { m.handle = null; }\n\n// With one thread there is nobody to wake, and nobody to be woken by.\npub fn cond_wait(c : *os.Cond, m : *os.Mutex) : void { cond_wait_unsupported(); }\n\npub fn cond_wait_timeout(c : *os.Cond, m : *os.Mutex, milliseconds : u32) : bool {\n\tcond_wait_timeout_unsupported();\n\treturn false;\n}\n\npub fn cond_signal(c : *os.Cond) : void {}\npub fn cond_broadcast(c : *os.Cond) : void {}\n\npub struct Fiber {\n\thandle : cptr;\n}\n\npub fn convert_thread_to_fiber() : ?Fiber { return null; }\npub fn convert_fiber_to_thread() : void {}\npub fn create_fiber(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Fiber { return null; }\npub fn switch_to_fiber(fiber : Fiber) : void {}\npub fn delete_fiber(fiber : Fiber) : void {}\n\npub struct Thread {\n\thandle : u64;\n}\n\npub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread { return null; }\npub fn join_thread(thread : Thread) : void {}\npub fn detach_thread(thread : Thread) : void {}\npub fn set_thread_affinity(thread : Thread, mask : u64) : bool { return false; }\n\npub fn sleep(milliseconds : u32) : void { sleep_unsupported(); }\n\npub fn create_tls_key() : ?os.TlsKey {\n\tfor i in 0..TLS_SLOTS as u32 {\n\t\tif not tls_used[i] {\n\t\t\ttls_used[i] = true;\n\t\t\treturn os.TlsKey { i };\n\t\t}\n\t}\n\treturn null;\n}\n\npub fn delete_tls_key(key : os.TlsKey) : void {\n\ttls_used[key.index] = false;\n\ttls_values[key.index] = null;\n}\n\npub fn tls_get(index : u32) : cptr { return tls_values[index]; }\npub fn tls_set(index : u32, value : cptr) : void { tls_values[index] = value; }\n\n// wasm programs have no command line\npub coro args() yields []const u8 : void {}\n";
-static const char ex_c_str_271[]="std:hotpatch";
-static const char ex_c_str_272[]="// Runtime loader for Evox AOT hot patches (--hotpatch / --patch).\r\n\r\nimport \"std:target\" as target\r\nimport \"std:os\" as os\r\nimport \"std:fs\" as fs\r\n\r\npub def HP_MAGIC : u32 = 0x48505845;\r\npub def HP_VERSION : u32 = 1;\r\n\r\npub extern struct HpHostHeader {\r\n\tmagic : u32;\r\n\tversion : u32;\r\n\tbss : cptr;\r\n\tslots : cptr;\r\n\tthunks : cptr;\r\n\tslot_count : u32;\r\n\tslot_cap : u32;\r\n\tpatch_gen : u32;\r\n\tbss_size : u32;\r\n}\r\n\r\npub fn host_header() : ?*HpHostHeader {\r\n\tif target.os != .Windows { return null; }\r\n\tconst raw = os.executable_symbol(\"evox_hp_host\", cptr) else return null;\r\n\tconst hdr = raw as ?*HpHostHeader else return null;\r\n\tif hdr.magic != HP_MAGIC or hdr.version != HP_VERSION { return null; }\r\n\treturn hdr;\r\n}\r\n\r\n// True if this executable was built with `evoxc build --hotpatch`.\r\npub fn enabled() : bool {\r\n\tif const _ = host_header() { return true; }\r\n\treturn false;\r\n}\r\n\r\n// Number of hot patches applied so far (0 before any patch is loaded).\r\npub fn generation() : u32 {\r\n\tconst hdr = host_header() else return 0;\r\n\treturn hdr.patch_gen;\r\n}\r\n\r\n// Loads a hotpatch DLL (and its .pdb if attached to a debugger) and atomically swaps patched functions.\r\n// Returns the number of patched functions, or -1 on failure.\r\npub fn apply(dll_path : cstr) : i32 {\r\n\tconst hdr = host_header() else return -1;\r\n\tconst lib = os.load_library(dll_path) else return -1;\r\n\tconst sym = os.get_symbol(lib, \"evox_hp_apply\", cptr) else return -1;\r\n\tconst apply_fn = sym as extern fn(cptr) : i32;\r\n\treturn apply_fn(hdr as cptr);\r\n}\r\n\r\nfn append_u32(buf : []u8, pos : *isize, value : u32) : void {\r\n\tvar digits : [12]u8 = undefined;\r\n\tvar n : i32 = 0;\r\n\tvar v = value;\r\n\twhile n == 0 or v > 0 {\r\n\t\tdigits[n] = (48 + v % 10) as u8;\r\n\t\tv = v / 10;\r\n\t\tn += 1;\r\n\t}\r\n\tfor i in 0..n {\r\n\t\tif pos.* + 1 >= buf.length { return; }\r\n\t\tbuf[pos.*] = digits[n - 1 - i];\r\n\t\tpos.* += 1;\r\n\t}\r\n}\r\n\r\nfn append_str(buf : []u8, pos : *isize, s : []const u8) : void {\r\n\tfor i in 0..s.length {\r\n\t\tif pos.* + 1 >= buf.length { return; }\r\n\t\tbuf[pos.*] = s[i];\r\n\t\tpos.* += 1;\r\n\t}\r\n}\r\n\r\n// Checks for `<exe>.patch.<gen + 1>.dll` next to the running executable and applies any available patches.\r\n// Safe to call once per frame; returns total functions patched (0 if no new patch is available).\r\npub fn poll() : i32 {\r\n\tconst hdr = host_header() else return 0;\r\n\tvar total : i32 = 0;\r\n\tvar failed = false;\r\n\t_ = os.executable_path() -> exe {\r\n\t\twhile true {\r\n\t\t\tconst next_gen = hdr.patch_gen + 1;\r\n\t\t\tvar path_buf : [1100]u8 = zero;\r\n\t\t\tvar pos : isize = 0;\r\n\t\t\tappend_str(path_buf[0:1100], &pos, exe);\r\n\t\t\tappend_str(path_buf[0:1100], &pos, \".patch.\");\r\n\t\t\tappend_u32(path_buf[0:1100], &pos, next_gen);\r\n\t\t\tappend_str(path_buf[0:1100], &pos, \".dll\");\r\n\t\t\tpath_buf[pos] = 0;\r\n\t\t\tif not fs.file_exists(path_buf[0:pos]) { break; }\r\n\t\t\tconst cpath = ((path_buf[0:1100] as []byte) as cptr) as cstr;\r\n\t\t\tconst count = apply(cpath);\r\n\t\t\tif count < 0 {\r\n\t\t\t\tfailed = true;\r\n\t\t\t\treturn;\r\n\t\t\t}\r\n\t\t\ttotal += count;\r\n\t\t}\r\n\t};\r\n\tif failed and total == 0 { return -1; }\r\n\treturn total;\r\n}\r\n";
-static const char ex_c_str_273[]="std:strings";
-static const char ex_c_str_274[]="// Text in []const u8, compared by bytes.\n\n// digits which fit in u64, further ones don't change an f32\ndef MAX_DIGITS = 19;\n// larger exponents are zero or infinite anyway\ndef MAX_EXPONENT = 100000;\n\npub fn startsWith(text : []const u8, prefix : []const u8) : bool {\n\treturn text.length >= prefix.length and text[0:prefix.length] == prefix;\n}\n\npub fn endsWith(text : []const u8, suffix : []const u8) : bool {\n\treturn text.length >= suffix.length and text[text.length - suffix.length:text.length] == suffix;\n}\n\nfn isDigit(c : u8) : bool { return c >= '0' and c <= '9'; }\n\n// value * 10^exponent. Exact powers of ten up to 1e22 are used, so there is a single rounding for\n// short numbers.\nfn scale(value : f64, exponent : i32) : f64 {\n\tvar remaining = exponent < 0 ? -exponent : exponent;\n\tvar result = value;\n\twhile remaining > 0 and result != 0.0 {\n\t\tconst step = remaining > 22 ? 22 : remaining;\n\t\tvar power : f64 = 1.0;\n\t\tfor i in 0..step { power *= 10.0; }\n\t\tresult = exponent < 0 ? result / power : result * power;\n\t\tremaining -= step;\n\t}\n\treturn result;\n}\n\n// The number written as `text`: [+-]digits[.digits][(e|E)[+-]digits], with a digit before or after the\n// point. Null if `text` is anything else, including surrounding spaces, or too large for an f32. There is\n// no \"inf\" or \"nan\". The result can differ from the closest f32 in the last bit.\npub fn parseF32(text : []const u8) : ?f32 {\n\tvar at : isize = 0;\n\tvar negative = false;\n\tif at < text.length and (text[at] == '-' or text[at] == '+') {\n\t\tnegative = text[at] == '-';\n\t\tat += 1;\n\t}\n\n\tvar mantissa : u64 = 0;\n\tvar exponent : i32 = 0;\n\tvar significant : i32 = 0;\n\tvar has_digit = false;\n\tvar fraction = false;\n\twhile at < text.length {\n\t\tconst c = text[at];\n\t\tif c == '.' and not fraction {\n\t\t\tfraction = true;\n\t\t} else if isDigit(c) {\n\t\t\thas_digit = true;\n\t\t\tif significant < MAX_DIGITS {\n\t\t\t\tmantissa = mantissa * 10 + (c - '0') as u64;\n\t\t\t\tif mantissa != 0 { significant += 1; }\n\t\t\t\tif fraction and exponent > -MAX_EXPONENT { exponent -= 1; }\n\t\t\t} else if not fraction and exponent < MAX_EXPONENT {\n\t\t\t\texponent += 1;\n\t\t\t}\n\t\t} else {\n\t\t\tbreak;\n\t\t}\n\t\tat += 1;\n\t}\n\tif not has_digit { return null; }\n\n\tif at < text.length and (text[at] == 'e' or text[at] == 'E') {\n\t\tat += 1;\n\t\tvar sign : i32 = 1;\n\t\tif at < text.length and (text[at] == '-' or text[at] == '+') {\n\t\t\tsign = text[at] == '-' ? -1 : 1;\n\t\t\tat += 1;\n\t\t}\n\t\tif at >= text.length or not isDigit(text[at]) { return null; }\n\t\tvar written : i32 = 0;\n\t\twhile at < text.length and isDigit(text[at]) {\n\t\t\tif written < MAX_EXPONENT { written = written * 10 + (text[at] - '0') as i32; }\n\t\t\tat += 1;\n\t\t}\n\t\texponent += sign * written;\n\t}\n\tif at != text.length { return null; }\n\n\tconst value = scale(mantissa as f64, exponent);\n\t// too large a value becomes infinity\n\tconst result = value as f32;\n\tif result > f32::max { return null; }\n\treturn negative ? -result : result;\n}\n";
-static const char ex_c_str_275[]="std:fs";
-static const char ex_c_str_276[]="// Files and directories.\r\n// The platform specific code is in std:fs/<platform>.\r\n\r\nimport \"std:target\" as target\r\nimport \"std:mem\" as mem\r\ndef platform = target.os == .Linux ? import(\"std:fs/linux\") : (target.os == .Wasm ? import(\"std:fs/wasm\") : import(\"std:fs/windows\"));\r\n\r\n// A file open for reading.\r\npub def File = platform.File;\r\n\r\npub def open_file = platform.open_file;\r\npub def close_file = platform.close_file;\r\n\r\n// 0 if it fails.\r\npub def file_size = platform.file_size;\r\n\r\n// Blocks until done. False unless the whole buffer was filled.\r\npub def read_at = platform.read_at;\r\n\r\n// The whole file, free it with mem.free. Empty if the file is empty, 2 GB or more, or can't be read.\r\npub fn read_file(path : []const u8) : []byte {\r\n\tvar failed : []byte = null;\r\n\tconst file = open_file(path) else return failed;\r\n\tdefer close_file(file);\r\n\tconst size = file_size(file);\r\n\tif size == 0 or size > 0x7fffFFFF { return failed; }\r\n\tconst buffer = mem.alloc(size as isize, 16);\r\n\tif buffer.length == 0 { return buffer; }\r\n\tif not read_at(file, 0, buffer) {\r\n\t\tmem.free(buffer);\r\n\t\treturn failed;\r\n\t}\r\n\treturn buffer;\r\n}\r\n\r\n// Creates or overwrites the file.\r\npub def write_file = platform.write_file;\r\n\r\n// False for directories.\r\npub def file_exists = platform.file_exists;\r\n\r\npub def create_directory = platform.create_directory;\r\n\r\n// Every directory of the path which is followed by a slash, so \"a/b/\" creates both and \"a/b\" only \"a\".\r\npub fn create_directories(path : []const u8) : void {\r\n\tfor i in 1..path.length {\r\n\t\tif path[i] == '/' or (target.os == .Windows and path[i] == '\\\\') { create_directory(path[0:i]); }\r\n\t}\r\n}\r\n\r\npub def set_current_directory = platform.set_current_directory;\r\n\r\npub struct Entry {\r\n\tname : []const u8;\r\n\tis_directory : bool;\r\n}\r\n\r\n// An iteration over the entries of a directory:\r\n//   var directory = fs.open_directory(\"data\") else return;\r\n//   defer fs.close_directory(&directory);\r\n//   var entry : fs.Entry = zero;\r\n//   while fs.next_entry(&directory, &entry) { ... }\r\npub def Directory = platform.Directory;\r\n\r\n// An empty path is the current directory.\r\npub def open_directory = platform.open_directory;\r\n\r\n// False when there are no more. \".\" and \"..\" are skipped. The name is valid until the next call.\r\npub def next_entry = platform.next_entry;\r\n\r\npub def close_directory = platform.close_directory;\r\n";
-static const char ex_c_str_277[]="std:fs/windows";
-static const char ex_c_str_278[]="// Win32 implementation of std:fs.\n// Paths are shorter than MAX_PATH bytes and use '/' or '\\'.\n\nimport \"std:fs\" as fs\n\nextern \"kernel32.dll\" fn CreateFileA(name : *const u8, access : u32, share : u32, security : cptr, disposition : u32, flags : u32, template : cptr) : cptr;\nextern \"kernel32.dll\" fn ReadFile(file : cptr, buffer : *byte, size : u32, read : *u32, overlapped : *OVERLAPPED) : i32;\nextern \"kernel32.dll\" fn WriteFile(file : cptr, buffer : *const u8, size : u32, written : *u32, overlapped : cptr) : i32;\nextern \"kernel32.dll\" fn GetFileSizeEx(file : cptr, size : *u64) : i32;\nextern \"kernel32.dll\" fn CloseHandle(handle : cptr) : i32;\nextern \"kernel32.dll\" fn GetFileAttributesA(name : *const u8) : u32;\nextern \"kernel32.dll\" fn CreateDirectoryA(name : *const u8, security : cptr) : i32;\nextern \"kernel32.dll\" fn SetCurrentDirectoryA(name : *const u8) : i32;\nextern \"kernel32.dll\" fn FindFirstFileA(pattern : *const u8, data : *FindData) : cptr;\nextern \"kernel32.dll\" fn FindNextFileA(handle : cptr, data : *FindData) : i32;\nextern \"kernel32.dll\" fn FindClose(handle : cptr) : i32;\n\ndef MAX_PATH = 260;\ndef GENERIC_READ : u32 = 0x80000000;\ndef GENERIC_WRITE : u32 = 0x40000000;\ndef FILE_SHARE_READ = 1;\ndef CREATE_ALWAYS = 2;\ndef OPEN_EXISTING = 3;\ndef FILE_ATTRIBUTE_DIRECTORY = 0x10;\ndef FILE_ATTRIBUTE_NORMAL = 0x80;\ndef INVALID_FILE_ATTRIBUTES : u32 = 0xffffffff;\ndef INVALID_HANDLE_VALUE : u64 = 0xffffffffffffffff;\n\nextern struct OVERLAPPED {\n\tinternal : u64;\n\tinternal_high : u64;\n\toffset : u32;\n\toffset_high : u32;\n\tevent : cptr;\n}\n\n// WIN32_FIND_DATAA\nextern struct FindData {\n\tattributes : u32;\n\ttimes : [6]u32;\n\tsize : [2]u32;\n\treserved : [2]u32;\n\tname : [260]u8;\n\talternate_name : [14]u8;\n}\n\n// zero terminated, as the system wants it\nstruct Path {\n\tdata : [MAX_PATH]u8;\n}\n\nfn terminated(text : []const u8) : Path {\n\tif text.length >= MAX_PATH { panic(\"Path too long\"); }\n\tvar path : Path = zero;\n\tfor i in 0..text.length { path.data[i] = text[i]; }\n\treturn path;\n}\n\npub struct File {\n\thandle : cptr;\n}\n\npub fn open_file(path : []const u8) : ?File {\n\tvar name = terminated(path);\n\tconst handle = CreateFileA(&name.data[0], GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);\n\tif handle as u64 == INVALID_HANDLE_VALUE { return null; }\n\treturn File { handle };\n}\n\npub fn close_file(file : File) : void { _ = CloseHandle(file.handle); }\n\npub fn file_size(file : File) : u64 {\n\tvar size : u64 = 0;\n\tif GetFileSizeEx(file.handle, &size) == 0 { return 0; }\n\treturn size;\n}\n\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool {\n\tif buffer.length == 0 { return true; }\n\t// on a synchronous handle OVERLAPPED only says where to read\n\tvar at : OVERLAPPED = zero;\n\tat.offset = offset as u32;\n\tat.offset_high = (offset >> 32) as u32;\n\tvar read : u32 = 0;\n\tif ReadFile(file.handle, &buffer[0], buffer.length as u32, &read, &at) == 0 { return false; }\n\treturn read as isize == buffer.length;\n}\n\npub fn write_file(path : []const u8, data : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst file = CreateFileA(&name.data[0], GENERIC_WRITE, 0, null, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null);\n\tif file as u64 == INVALID_HANDLE_VALUE { return false; }\n\tdefer _ = CloseHandle(file);\n\tif data.length == 0 { return true; }\n\tvar written : u32 = 0;\n\treturn WriteFile(file, &data[0], data.length as u32, &written, null) != 0 and written as isize == data.length;\n}\n\npub fn file_exists(path : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst attributes = GetFileAttributesA(&name.data[0]);\n\treturn attributes != INVALID_FILE_ATTRIBUTES and (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;\n}\n\npub fn create_directory(path : []const u8) : void {\n\tvar name = terminated(path);\n\t_ = CreateDirectoryA(&name.data[0], null);\n}\n\npub fn set_current_directory(path : []const u8) : bool {\n\tvar name = terminated(path);\n\treturn SetCurrentDirectoryA(&name.data[0]) != 0;\n}\n\npub struct Directory {\n\thandle : cptr;\n\tdata : FindData;\n\tpending : bool; // `data` holds an entry which was not returned yet\n}\n\npub fn open_directory(path : []const u8) : ?Directory {\n\tvar pattern = terminated(path);\n\tvar length = path.length;\n\tif length + 3 > MAX_PATH { panic(\"Path too long\"); }\n\tif length > 0 and path[length - 1] != '/' and path[length - 1] != '\\\\' {\n\t\tpattern.data[length] = '/';\n\t\tlength += 1;\n\t}\n\tpattern.data[length] = '*';\n\tvar directory : Directory = zero;\n\tdirectory.handle = FindFirstFileA(&pattern.data[0], &directory.data);\n\tif directory.handle as u64 == INVALID_HANDLE_VALUE { return null; }\n\tdirectory.pending = true;\n\treturn directory;\n}\n\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {\n\twhile true {\n\t\tif not directory.pending and FindNextFileA(directory.handle, &directory.data) == 0 { return false; }\n\t\tdirectory.pending = false;\n\t\tvar length : isize = 0;\n\t\twhile length < MAX_PATH and directory.data.name[length] != 0 { length += 1; }\n\t\tconst name : []const u8 = directory.data.name[0:length];\n\t\tif name == \".\" or name == \"..\" { continue; }\n\t\tentry.name = name;\n\t\tentry.is_directory = (directory.data.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;\n\t\treturn true;\n\t}\n\treturn false;\n}\n\npub fn close_directory(directory : *Directory) : void { _ = FindClose(directory.handle); }\n";
-static const char ex_c_str_279[]="std:fs/linux";
-static const char ex_c_str_280[]="// Linux implementation of std:fs (x86-64).\n\nimport \"std:fs\" as fs\n\nextern struct Stat {\n\tst_dev : u64;\n\tst_ino : u64;\n\tst_nlink : u64;\n\tst_mode : u32;\n\tst_uid : u32;\n\tst_gid : u32;\n\tpad0 : u32;\n\tst_rdev : u64;\n\tst_size : i64;\n\tst_blksize : i64;\n\tst_blocks : i64;\n\tst_atime : i64;\n\tst_atime_nsec : i64;\n\tst_mtime : i64;\n\tst_mtime_nsec : i64;\n\tst_ctime : i64;\n\tst_ctime_nsec : i64;\n\tunused : [3]i64;\n}\n\nextern struct Dirent {\n\td_ino : u64;\n\td_off : i64;\n\td_reclen : u16;\n\td_type : u8;\n\td_name : [256]u8;\n}\n\nextern fn open(path : *const u8, flags : i32, mode : u32) : i32;\nextern fn close(fd : i32) : i32;\nextern fn pread(fd : i32, buffer : *byte, count : u64, offset : i64) : i64;\nextern fn write(fd : i32, buffer : *const u8, count : u64) : i64;\nextern fn lseek(fd : i32, offset : i64, whence : i32) : i64;\nextern fn mkdir(path : *const u8, mode : u32) : i32;\nextern fn chdir(path : *const u8) : i32;\nextern fn opendir(name : *const u8) : cptr;\nextern fn readdir(dir : cptr) : ?*Dirent;\nextern fn closedir(dir : cptr) : i32;\nextern fn dirfd(dir : cptr) : i32;\nextern fn syscall(number : i64, a0 : i64, a1 : cptr, a2 : cptr, a3 : i32) : i64;\n\ndef PATH_MAX = 4096;\ndef O_RDONLY : i32 = 0;\ndef O_WRONLY : i32 = 1;\ndef O_CREAT : i32 = 0x40;\ndef O_TRUNC : i32 = 0x200;\ndef SEEK_END : i32 = 2;\ndef SYS_NEWFSTATAT : i64 = 262;\ndef AT_FDCWD : i64 = -100;\ndef S_IFMT : u32 = 0xF000;\ndef S_IFDIR : u32 = 0x4000;\ndef DT_UNKNOWN : u8 = 0;\ndef DT_DIR : u8 = 4;\n\nstruct Path {\n\tdata : [PATH_MAX]u8;\n}\n\nfn terminated(text : []const u8) : Path {\n\tif text.length >= PATH_MAX { panic(\"Path too long\"); }\n\tvar path : Path = zero;\n\tfor i in 0..text.length { path.data[i] = text[i]; }\n\treturn path;\n}\n\npub struct File {\n\tfd : i32;\n}\n\npub fn open_file(path : []const u8) : ?File {\n\tvar name = terminated(path);\n\tconst fd = open(&name.data[0], O_RDONLY, 0);\n\tif fd < 0 { return null; }\n\treturn File { fd };\n}\n\npub fn close_file(file : File) : void { _ = close(file.fd); }\n\npub fn file_size(file : File) : u64 {\n\tconst size = lseek(file.fd, 0, SEEK_END);\n\treturn size > 0 ? size as u64 : 0;\n}\n\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool {\n\tif buffer.length == 0 { return true; }\n\tvar total : isize = 0;\n\twhile total < buffer.length {\n\t\tconst n = pread(file.fd, &buffer[total], (buffer.length - total) as u64, (offset as i64) + (total as i64));\n\t\tif n <= 0 { return false; }\n\t\ttotal += n as isize;\n\t}\n\treturn true;\n}\n\npub fn write_file(path : []const u8, data : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst fd = open(&name.data[0], O_WRONLY | O_CREAT | O_TRUNC, 0x1b6);\n\tif fd < 0 { return false; }\n\tdefer _ = close(fd);\n\tvar total : isize = 0;\n\twhile total < data.length {\n\t\tconst n = write(fd, &data[total], (data.length - total) as u64);\n\t\tif n <= 0 { return false; }\n\t\ttotal += n as isize;\n\t}\n\treturn true;\n}\n\npub fn file_exists(path : []const u8) : bool {\n\tvar name = terminated(path);\n\tvar st : Stat = zero;\n\tif syscall(SYS_NEWFSTATAT, AT_FDCWD, (&name.data[0]) as cptr, (&st) as cptr, 0) != 0 { return false; }\n\treturn (st.st_mode & S_IFMT) != S_IFDIR;\n}\n\npub fn create_directory(path : []const u8) : void {\n\tvar name = terminated(path);\n\t_ = mkdir(&name.data[0], 0x1ff);\n}\n\npub fn set_current_directory(path : []const u8) : bool {\n\tvar name = terminated(path);\n\treturn chdir(&name.data[0]) == 0;\n}\n\npub struct Directory {\n\thandle : cptr;\n}\n\npub fn open_directory(path : []const u8) : ?Directory {\n\tvar name = path.length == 0 ? terminated(\".\") : terminated(path);\n\tconst handle = opendir(&name.data[0]);\n\tif handle == null { return null; }\n\treturn Directory { handle };\n}\n\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {\n\twhile true {\n\t\tconst ent = readdir(directory.handle) else return false;\n\t\tvar length : isize = 0;\n\t\twhile length < 256 and ent.d_name[length] != 0 { length += 1; }\n\t\tconst name : []const u8 = ent.d_name[0:length];\n\t\tif name == \".\" or name == \"..\" { continue; }\n\t\tentry.name = name;\n\t\tif ent.d_type == DT_DIR {\n\t\t\tentry.is_directory = true;\n\t\t} else if ent.d_type == DT_UNKNOWN {\n\t\t\tvar st : Stat = zero;\n\t\t\tconst fd = dirfd(directory.handle);\n\t\t\tentry.is_directory = fd >= 0 and syscall(SYS_NEWFSTATAT, fd as i64, (&ent.d_name[0]) as cptr, (&st) as cptr, 0) == 0 and (st.st_mode & S_IFMT) == S_IFDIR;\n\t\t} else {\n\t\t\tentry.is_directory = false;\n\t\t}\n\t\treturn true;\n\t}\n\treturn false;\n}\n\npub fn close_directory(directory : *Directory) : void { _ = closedir(directory.handle); }\n";
-static const char ex_c_str_281[]="std:fs/wasm";
-static const char ex_c_str_282[]="// WebAssembly implementation of std:fs.\n//\n// There is no filesystem. Calls that can report failure fail here; calls that can neither work\n// nor report failure are declared as `extern \"unsupported\"`, which the wasm backend rejects.\n\nimport \"std:fs\" as fs\n\nextern \"unsupported\" fn create_directory_unsupported() : void;\n\npub struct File {\n\thandle : cptr;\n}\n\npub fn open_file(path : []const u8) : ?File { return null; }\npub fn close_file(file : File) : void {}\npub fn file_size(file : File) : u64 { return 0; }\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool { return false; }\npub fn write_file(path : []const u8, data : []const u8) : bool { return false; }\npub fn file_exists(path : []const u8) : bool { return false; }\npub fn create_directory(path : []const u8) : void { create_directory_unsupported(); }\npub fn set_current_directory(path : []const u8) : bool { return false; }\n\npub struct Directory {\n\thandle : cptr;\n}\n\npub fn open_directory(path : []const u8) : ?Directory { return null; }\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool { return false; }\npub fn close_directory(directory : *Directory) : void {}\n";
-static const char ex_c_str_283[]="Import not found: ";
-static const char ex_c_str_284[]=" (while importing from ";
-static const char ex_c_str_285[]=".evox";
-static const char ex_c_str_286[]="Duplicate import alias: ";
-static const char ex_c_str_287[]="Duplicate import: ";
-static const char ex_c_str_288[]="No import resolver for: ";
-static const char ex_c_str_289[]="embed:";
-static const char ex_c_str_290[]="Cannot embed ";
-static const char ex_c_str_291[]=" (from ";
-static const char ex_c_str_292[]="lower_type: unexpected type";
-static const char ex_c_str_293[]="missing thunk for fn-to-closure coercion";
-static const char ex_c_str_294[]="missing vtable for interface coercion";
-static const char ex_c_str_295[]="missing vtable for nullable interface coercion";
-static const char ex_c_str_296[]="break/continue without a loop";
-static const char ex_c_str_297[]="coro frame without resume";
-static const char ex_c_str_298[]="coro frame without cancel";
-static const char ex_c_str_299[]="for over a non-sequence";
-static const char ex_c_str_300[]="lower_statement: unexpected statement";
-static const char ex_c_str_301[]="inlined call not found";
-static const char ex_c_str_302[]="frame offset is not a register";
-static const char ex_c_str_303[]="no scratch space reserved";
-static const char ex_c_str_304[]="function slot was never lowered";
-static const char ex_c_str_305[]="void";
-static const char ex_c_str_306[]="bool";
-static const char ex_c_str_307[]="i8";
-static const char ex_c_str_308[]="i16";
-static const char ex_c_str_309[]="i32";
-static const char ex_c_str_310[]="i64";
-static const char ex_c_str_311[]="u8";
-static const char ex_c_str_312[]="u16";
-static const char ex_c_str_313[]="u32";
-static const char ex_c_str_314[]="u64";
-static const char ex_c_str_315[]="float";
-static const char ex_c_str_316[]="double";
-static const char ex_c_str_317[]="void*";
-static const char ex_c_str_318[]="ex_s";
-static const char ex_c_str_319[]="sin cos tan asin acos atan atan2 sqrt pow exp log hypot fmod floor ceil round";
-static const char ex_c_str_320[]="fabsf";
-static const char ex_c_str_321[]="fabs";
-static const char ex_c_str_322[]="_f64";
-static const char ex_c_str_323[]="sinf";
-static const char ex_c_str_324[]="cosf";
-static const char ex_c_str_325[]="tanf";
-static const char ex_c_str_326[]="asinf";
-static const char ex_c_str_327[]="acosf";
-static const char ex_c_str_328[]="atanf";
-static const char ex_c_str_329[]="atan2f";
-static const char ex_c_str_330[]="sqrtf";
-static const char ex_c_str_331[]="powf";
-static const char ex_c_str_332[]="expf";
-static const char ex_c_str_333[]="logf";
-static const char ex_c_str_334[]="hypotf";
-static const char ex_c_str_335[]="fmodf";
-static const char ex_c_str_336[]="floorf";
-static const char ex_c_str_337[]="ceilf";
-static const char ex_c_str_338[]="roundf";
-static const char ex_c_str_339[]="ex_c_mem_alloc";
-static const char ex_c_str_340[]="ex_c_mem_free";
-static const char ex_c_str_341[]="ex_c_bytes_from_ptr";
-static const char ex_c_str_342[]="ex_c_mem_copy";
-static const char ex_c_str_343[]="ex_c_mem_move";
-static const char ex_c_str_344[]="ex_c_mem_set";
-static const char ex_c_str_345[]="ex_c_cstr_bytes";
-static const char ex_c_str_346[]="ex_c_write_bytes";
-static const char ex_c_str_347[]="ex_c_format_f64";
-static const char ex_c_str_348[]="ex_c_atomic_load_i32";
-static const char ex_c_str_349[]="ex_c_atomic_load_i64";
-static const char ex_c_str_350[]="ex_c_atomic_store_i32";
-static const char ex_c_str_351[]="ex_c_atomic_store_i64";
-static const char ex_c_str_352[]="ex_c_atomic_exchange_i32";
-static const char ex_c_str_353[]="ex_c_atomic_exchange_i64";
-static const char ex_c_str_354[]="ex_c_atomic_cas_i32";
-static const char ex_c_str_355[]="ex_c_atomic_cas_i64";
-static const char ex_c_str_356[]="ex_c_atomic_add_i32";
-static const char ex_c_str_357[]="ex_c_atomic_add_i64";
-static const char ex_c_str_358[]="ex_c_atomic_fence";
-static const char ex_c_str_359[]="ex_c_atomic_pause";
-static const char ex_c_str_360[]="ex_t";
-static const char ex_c_str_361[]="f";
-static const char ex_c_str_362[]="\tunion {";
-static const char ex_c_str_363[]="\t\tuint64_t _align;";
-static const char ex_c_str_364[]="\t\tuint32_t _align;";
-static const char ex_c_str_365[]="\t\tuint16_t _align;";
-static const char ex_c_str_366[]="\t\tuint8_t bytes[";
-static const char ex_c_str_367[]="];";
-static const char ex_c_str_368[]="\t} u;";
-static const char ex_c_str_369[]="\tuint8_t _pad";
-static const char ex_c_str_370[]="\t";
-static const char ex_c_str_371[]=" f";
-static const char ex_c_str_372[]="typedef struct ex_t";
-static const char ex_c_str_373[]=" {";
-static const char ex_c_str_374[]="\tuint8_t _empty;";
-static const char ex_c_str_375[]="} ex_t";
-static const char ex_c_str_376[]="\tif (elem_kind == ";
-static const char ex_c_str_377[]=") {";
-static const char ex_c_str_378[]="\t\tfor (int64_t i = 0; i < a.length; ++i) {";
-static const char ex_c_str_379[]="\t\t\t";
-static const char ex_c_str_380[]=" l, r; memcpy(&l, a.data + (size_t)i * ";
-static const char ex_c_str_381[]="); memcpy(&r, b.data + (size_t)i * ";
-static const char ex_c_str_382[]=");";
-static const char ex_c_str_383[]="\t\t\tif (!(l == r)) return false;";
-static const char ex_c_str_384[]="\t\t}";
-static const char ex_c_str_385[]="\t\treturn true;";
-static const char ex_c_str_386[]="\t}";
-static const char ex_c_str_387[]="EX_C_NORETURN static void ex_c_trap(const char* msg) {";
-static const char ex_c_str_388[]="\tfprintf(stderr, \"evox trap: %s\\n\", msg);";
-static const char ex_c_str_389[]="\tabort();";
-static const char ex_c_str_390[]="EX_C_NORETURN static void ex_c_panic(ex_c_slice msg) {";
-static const char ex_c_str_391[]="\tfprintf(stderr, \"evox panic: %.*s\\n\", (int)msg.length, msg.data ? (const char*)msg.data : \"\");";
-static const char ex_c_str_392[]="EX_C_NORETURN static void ex_c_panic_parts(const ex_c_slice* parts, int count) {";
-static const char ex_c_str_393[]="\tfputs(\"evox panic: \", stderr);";
-static const char ex_c_str_394[]="\tfor (int i = 0; i < count; ++i) {";
-static const char ex_c_str_395[]="\t\tif (parts[i].length > 0) fwrite(parts[i].data, 1, (size_t)parts[i].length, stderr);";
-static const char ex_c_str_396[]="\tfputc('\\n', stderr);";
-static const char ex_c_str_397[]="static ex_c_slice ex_c_slice_sub(uint8_t* base, int64_t src_len, int64_t begin, int64_t end, uint32_t elem_size) {";
-static const char ex_c_str_398[]="\tif (begin < 0 || end < begin || end > src_len) ex_c_trap(\"slice out of bounds\");";
-static const char ex_c_str_399[]="\tex_c_slice r;";
-static const char ex_c_str_400[]="\tr.data = base ? (base + (size_t)begin * (size_t)elem_size) : NULL;";
-static const char ex_c_str_401[]="\tr.length = end - begin;";
-static const char ex_c_str_402[]="\treturn r;";
-static const char ex_c_str_403[]="static void* ex_c_slice_ptr(ex_c_slice s, int64_t idx, uint32_t elem_size) {";
-static const char ex_c_str_404[]="\tif (!s.data || idx < 0 || idx >= s.length) ex_c_trap(\"index out of bounds\");";
-static const char ex_c_str_405[]="\treturn s.data + (size_t)idx * (size_t)elem_size;";
-static const char ex_c_str_406[]="static bool ex_c_slice_eq(ex_c_slice a, ex_c_slice b, uint32_t elem_size, uint32_t elem_kind) {";
-static const char ex_c_str_407[]="\tif (a.length != b.length) return false;";
-static const char ex_c_str_408[]="\tif (a.length == 0) return true;";
-static const char ex_c_str_409[]="\tif (!a.data || !b.data) return false;";
-static const char ex_c_str_410[]="\tif (a.data == b.data) return true;";
-static const char ex_c_str_411[]="4";
-static const char ex_c_str_412[]="8";
-static const char ex_c_str_413[]="\treturn memcmp(a.data, b.data, (size_t)a.length * (size_t)elem_size) == 0;";
-static const char ex_c_str_414[]="static void ex_c_write_bytes(ex_c_slice data) {";
-static const char ex_c_str_415[]="    if (data.length > 0 && data.data != NULL) { fwrite(data.data, 1, (size_t)data.length, stdout); fflush(stdout); }";
-static const char ex_c_str_416[]="static void ex_c_format_f64(double value, ex_c_slice buffer, int32_t digits) {";
-static const char ex_c_str_417[]="    if (buffer.data != NULL && buffer.length > 0) snprintf((char*)buffer.data, (size_t)buffer.length, \"%.*g\", digits, value);";
-static const char ex_c_str_418[]="static ex_c_slice ex_c_mem_alloc(int64_t size, int64_t align) {";
-static const char ex_c_str_419[]="\tex_c_slice r = { NULL, 0 };";
-static const char ex_c_str_420[]="\tif (size <= 0 || align <= 0 || (align & (align - 1)) != 0) return r;";
-static const char ex_c_str_421[]="\tsize_t a = align < (int64_t)sizeof(void*) ? sizeof(void*) : (size_t)align;";
-static const char ex_c_str_422[]="#ifdef _MSC_VER";
-static const char ex_c_str_423[]="\tvoid* p = _aligned_malloc((size_t)size, a);";
-static const char ex_c_str_424[]="#else";
-static const char ex_c_str_425[]="\tvoid* p = NULL;";
-static const char ex_c_str_426[]="\tif (posix_memalign(&p, a, (size_t)size) != 0) p = NULL;";
-static const char ex_c_str_427[]="#endif";
-static const char ex_c_str_428[]="\tif (p) { memset(p, 0, (size_t)size); r.data = (uint8_t*)p; r.length = size; }";
-static const char ex_c_str_429[]="static void ex_c_mem_free(ex_c_slice s) {";
-static const char ex_c_str_430[]="\tif (!s.data) return;";
-static const char ex_c_str_431[]="\t_aligned_free(s.data);";
-static const char ex_c_str_432[]="\tfree(s.data);";
-static const char ex_c_str_433[]="static ex_c_slice ex_c_bytes_from_ptr(void* ptr, int64_t len) {";
-static const char ex_c_str_434[]="\tif (len < 0 || (!ptr && len > 0)) ex_c_trap(\"bytes_from_ptr: invalid pointer or length\");";
-static const char ex_c_str_435[]="\tex_c_slice r = { (uint8_t*)ptr, len };";
-static const char ex_c_str_436[]="static void ex_c_mem_copy(ex_c_slice dst, ex_c_slice src) {";
-static const char ex_c_str_437[]="\tif (src.length < 0 || dst.length < 0 || src.length > dst.length) ex_c_trap(\"memcpy: source slice exceeds destination\");";
-static const char ex_c_str_438[]="\tif (src.length > 0) memcpy(dst.data, src.data, (size_t)src.length);";
-static const char ex_c_str_439[]="static void ex_c_mem_move(ex_c_slice dst, ex_c_slice src) {";
-static const char ex_c_str_440[]="\tif (src.length < 0 || dst.length < 0 || src.length > dst.length) ex_c_trap(\"memmove: source slice exceeds destination\");";
-static const char ex_c_str_441[]="\tif (src.length > 0) memmove(dst.data, src.data, (size_t)src.length);";
-static const char ex_c_str_442[]="static inline uint32_t ex_c_leading_zeros(uint32_t value) {";
-static const char ex_c_str_443[]="\tunsigned long index;";
-static const char ex_c_str_444[]="\treturn _BitScanReverse(&index, value) ? 31 - index : 32;";
-static const char ex_c_str_445[]="\treturn value ? (uint32_t)__builtin_clz(value) : 32;";
-static const char ex_c_str_446[]="static inline uint32_t ex_c_count_ones(uint32_t value) {";
-static const char ex_c_str_447[]="\treturn __popcnt(value);";
-static const char ex_c_str_448[]="\treturn (uint32_t)__builtin_popcount(value);";
-static const char ex_c_str_449[]="static void ex_c_mem_set(ex_c_slice dst, uint8_t value) {";
-static const char ex_c_str_450[]="\tif (dst.length > 0 && dst.data) memset(dst.data, (int)value, (size_t)dst.length);";
-static const char ex_c_str_451[]="static __forceinline int32_t ex_c_atomic_load_i32(const int32_t* p) { int32_t v = *(const volatile int32_t*)p; _ReadWriteBarrier(); return v; }";
-static const char ex_c_str_452[]="static __forceinline int64_t ex_c_atomic_load_i64(const int64_t* p) { int64_t v = *(const volatile int64_t*)p; _ReadWriteBarrier(); return v; }";
-static const char ex_c_str_453[]="static __forceinline void ex_c_atomic_store_i32(int32_t* p, int32_t v) { _InterlockedExchange((volatile long*)p, v); }";
-static const char ex_c_str_454[]="static __forceinline void ex_c_atomic_store_i64(int64_t* p, int64_t v) { _InterlockedExchange64((volatile long long*)p, v); }";
-static const char ex_c_str_455[]="static __forceinline int32_t ex_c_atomic_exchange_i32(int32_t* p, int32_t v) { return _InterlockedExchange((volatile long*)p, v); }";
-static const char ex_c_str_456[]="static __forceinline int64_t ex_c_atomic_exchange_i64(int64_t* p, int64_t v) { return _InterlockedExchange64((volatile long long*)p, v); }";
-static const char ex_c_str_457[]="static __forceinline int32_t ex_c_atomic_cas_i32(int32_t* p, int32_t e, int32_t d) { return _InterlockedCompareExchange((volatile long*)p, d, e); }";
-static const char ex_c_str_458[]="static __forceinline int64_t ex_c_atomic_cas_i64(int64_t* p, int64_t e, int64_t d) { return _InterlockedCompareExchange64((volatile long long*)p, d, e); }";
-static const char ex_c_str_459[]="static __forceinline int32_t ex_c_atomic_add_i32(int32_t* p, int32_t v) { return _InterlockedExchangeAdd((volatile long*)p, v); }";
-static const char ex_c_str_460[]="static __forceinline int64_t ex_c_atomic_add_i64(int64_t* p, int64_t v) { return _InterlockedExchangeAdd64((volatile long long*)p, v); }";
-static const char ex_c_str_461[]="static __forceinline void ex_c_atomic_fence(void) { _mm_mfence(); }";
-static const char ex_c_str_462[]="static __forceinline void ex_c_atomic_pause(void) { _mm_pause(); }";
-static const char ex_c_str_463[]="static inline int32_t ex_c_atomic_load_i32(const int32_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_464[]="static inline void ex_c_atomic_store_i32(int32_t* p, int32_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_465[]="static inline int32_t ex_c_atomic_exchange_i32(int32_t* p, int32_t v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_466[]="static inline int32_t ex_c_atomic_cas_i32(int32_t* p, int32_t e, int32_t d) { __atomic_compare_exchange_n(p, &e, d, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return e; }";
-static const char ex_c_str_467[]="static inline int32_t ex_c_atomic_add_i32(int32_t* p, int32_t v) { return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_468[]="static inline int64_t ex_c_atomic_load_i64(const int64_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_469[]="static inline void ex_c_atomic_store_i64(int64_t* p, int64_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_470[]="static inline int64_t ex_c_atomic_exchange_i64(int64_t* p, int64_t v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_471[]="static inline int64_t ex_c_atomic_cas_i64(int64_t* p, int64_t e, int64_t d) { __atomic_compare_exchange_n(p, &e, d, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return e; }";
-static const char ex_c_str_472[]="static inline int64_t ex_c_atomic_add_i64(int64_t* p, int64_t v) { return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST); }";
-static const char ex_c_str_473[]="static inline void ex_c_atomic_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }";
-static const char ex_c_str_474[]="static inline void ex_c_atomic_pause(void) { __builtin_ia32_pause(); }";
-static const char ex_c_str_475[]="static ex_c_slice ex_c_cstr_bytes(const char* s) {";
-static const char ex_c_str_476[]="\tex_c_slice r = { (uint8_t*)s, s ? (int64_t)strlen(s) : 0 };";
-static const char ex_c_str_477[]="/* Generated by Evox SSA -> C99 emitter. Do not edit manually. */";
-static const char ex_c_str_478[]="#ifndef _MSC_VER";
-static const char ex_c_str_479[]="#ifndef _XOPEN_SOURCE";
-static const char ex_c_str_480[]="#define _XOPEN_SOURCE 700";
-static const char ex_c_str_481[]="#include <stdint.h>";
-static const char ex_c_str_482[]="#include <stddef.h>";
-static const char ex_c_str_483[]="#include <stdbool.h>";
-static const char ex_c_str_484[]="#include <string.h>";
-static const char ex_c_str_485[]="#include <stdio.h>";
-static const char ex_c_str_486[]="#include <stdlib.h>";
-static const char ex_c_str_487[]="#include <math.h>";
-static const char ex_c_str_488[]="#include <intrin.h>";
-static const char ex_c_str_489[]="#include <malloc.h>";
-static const char ex_c_str_490[]="#define EX_C_EXPORT ";
-static const char ex_c_str_491[]="#define EX_C_EXPORT";
-static const char ex_c_str_492[]="#define EXI static __forceinline";
-static const char ex_c_str_493[]="#define EX_C_NORETURN __declspec(noreturn)";
-static const char ex_c_str_494[]="#define EXI static inline";
-static const char ex_c_str_495[]="#define EX_C_NORETURN __attribute__((noreturn))";
-static const char ex_c_str_496[]="typedef int8_t i8;typedef int16_t i16;typedef int32_t i32;typedef int64_t i64;";
-static const char ex_c_str_497[]="typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef uint64_t u64;";
-static const char ex_c_str_498[]="#define EX_LD(d,p,o) memcpy(&(d),(const u8*)(p)+(o),sizeof(d))";
-static const char ex_c_str_499[]="#define EX_EX(d,s,o) memcpy(&(d),(const u8*)&(s)+(o),sizeof(d))";
-static const char ex_c_str_500[]="#define EX_ST(p,o,s) memcpy((u8*)(p)+(o),&(s),sizeof(s))";
-static const char ex_c_str_501[]="typedef struct ex_s{u8* data;i64 length;}ex_s;";
-static const char ex_c_str_502[]="typedef ex_s ex_c_slice;";
-static const char ex_c_str_503[]="static union ex_c_const_u { void* words[";
-static const char ex_c_str_504[]="]; uint8_t bytes[";
-static const char ex_c_str_505[]="]; } ex_c_const = {{";
-static const char ex_c_str_506[]="\t(void*)(ex_c_const.bytes+";
-static const char ex_c_str_507[]="),";
-static const char ex_c_str_508[]="\t(void*)0x";
-static const char ex_c_str_509[]="ULL,";
-static const char ex_c_str_510[]="}};";
-static const char ex_c_str_511[]="#define ex_c_const_data ex_c_const.bytes";
-static const char ex_c_str_512[]="#pragma pack(push, 1)";
-static const char ex_c_str_513[]="static union ex_c_const_u {";
-static const char ex_c_str_514[]="\tstruct {";
-static const char ex_c_str_515[]="\t\tvoid* p";
-static const char ex_c_str_516[]="\t\tuint8_t b";
-static const char ex_c_str_517[]="\t} __attribute__((packed)) s;";
-static const char ex_c_str_518[]="\t} s;";
-static const char ex_c_str_519[]="\tuint8_t bytes[";
-static const char ex_c_str_520[]="} ex_c_const = {{";
-static const char ex_c_str_521[]="\t{";
-static const char ex_c_str_522[]="0x";
-static const char ex_c_str_523[]="},";
-static const char ex_c_str_524[]="#pragma pack(pop)";
-static const char ex_c_str_525[]="static uint8_t ex_c_globals[";
-static const char ex_c_str_526[]="static const uint8_t ex_c_const_data[";
-static const char ex_c_str_527[]="] = {";
-static const char ex_c_str_528[]="\n\t";
-static const char ex_c_str_529[]="};";
-static const char ex_c_str_530[]="static const char ex_c_str_";
-static const char ex_c_str_531[]="[]=";
-static const char ex_c_str_532[]="0x00}";
-static const char ex_c_str_533[]="static const ex_s ex_c_strings[";
-static const char ex_c_str_534[]="]={";
-static const char ex_c_str_535[]="{(u8*)ex_c_str_";
-static const char ex_c_str_536[]="LL},";
-static const char ex_c_str_537[]=" auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false NULL ";
-static const char ex_c_str_538[]="p";
-static const char ex_c_str_539[]="a";
-static const char ex_c_str_540[]="extern ";
-static const char ex_c_str_541[]="EX_C_EXPORT ";
-static const char ex_c_str_542[]="EXI ";
-static const char ex_c_str_543[]="static ";
-static const char ex_c_str_544[]=" ";
-static const char ex_c_str_545[]=" puts putchar fopen fclose fread fwrite fseek ftell fflush fputs remove malloc calloc realloc free abort exit system realpath memcpy memmove memset memcmp strlen strcmp memchr strtod _fcvt_s __p___argc __p___argv ";
-static const char ex_c_str_546[]="static void (* const ex_c_fn_table[";
-static const char ex_c_str_547[]="])(void) = {";
-static const char ex_c_str_548[]="\tNULL,";
-static const char ex_c_str_549[]="\t(void (*)(void))&";
-static const char ex_c_str_550[]="[wasm] ";
-static const char ex_c_str_551[]="evox";
-static const char ex_c_str_552[]="write";
-static const char ex_c_str_553[]="abort";
-static const char ex_c_str_554[]="math";
-static const char ex_c_str_555[]="seed";
-static const char ex_c_str_556[]="env";
-static const char ex_c_str_557[]="std:";
-static const char ex_c_str_558[]="main";
-static const char ex_c_str_559[]=" is not supported on wasm";
-static const char ex_c_str_560[]=", it is used by ";
-static const char ex_c_str_561[]=": ";
-static const char ex_c_str_562[]="evox ";
-static const char ex_c_str_563[]="trap";
-static const char ex_c_str_564[]="unexpected constant";
-static const char ex_c_str_565[]="a value without a location is used";
-static const char ex_c_str_566[]="division by zero";
-static const char ex_c_str_567[]="modulo by zero";
-static const char ex_c_str_568[]="modulo of floating-point values";
-static const char ex_c_str_569[]="slice out of bounds";
-static const char ex_c_str_570[]="index out of bounds";
-static const char ex_c_str_571[]="invalid CALL_DIRECT target";
-static const char ex_c_str_572[]="null C function pointer call";
-static const char ex_c_str_573[]="CONTINUE target not found";
-static const char ex_c_str_574[]="yield is not supported by the wasm backend";
-static const char ex_c_str_575[]="YIELD_BLOCK outside region";
-static const char ex_c_str_576[]="BREAK target not found";
-static const char ex_c_str_577[]="unreachable";
-static const char ex_c_str_578[]="a function has too many values for wasm";
-static const char ex_c_str_579[]="a stack frame is larger than the stack";
-static const char ex_c_str_580[]="stack overflow";
-static const char ex_c_str_581[]="bytes_from_ptr: invalid pointer or length";
-static const char ex_c_str_582[]="memcpy: source slice exceeds destination";
-static const char ex_c_str_583[]="memmove: source slice exceeds destination";
-static const char ex_c_str_584[]="unsupported builtin";
-static const char ex_c_str_585[]="<null>";
-static const char ex_c_str_586[]="main takes either nothing or (argc : i32, argv : cptr)";
-static const char ex_c_str_587[]="main must return void or an integer";
-static const char ex_c_str_588[]="_start";
-static const char ex_c_str_589[]="two exports have the same name";
-static const char ex_c_str_590[]="\x00""asm";
-static const char ex_c_str_591[]="memory";
-static const char ex_c_str_592[]="__indirect_function_table";
-static const char ex_c_str_593[]="__alloc";
-static const char ex_c_str_594[]="_initialize";
-static const char ex_c_str_595[]="[SSA verify] ";
-static const char ex_c_str_596[]=" (id=";
-static const char ex_c_str_597[]="invalid type id";
-static const char ex_c_str_598[]="invalid operand value id";
-static const char ex_c_str_599[]="use of value not dominating use site";
-static const char ex_c_str_600[]="use of NOP instruction as operand";
-static const char ex_c_str_601[]="invalid block id";
-static const char ex_c_str_602[]="block owner_region mismatch";
-static const char ex_c_str_603[]="invalid param id";
-static const char ex_c_str_604[]="non-PARAM in block params";
-static const char ex_c_str_605[]="invalid inst id in block";
-static const char ex_c_str_606[]="instruction after block terminator";
-static const char ex_c_str_607[]="instruction block back-pointer mismatch";
-static const char ex_c_str_608[]="block missing terminator";
-static const char ex_c_str_609[]="ALLOCA must return PTR";
-static const char ex_c_str_610[]="PTR_OFFSET op0 must be PTR";
-static const char ex_c_str_611[]="PTR_OFFSET must return PTR";
-static const char ex_c_str_612[]="INDEX_PTR op0 must be PTR";
-static const char ex_c_str_613[]="INDEX_PTR op1 must be integer";
-static const char ex_c_str_614[]="INDEX_PTR must return PTR";
-static const char ex_c_str_615[]="LOAD op0 must be PTR";
-static const char ex_c_str_616[]="STORE op0 must be PTR";
-static const char ex_c_str_617[]="MEMCPY dst must be PTR";
-static const char ex_c_str_618[]="MEMCPY src must be PTR";
-static const char ex_c_str_619[]="MEMZERO dst must be PTR";
-static const char ex_c_str_620[]="SELECT condition must be BOOL";
-static const char ex_c_str_621[]="SELECT arms type mismatch";
-static const char ex_c_str_622[]="SELECT result type mismatch";
-static const char ex_c_str_623[]="BOUNDS_CHECK index must be integer";
-static const char ex_c_str_624[]="SLICE_MAKE base must be PTR";
-static const char ex_c_str_625[]="SLICE_MAKE len must be I64";
-static const char ex_c_str_626[]="SLICE_PTR op0 must be SLICE";
-static const char ex_c_str_627[]="SLICE_PTR index must be integer";
-static const char ex_c_str_628[]="SLICE_PTR must return PTR";
-static const char ex_c_str_629[]="SLICE_LEN op0 must be SLICE";
-static const char ex_c_str_630[]="SLICE_LEN must return I64";
-static const char ex_c_str_631[]="SLICE_EQ must return BOOL";
-static const char ex_c_str_632[]="CALL_DIRECT target function index out of range";
-static const char ex_c_str_633[]="CALL_DIRECT argument count mismatch";
-static const char ex_c_str_634[]="CALL_DIRECT argument type mismatch";
-static const char ex_c_str_635[]="CALL_DIRECT return type mismatch";
-static const char ex_c_str_636[]="IF condition must be BOOL";
-static const char ex_c_str_637[]="IF with results must have else_block";
-static const char ex_c_str_638[]="IF region_result_types out of range";
-static const char ex_c_str_639[]="LOOP missing body block";
-static const char ex_c_str_640[]="LOOP region_result_types out of range";
-static const char ex_c_str_641[]="LOOP init count != body param count";
-static const char ex_c_str_642[]="LOOP init/param type mismatch";
-static const char ex_c_str_643[]="BLOCK region_result_types out of range";
-static const char ex_c_str_644[]="REGION_RESULT op0 must be IF/LOOP/BLOCK";
-static const char ex_c_str_645[]="REGION_RESULT index out of range";
-static const char ex_c_str_646[]="REGION_RESULT type mismatch";
-static const char ex_c_str_647[]="LOOP body must terminate with CONTINUE/BREAK/RETURN/UNREACHABLE, not YIELD_BLOCK";
-static const char ex_c_str_648[]="YIELD_BLOCK arity mismatch";
-static const char ex_c_str_649[]="YIELD_BLOCK result type mismatch";
-static const char ex_c_str_650[]="BREAK depth out of range";
-static const char ex_c_str_651[]="BREAK arity mismatch with target region results";
-static const char ex_c_str_652[]="BREAK result type mismatch";
-static const char ex_c_str_653[]="CONTINUE depth out of range";
-static const char ex_c_str_654[]="CONTINUE arity != LOOP param count";
-static const char ex_c_str_655[]="CONTINUE param type mismatch";
-static const char ex_c_str_656[]="void function RETURN has value";
-static const char ex_c_str_657[]="RETURN type mismatch";
-static const char ex_c_str_658[]="unexpected PARAM in block body";
-static const char ex_c_str_659[]="binary operand type mismatch";
-static const char ex_c_str_660[]="binary result type mismatch";
-static const char ex_c_str_661[]="shift result type mismatch";
-static const char ex_c_str_662[]="shift count must be integer";
-static const char ex_c_str_663[]="unary result type mismatch";
-static const char ex_c_str_664[]="compare operand type mismatch";
-static const char ex_c_str_665[]="comparison must return BOOL";
-static const char ex_c_str_666[]="nop";
-static const char ex_c_str_667[]="param";
-static const char ex_c_str_668[]="const_int";
-static const char ex_c_str_669[]="const_float";
-static const char ex_c_str_670[]="const_bool";
-static const char ex_c_str_671[]="const_zero";
-static const char ex_c_str_672[]="const_bytes";
-static const char ex_c_str_673[]="const_string";
-static const char ex_c_str_674[]="const_func";
-static const char ex_c_str_675[]="alloca";
-static const char ex_c_str_676[]="global_ptr";
-static const char ex_c_str_677[]="const_ptr";
-static const char ex_c_str_678[]="ptr_offset";
-static const char ex_c_str_679[]="index_ptr";
-static const char ex_c_str_680[]="load";
-static const char ex_c_str_681[]="store";
-static const char ex_c_str_682[]="memzero";
-static const char ex_c_str_683[]="extract";
-static const char ex_c_str_684[]="insert";
-static const char ex_c_str_685[]="add";
-static const char ex_c_str_686[]="sub";
-static const char ex_c_str_687[]="mul";
-static const char ex_c_str_688[]="div";
-static const char ex_c_str_689[]="mod";
-static const char ex_c_str_690[]="neg";
-static const char ex_c_str_691[]="not";
-static const char ex_c_str_692[]="bit_and";
-static const char ex_c_str_693[]="bit_or";
-static const char ex_c_str_694[]="bit_xor";
-static const char ex_c_str_695[]="bit_not";
-static const char ex_c_str_696[]="shl";
-static const char ex_c_str_697[]="shr";
-static const char ex_c_str_698[]="eq";
-static const char ex_c_str_699[]="ne";
-static const char ex_c_str_700[]="lt";
-static const char ex_c_str_701[]="le";
-static const char ex_c_str_702[]="gt";
-static const char ex_c_str_703[]="ge";
-static const char ex_c_str_704[]="cast";
-static const char ex_c_str_705[]="select";
-static const char ex_c_str_706[]="bounds_check";
-static const char ex_c_str_707[]="slice_make";
-static const char ex_c_str_708[]="slice_sub";
-static const char ex_c_str_709[]="slice_ptr";
-static const char ex_c_str_710[]="slice_len";
-static const char ex_c_str_711[]="slice_eq";
-static const char ex_c_str_712[]="call";
-static const char ex_c_str_713[]="call_indirect";
-static const char ex_c_str_714[]="yield";
-static const char ex_c_str_715[]="if";
-static const char ex_c_str_716[]="loop";
-static const char ex_c_str_717[]="block";
-static const char ex_c_str_718[]="region_result";
-static const char ex_c_str_719[]="yield_block";
-static const char ex_c_str_720[]="break";
-static const char ex_c_str_721[]="continue";
-static const char ex_c_str_722[]="return";
-static const char ex_c_str_723[]="  ";
-static const char ex_c_str_724[]="%v";
-static const char ex_c_str_725[]=" = param #";
-static const char ex_c_str_726[]=" (t";
-static const char ex_c_str_727[]=":t";
-static const char ex_c_str_728[]=" = ";
-static const char ex_c_str_729[]=" %v";
-static const char ex_c_str_730[]=", %v";
-static const char ex_c_str_731[]="} else {";
-static const char ex_c_str_732[]="fn ";
-static const char ex_c_str_733[]="() -> t";
-static const char ex_c_str_734[]="evox trap: division by zero";
-static const char ex_c_str_735[]="evox trap: modulo by zero";
-static const char ex_c_str_736[]="evox trap: index out of bounds";
-static const char ex_c_str_737[]="evox trap: slice out of bounds";
-static const char ex_c_str_738[]="evox trap: invalid indirect call";
-static const char ex_c_str_739[]="evox trap: null C function pointer call";
-static const char ex_c_str_740[]="evox trap: unreachable";
-static const char ex_c_str_741[]="evox trap: bytes_from_ptr: invalid pointer or length";
-static const char ex_c_str_742[]="evox trap: memcpy: source slice exceeds destination";
-static const char ex_c_str_743[]="[native] ";
-static const char ex_c_str_744[]=".xdata";
-static const char ex_c_str_745[]=".pdata";
-static const char ex_c_str_746[]="__chkstk";
-static const char ex_c_str_747[]="MIR instruction selection failed";
-static const char ex_c_str_748[]="_write";
-static const char ex_c_str_749[]="evox panic: ";
-static const char ex_c_str_750[]="evox.write_cstr";
-static const char ex_c_str_751[]="evox.trap";
-static const char ex_c_str_752[]="evox.panic";
-static const char ex_c_str_753[]="evox.panic_lit";
-static const char ex_c_str_754[]="evox_hp_thunks";
-static const char ex_c_str_755[]="__hp_body";
-static const char ex_c_str_756[]=".text$mn";
-static const char ex_c_str_757[]="evox_hp_slots";
-static const char ex_c_str_758[]="evox_hp_host";
-static const char ex_c_str_759[]="evox_hp_apply";
-static const char ex_c_str_760[]="an executable needs a main function";
-static const char ex_c_str_761[]="main of an executable takes either nothing or (argc : i32, argv : cptr)";
-static const char ex_c_str_762[]="main of an executable must return void or an integer";
-static const char ex_c_str_763[]="evox_start";
-static const char ex_c_str_764[]="_configure_narrow_argv";
-static const char ex_c_str_765[]="_initialize_narrow_environment";
-static const char ex_c_str_766[]="__p___argc";
-static const char ex_c_str_767[]="__p___argv";
-static const char ex_c_str_768[]="exit";
-static const char ex_c_str_769[]=".lib";
-static const char ex_c_str_770[]="extern declarations name different libraries for this function:";
-static const char ex_c_str_771[]="the library named by `extern` can not be loaded or does not export the function:";
-static const char ex_c_str_772[]="no DLL exports this symbol (name its DLL after `extern`, or pass --lib):";
-static const char ex_c_str_773[]="T";
-static const char ex_c_str_774[]="f32";
-static const char ex_c_str_775[]="f64";
-static const char ex_c_str_776[]="union";
-static const char ex_c_str_777[]="[..]";
-static const char ex_c_str_778[]="cptr";
-static const char ex_c_str_779[]="data";
-static const char ex_c_str_780[]="has_value";
-static const char ex_c_str_781[]="value";
-static const char ex_c_str_782[]="tag";
-static const char ex_c_str_783[]="as_";
-static const char ex_c_str_784[]="global initializers";
-static const char ex_c_str_785[]="__evox_null_trap";
-static const char ex_c_str_786[]="__evox_global_init";
-static const char ex_c_str_787[]="[hotpatch] ";
-static const char ex_c_str_788[]="maximum hotpatch generations (255) reached; restart required";
-static const char ex_c_str_789[]="struct '";
-static const char ex_c_str_790[]="' layout changed; full rebuild/restart required";
-static const char ex_c_str_791[]="global '";
-static const char ex_c_str_792[]="' changed type or size; full rebuild/restart required";
-static const char ex_c_str_793[]="function '";
-static const char ex_c_str_794[]="' signature changed; full rebuild/restart required";
-static const char ex_c_str_795[]="hotpatch slot capacity exceeded; full rebuild/restart required";
-static const char ex_c_str_796[]="list index out of bounds";
-static const char ex_c_str_797[]="vec is too large";
-static const char ex_c_str_798[]="vec index out of bounds";
-static const char ex_c_str_799[]="ignof";
-static const char ex_c_str_800[]="ait";
-static const char ex_c_str_801[]="ol";
-static const char ex_c_str_802[]="eak";
-static const char ex_c_str_803[]="te";
-static const char ex_c_str_804[]="se";
-static const char ex_c_str_805[]="osure";
-static const char ex_c_str_806[]="ro";
-static const char ex_c_str_807[]="ptime";
-static const char ex_c_str_808[]="st";
-static const char ex_c_str_809[]="tinue";
-static const char ex_c_str_810[]="tr";
-static const char ex_c_str_811[]="fer";
-static const char ex_c_str_812[]="um";
-static const char ex_c_str_813[]="ern";
-static const char ex_c_str_814[]="ort";
-static const char ex_c_str_815[]="lse";
-static const char ex_c_str_816[]="port";
-static const char ex_c_str_817[]="terface";
-static const char ex_c_str_818[]="ize";
-static const char ex_c_str_819[]="atch";
-static const char ex_c_str_820[]="ll";
-static const char ex_c_str_821[]="erator";
-static const char ex_c_str_822[]="ub";
-static const char ex_c_str_823[]="eturn";
-static const char ex_c_str_824[]="zeof";
-static const char ex_c_str_825[]="ruct";
-static const char ex_c_str_826[]="ue";
-static const char ex_c_str_827[]="ple";
-static const char ex_c_str_828[]="pe";
-static const char ex_c_str_829[]="peof";
-static const char ex_c_str_830[]="ion";
-static const char ex_c_str_831[]="roll";
-static const char ex_c_str_832[]="defined";
-static const char ex_c_str_833[]="id";
-static const char ex_c_str_834[]="hile";
-static const char ex_c_str_835[]="ield";
-static const char ex_c_str_836[]="ero";
-static const char ex_c_str_837[]="write_comptime_numeric: not a numeric type";
-static const char ex_c_str_838[]="isize";
-static const char ex_c_str_839[]="cstr";
-static const char ex_c_str_840[]="byte";
-static const char ex_c_str_841[]="any";
-static const char ex_c_str_842[]="comptime ";
-static const char ex_c_str_843[]=" : ";
-static const char ex_c_str_844[]="tuple { ";
-static const char ex_c_str_845[]="expression was not cloned";
-static const char ex_c_str_846[]="statement was not cloned";
-static const char ex_c_str_847[]="Cannot infer union member type for numeric literal, multiple candidates found: ";
-static const char ex_c_str_848[]="Untyped numeric expression does not match target type ";
-static const char ex_c_str_849[]="Untyped numeric expression does not fit in ";
-static const char ex_c_str_850[]="Compile-time recursion is too deep, the compiler is running out of stack";
-static const char ex_c_str_851[]="Compile-time evaluation exhausted its scratch stack";
-static const char ex_c_str_852[]="Expected a type, got a value of type ";
-static const char ex_c_str_853[]="Expected compile-time integer value, got type";
-static const char ex_c_str_854[]="Expected compile-time integer value, got ";
-static const char ex_c_str_855[]="Cannot create a mutable slice from immutable storage";
-static const char ex_c_str_856[]="Cannot use zero value without a type hint";
-static const char ex_c_str_857[]="Cannot use undefined value without a type hint";
-static const char ex_c_str_858[]="Type byte size exceeds the supported maximum";
-static const char ex_c_str_859[]="Argument ";
-static const char ex_c_str_860[]=" of ";
-static const char ex_c_str_861[]=" expects ";
-static const char ex_c_str_862[]=" arguments, but got ";
-static const char ex_c_str_863[]=" must be a compile-time ";
-static const char ex_c_str_864[]=" must be a type";
-static const char ex_c_str_865[]=" does not fit in ";
-static const char ex_c_str_866[]="Unknown symbol ";
-static const char ex_c_str_867[]="Void function cannot be called in comptime context";
-static const char ex_c_str_868[]="Compile-time panic was reached from this call";
-static const char ex_c_str_869[]="Unknown enum member ";
-static const char ex_c_str_870[]="Unknown import alias ";
-static const char ex_c_str_871[]="Symbol is not a compile-time value: ";
-static const char ex_c_str_872[]="Comptime index must be a compile-time integer";
-static const char ex_c_str_873[]="Comptime tuple index out of bounds";
-static const char ex_c_str_874[]="Comptime index cannot be negative";
-static const char ex_c_str_875[]="Comptime index ";
-static const char ex_c_str_876[]=" out of bounds, must be < ";
-static const char ex_c_str_877[]="Indexing a compile-time array literal directly is not supported";
-static const char ex_c_str_878[]="Type arguments are applied with a call, e.g. `Name(i32)`, not with brackets";
-static const char ex_c_str_879[]="Operator requires integer values, got ";
-static const char ex_c_str_880[]="Expected matching integer types, got ";
-static const char ex_c_str_881[]="Division by zero";
-static const char ex_c_str_882[]="Modulo operator is not defined for floating point types";
-static const char ex_c_str_883[]="Modulo by zero";
-static const char ex_c_str_884[]="Logical operators can only be applied to bool values, got ";
-static const char ex_c_str_885[]="Expected numeric values, got ";
-static const char ex_c_str_886[]="Expected matching numeric types, got ";
-static const char ex_c_str_887[]="Unary operator operand must be a compile-time constant value, got a type";
-static const char ex_c_str_888[]="Not is only valid for bool, got ";
-static const char ex_c_str_889[]="Bitwise negation is only valid for integers, got ";
-static const char ex_c_str_890[]="Union cannot contain void";
-static const char ex_c_str_891[]="Type splice requires a compile-time array or slice of types";
-static const char ex_c_str_892[]="Type splice element is not a valid type";
-static const char ex_c_str_893[]="Comptime slice requires an array or slice value";
-static const char ex_c_str_894[]="Comptime slice bound must be a compile-time integer";
-static const char ex_c_str_895[]="Comptime slice bounds out of range";
-static const char ex_c_str_896[]="closure cannot be stored in an array";
-static const char ex_c_str_897[]="Static array size must be greater than zero";
-static const char ex_c_str_898[]="closure cannot be used as a slice element type";
-static const char ex_c_str_899[]="closure cannot be nullable";
-static const char ex_c_str_900[]="closure is only valid as the final parameter of a function";
-static const char ex_c_str_901[]="closure cannot be used as a return type";
-static const char ex_c_str_902[]="closure cannot be stored in a union";
-static const char ex_c_str_903[]="closure cannot be stored in a tuple";
-static const char ex_c_str_904[]="Cannot form a pointer to a closure";
-static const char ex_c_str_905[]="A template has no value until it is called: ";
-static const char ex_c_str_906[]="Null literal must have a type";
-static const char ex_c_str_907[]="Type literal is not a compile-time constant";
-static const char ex_c_str_908[]="Cast source must be a value, got a type";
-static const char ex_c_str_909[]="A template function literal has no value until it is called";
-static const char ex_c_str_910[]="A type factory literal is not a compile-time function value";
-static const char ex_c_str_911[]="`undefined` is not a compile-time constant";
-static const char ex_c_str_912[]="`zero` is not a compile-time constant";
-static const char ex_c_str_913[]="Ternary condition must be a compile-time constant bool";
-static const char ex_c_str_914[]="import() path must be a compile-time string";
-static const char ex_c_str_915[]="Expression is not a compile-time constant";
-static const char ex_c_str_916[]="compile-time local without storage";
-static const char ex_c_str_917[]="Compile-time loop limit of 1000000 iterations exceeded";
-static const char ex_c_str_918[]="Comptime for loop requires an unrolled array or range";
-static const char ex_c_str_919[]="Comptime array for loop requires an array or slice";
-static const char ex_c_str_920[]="Cannot convert comptime for element to ";
-static const char ex_c_str_921[]="Comptime for loop bounds must be integer values";
-static const char ex_c_str_922[]="Comptime assignment lhs is not writable";
-static const char ex_c_str_923[]="Cannot assign comptime value to variable of type ";
-static const char ex_c_str_924[]="Comptime compound assignment requires numeric values";
-static const char ex_c_str_925[]="Shift requires integer values";
-static const char ex_c_str_926[]="Comptime nullable if binding requires a nullable value";
-static const char ex_c_str_927[]="Comptime if condition must be a boolean value, got ";
-static const char ex_c_str_928[]="Comptime panic message must be a compile-time string";
-static const char ex_c_str_929[]="Compile-time panic: ";
-static const char ex_c_str_930[]="Comptime evaluation of this statement kind is not implemented yet";
-static const char ex_c_str_931[]="Comptime while condition must be a boolean value, got ";
-static const char ex_c_str_932[]="closure parameter cannot be comptime";
-static const char ex_c_str_933[]="Type ";
-static const char ex_c_str_934[]=" cannot be used as a runtime parameter type";
-static const char ex_c_str_935[]=" cannot be used as a return type";
-static const char ex_c_str_936[]="Variadic parameter cannot be used as a UFCS receiver";
-static const char ex_c_str_937[]="Function has no parameter for the UFCS receiver";
-static const char ex_c_str_938[]="Function call argument count mismatch: expected ";
-static const char ex_c_str_939[]=" or more, got ";
-static const char ex_c_str_940[]=", got ";
-static const char ex_c_str_941[]="a runtime function argument";
-static const char ex_c_str_942[]="Cannot call member function ";
-static const char ex_c_str_943[]=" on receiver of type ";
-static const char ex_c_str_944[]="; expected ";
-static const char ex_c_str_945[]="Invalid type while checking argument ";
-static const char ex_c_str_946[]=" of function call; expected ";
-static const char ex_c_str_947[]="Cannot convert ";
-static const char ex_c_str_948[]=" to ";
-static const char ex_c_str_949[]=" for argument ";
-static const char ex_c_str_950[]=" of function call";
-static const char ex_c_str_951[]="closure cannot be stored in a struct";
-static const char ex_c_str_952[]="Extern struct field ";
-static const char ex_c_str_953[]=" is not C ABI compatible";
-static const char ex_c_str_954[]="Recursive by-value field in struct ";
-static const char ex_c_str_955[]="Recursive by-value field in struct";
-static const char ex_c_str_956[]="Cannot convert default value for field ";
-static const char ex_c_str_957[]=" from ";
-static const char ex_c_str_958[]="Instantiation of ";
-static const char ex_c_str_959[]=" with these arguments failed";
-static const char ex_c_str_960[]="Failed to check function body for template instantiation";
-static const char ex_c_str_961[]="Cannot infer template arguments for receiver of ";
-static const char ex_c_str_962[]="Could not resolve comptime template argument, expected ";
-static const char ex_c_str_963[]="Conflicting comptime template argument";
-static const char ex_c_str_964[]="Cannot infer template parameter type for argument ";
-static const char ex_c_str_965[]="Invalid operator arity";
-static const char ex_c_str_966[]="Operator overloads must have at least one struct parameter";
-static const char ex_c_str_967[]="Operator overloads cannot have tuple parameters";
-static const char ex_c_str_968[]="Operator overloads with enum parameters are not allowed; use a wrapper struct instead";
-static const char ex_c_str_969[]="Enum member value must be a compile-time integer";
-static const char ex_c_str_970[]="Enum member value must be known at compile time";
-static const char ex_c_str_971[]="Enum member value is not representable by backing type ";
-static const char ex_c_str_972[]="Implicit enum member value overflows backing type ";
-static const char ex_c_str_973[]="Enum backing type must be an integer type, got ";
-static const char ex_c_str_974[]=" to annotated type ";
-static const char ex_c_str_975[]=" for: ";
-static const char ex_c_str_976[]="Import binding cannot have a type annotation";
-static const char ex_c_str_977[]="Cannot convert comptime initializer type ";
-static const char ex_c_str_978[]="Interface function parameters cannot be comptime";
-static const char ex_c_str_979[]="Interface function parameters cannot be variadic";
-static const char ex_c_str_980[]="Interface function parameter type cannot be comptime-only: ";
-static const char ex_c_str_981[]="Interface function return type cannot be comptime-only: ";
-static const char ex_c_str_982[]="vtable creation failed";
-static const char ex_c_str_983[]="resume";
-static const char ex_c_str_984[]="cancel";
-static const char ex_c_str_985[]="is_done";
-static const char ex_c_str_986[]=" cannot be used as a runtime global type";
-static const char ex_c_str_987[]="'zero' initializer requires an explicit type annotation: ";
-static const char ex_c_str_988[]="'undefined' initializer requires an explicit type annotation: ";
-static const char ex_c_str_989[]="const cannot be initialized with 'undefined': ";
-static const char ex_c_str_990[]="a runtime global initializer";
-static const char ex_c_str_991[]="any global initializer would create a dangling borrowed value";
-static const char ex_c_str_992[]="Cannot convert initializer type ";
-static const char ex_c_str_993[]=" not found in ";
-static const char ex_c_str_994[]="::ret requires a function type";
-static const char ex_c_str_995[]="::params requires a function type";
-static const char ex_c_str_996[]="::fields requires a struct type";
-static const char ex_c_str_997[]="::values requires an enum type";
-static const char ex_c_str_998[]="::types requires a union type";
-static const char ex_c_str_999[]="::child requires a nullable, pointer, slice, or array type";
-static const char ex_c_str_1000[]="::length requires an array type";
-static const char ex_c_str_1001[]="::targets requires a struct type";
-static const char ex_c_str_1002[]="::functions can only be iterated with unroll for";
-static const char ex_c_str_1003[]="::variables can only be iterated with unroll for";
-static const char ex_c_str_1004[]="::frame requires a coroutine";
-static const char ex_c_str_1005[]="::min requires a numeric type";
-static const char ex_c_str_1006[]="::max requires a numeric type";
-static const char ex_c_str_1007[]="Cannot resolve .";
-static const char ex_c_str_1008[]=", use EnumName.value syntax or provide a hint";
-static const char ex_c_str_1009[]="Cannot convert .";
-static const char ex_c_str_1010[]="Interface function must be called: ";
-static const char ex_c_str_1011[]="Cannot access member on type: ";
-static const char ex_c_str_1012[]="Cannot access enum member through an instance; use the enum type name instead: ";
-static const char ex_c_str_1013[]="Cannot access member of nullable type without a null check: ";
-static const char ex_c_str_1014[]="Cannot access member ";
-static const char ex_c_str_1015[]=" on type ";
-static const char ex_c_str_1016[]="Struct field access expects exactly one argument";
-static const char ex_c_str_1017[]="Struct field access expects a compile-time []const u8, got ";
-static const char ex_c_str_1018[]="Struct field access expects a valid compile-time []const u8";
-static const char ex_c_str_1019[]="Cannot index nullable type without a null check";
-static const char ex_c_str_1020[]="Tuple indexing expects exactly one argument";
-static const char ex_c_str_1021[]="Tuple index must be a constant integer";
-static const char ex_c_str_1022[]="Tuple index out of range";
-static const char ex_c_str_1023[]="Cannot index type ";
-static const char ex_c_str_1024[]="Indexing expects exactly one argument";
-static const char ex_c_str_1025[]="Cannot index with type ";
-static const char ex_c_str_1026[]=", expected integer type";
-static const char ex_c_str_1027[]="Array index out of bounds: ";
-static const char ex_c_str_1028[]=" (array size: ";
-static const char ex_c_str_1029[]="Cannot slice with type ";
-static const char ex_c_str_1030[]="Scalar slice views require omitted bounds";
-static const char ex_c_str_1031[]="Cannot create a slice from non-addressable storage";
-static const char ex_c_str_1032[]="Array slice begin index out of bounds: ";
-static const char ex_c_str_1033[]="Array slice end index out of bounds: ";
-static const char ex_c_str_1034[]="Array slice begin index is greater than end index";
-static const char ex_c_str_1035[]="Cannot resolve struct literal type";
-static const char ex_c_str_1036[]="Expected struct type, got ";
-static const char ex_c_str_1037[]="Struct literal has ";
-static const char ex_c_str_1038[]=" values, but struct type has ";
-static const char ex_c_str_1039[]=" fields";
-static const char ex_c_str_1040[]="Unknown field ";
-static const char ex_c_str_1041[]=" in ";
-static const char ex_c_str_1042[]="Duplicate initializer for field ";
-static const char ex_c_str_1043[]="Cannot convert initializer for field ";
-static const char ex_c_str_1044[]="Missing initializer for field ";
-static const char ex_c_str_1045[]="Cyclic default value for field ";
-static const char ex_c_str_1046[]="Tuple literal requires an expected tuple type";
-static const char ex_c_str_1047[]="Tuple literal has wrong number of elements";
-static const char ex_c_str_1048[]="Array literal has ";
-static const char ex_c_str_1049[]=" values, but array type has ";
-static const char ex_c_str_1050[]=" elements";
-static const char ex_c_str_1051[]="Array literal cannot be empty";
-static const char ex_c_str_1052[]="Cannot convert array literal element from ";
-static const char ex_c_str_1053[]="Unknown identifier ";
-static const char ex_c_str_1054[]="Mismatched number of parameters for function template : expected ";
-static const char ex_c_str_1055[]="Cannot infer template argument for comptime parameter ";
-static const char ex_c_str_1056[]="Cannot infer template argument for parameter ";
-static const char ex_c_str_1057[]="Cannot infer return type for function template";
-static const char ex_c_str_1058[]="Function template instantiation does not match the expected function type";
-static const char ex_c_str_1059[]="Constant does not fit in ";
-static const char ex_c_str_1060[]="typeof expects a value expression";
-static const char ex_c_str_1061[]="typeof cannot be applied to an untyped numeric value; cast or annotate it first";
-static const char ex_c_str_1062[]="Closure can only be passed to a closure parameter";
-static const char ex_c_str_1063[]="Closure parameter count mismatch: expected ";
-static const char ex_c_str_1064[]="Duplicate closure parameter name: ";
-static const char ex_c_str_1065[]="__env";
-static const char ex_c_str_1066[]="Closure must return a value on all code paths";
-static const char ex_c_str_1067[]="String literal containing a null byte cannot convert to cstr";
-static const char ex_c_str_1068[]="Cannot use null literal without a type hint";
-static const char ex_c_str_1069[]="Cannot use null literal as ";
-static const char ex_c_str_1070[]="Cannot zero-initialize ";
-static const char ex_c_str_1071[]=": it contains a non-null pointer; use a nullable pointer (?*T) or initialize it explicitly";
-static const char ex_c_str_1072[]="Cannot dereference non-pointer type ";
-static const char ex_c_str_1073[]="Yield expression cannot be used outside a function";
-static const char ex_c_str_1074[]="Yield expression cannot be used in a defer statement";
-static const char ex_c_str_1075[]="In a coroutine, 'yield' can only be used as a statement or direct initializer/assignment";
-static const char ex_c_str_1076[]="Coroutine does not yield values";
-static const char ex_c_str_1077[]="Coroutine yield requires a value";
-static const char ex_c_str_1078[]="Cannot convert yield value from ";
-static const char ex_c_str_1079[]="Coroutine does not accept a resume value";
-static const char ex_c_str_1080[]="Yield value is only allowed inside a coroutine";
-static const char ex_c_str_1081[]="Yield expression requires an explicit concrete type";
-static const char ex_c_str_1082[]="'await' can only be used inside a coroutine";
-static const char ex_c_str_1083[]="'await' cannot be used in a defer statement";
-static const char ex_c_str_1084[]="'await' can only be used as a statement or direct initializer/assignment";
-static const char ex_c_str_1085[]="'await' requires a coroutine, got ";
-static const char ex_c_str_1086[]="Cannot await coroutine yielding ";
-static const char ex_c_str_1087[]=" inside coroutine yielding ";
-static const char ex_c_str_1088[]="Cannot await coroutine resuming ";
-static const char ex_c_str_1089[]=" inside coroutine resuming ";
-static const char ex_c_str_1090[]="import() path must be []const u8, got ";
-static const char ex_c_str_1091[]="Tuple unpacking only allowed as a function parameter";
-static const char ex_c_str_1092[]="Cannot resolve expression of kind ";
-static const char ex_c_str_1093[]="Expression is not assignable because it is a pointer to const";
-static const char ex_c_str_1094[]="Expression is not assignable";
-static const char ex_c_str_1095[]="Ambiguous operator overload: ";
-static const char ex_c_str_1096[]="No matching operator overload: ";
-static const char ex_c_str_1097[]="Integer literal does not fit in type ";
-static const char ex_c_str_1098[]="Cannot apply negation operator to ";
-static const char ex_c_str_1099[]="Cannot apply negation operator to unsigned integer ";
-static const char ex_c_str_1100[]="Cannot apply bitwise negation operator to ";
-static const char ex_c_str_1101[]="Cannot apply not operator to ";
-static const char ex_c_str_1102[]="Expected numeric operands for operator ";
-static const char ex_c_str_1103[]="Expected integer operands for operator ";
-static const char ex_c_str_1104[]="Cannot mix integer and float operands with operator ";
-static const char ex_c_str_1105[]="Cannot apply operator ";
-static const char ex_c_str_1106[]="Interface type test requires a concrete pointer type, got ";
-static const char ex_c_str_1107[]="Union membership test requires a union value and member type";
-static const char ex_c_str_1108[]=" is not a member of union ";
-static const char ex_c_str_1109[]="Cannot compare ";
-static const char ex_c_str_1110[]="Shift count must not be negative";
-static const char ex_c_str_1111[]="Type equality requires two compile-time type values";
-static const char ex_c_str_1112[]="Operator `";
-static const char ex_c_str_1113[]="` can not be applied to a struct type (";
-static const char ex_c_str_1114[]="Logical operator requires bool operands: ";
-static const char ex_c_str_1115[]="Ternary condition must be bool, got ";
-static const char ex_c_str_1116[]="Ternary branches have different types: ";
-static const char ex_c_str_1117[]="Cannot cast cptr to ";
-static const char ex_c_str_1118[]=", cast to ?";
-static const char ex_c_str_1119[]=" and check for null";
-static const char ex_c_str_1120[]="Cannot cast ";
-static const char ex_c_str_1121[]="variable";
-static const char ex_c_str_1122[]="constant";
-static const char ex_c_str_1123[]="namespace";
-static const char ex_c_str_1124[]="compile-time value";
-static const char ex_c_str_1125[]="symbol";
-static const char ex_c_str_1126[]="Could not resolve member function: ";
-static const char ex_c_str_1127[]="Cannot call ";
-static const char ex_c_str_1128[]=" '";
-static const char ex_c_str_1129[]="' as a function";
-static const char ex_c_str_1130[]="Cannot call nullable function type without a null check: ";
-static const char ex_c_str_1131[]="Cannot call non-function type ";
-static const char ex_c_str_1132[]="Cannot take the address of the receiver of ";
-static const char ex_c_str_1133[]="::attribute expects exactly one type argument";
-static const char ex_c_str_1134[]="::attribute argument must be a compile-time type";
-static const char ex_c_str_1135[]="Cannot unpack an empty tuple";
-static const char ex_c_str_1136[]="Cannot unpack a non-tuple expression";
-static const char ex_c_str_1137[]="Parameter ";
-static const char ex_c_str_1138[]=" shadows a global symbol";
-static const char ex_c_str_1139[]="Function must return a value on all code paths";
-static const char ex_c_str_1140[]="Variable ";
-static const char ex_c_str_1141[]="Cannot convert comptime initializer to annotated type ";
-static const char ex_c_str_1142[]="else return target type must be the non-nullable inner type of initializer";
-static const char ex_c_str_1143[]="else return with a nullable initializer requires a void function";
-static const char ex_c_str_1144[]="else return requires a union or nullable initializer";
-static const char ex_c_str_1145[]="else return target type must be a nonempty subset of initializer union";
-static const char ex_c_str_1146[]="else return target type must be a proper subset of initializer union";
-static const char ex_c_str_1147[]="else return residual type ";
-static const char ex_c_str_1148[]=" cannot be returned from function returning ";
-static const char ex_c_str_1149[]=" shadows an existing local or parameter";
-static const char ex_c_str_1150[]=" conflicts with a symbol of the same name in the same unit";
-static const char ex_c_str_1151[]=" must have a type annotation if initialized with zero";
-static const char ex_c_str_1152[]=" must have a type annotation if initialized with undefined";
-static const char ex_c_str_1153[]=" cannot be immutable if initialized with undefined";
-static const char ex_c_str_1154[]="comptime declarations cannot have an else guard";
-static const char ex_c_str_1155[]=" cannot be used as a runtime variable type";
-static const char ex_c_str_1156[]="a runtime variable initializer";
-static const char ex_c_str_1157[]="else guard must terminate on every control-flow path";
-static const char ex_c_str_1158[]="any value cannot reference a temporary or local storage in a global initializer";
-static const char ex_c_str_1159[]="Cannot convert initializer expression of type ";
-static const char ex_c_str_1160[]="Discard target _ can only be assigned with =";
-static const char ex_c_str_1161[]="Cannot discard a void value";
-static const char ex_c_str_1162[]="an assignment value";
-static const char ex_c_str_1163[]="No matching operator overload for compound assignment on type ";
-static const char ex_c_str_1164[]="Ambiguous operator overload for compound assignment on type ";
-static const char ex_c_str_1165[]="Compound assignment operator returns ";
-static const char ex_c_str_1166[]=" which cannot be implicitly converted to the target type ";
-static const char ex_c_str_1167[]="_";
-static const char ex_c_str_1168[]="Expression is immutable and cannot be assigned to";
-static const char ex_c_str_1169[]="Bitwise compound assignment expects an integer target, got ";
-static const char ex_c_str_1170[]="Shift count must be an integer, got ";
-static const char ex_c_str_1171[]=" for compound assignment to ";
-static const char ex_c_str_1172[]=" for assignment to ";
-static const char ex_c_str_1173[]=" shadows an existing local or symbol";
-static const char ex_c_str_1174[]="Nullable if binding requires a nullable expression, got ";
-static const char ex_c_str_1175[]="a nullable if binding initializer";
-static const char ex_c_str_1176[]="If condition must be of type bool, got ";
-static const char ex_c_str_1177[]="Union narrowing leaves no members";
-static const char ex_c_str_1178[]="For loop bounds must have the same type, got ";
-static const char ex_c_str_1179[]="For loop bounds must be of integer type, got ";
-static const char ex_c_str_1180[]="For loop over a single bound must be an array, slice, or generator coroutine, got ";
-static const char ex_c_str_1181[]="Runtime for cannot iterate over a compile-time-only sequence";
-static const char ex_c_str_1182[]="Mutable for-in references are not supported by unroll for";
-static const char ex_c_str_1183[]="unroll for bounds must be compile-time constant integers";
-static const char ex_c_str_1184[]="unroll for over an array or slice requires a compile-time constant array literal";
-static const char ex_c_str_1185[]="::variables requires a struct type";
-static const char ex_c_str_1186[]="::functions requires a struct type";
-static const char ex_c_str_1187[]="Loop variable shadows an existing local or parameter";
-static const char ex_c_str_1188[]="Mutable for-in references require an array or slice";
-static const char ex_c_str_1189[]="Cannot use a mutable for-in reference with a read-only slice";
-static const char ex_c_str_1190[]="Label ";
-static const char ex_c_str_1191[]=" already declared in this function";
-static const char ex_c_str_1192[]=" already declared for a different loop construct";
-static const char ex_c_str_1193[]="Compile-time match subject does not match any arm";
-static const char ex_c_str_1194[]="Range patterns are not valid for any matches";
-static const char ex_c_str_1195[]="Duplicate match arm for any type ";
-static const char ex_c_str_1196[]="Range patterns are not valid for interface matches";
-static const char ex_c_str_1197[]="Interface match pattern must be a concrete pointer type, got ";
-static const char ex_c_str_1198[]="Duplicate match arm for interface type ";
-static const char ex_c_str_1199[]="Range patterns are not valid for union matches";
-static const char ex_c_str_1200[]="Ambiguous union member type ";
-static const char ex_c_str_1201[]="Duplicate match arm for union member ";
-static const char ex_c_str_1202[]="Match pattern type ";
-static const char ex_c_str_1203[]=" does not match subject type ";
-static const char ex_c_str_1204[]="Range patterns are only valid for numeric types, got ";
-static const char ex_c_str_1205[]="Match range endpoint type ";
-static const char ex_c_str_1206[]="Duplicate match arm for string pattern";
-static const char ex_c_str_1207[]="Duplicate match arm for enum member ";
-static const char ex_c_str_1208[]="Match statement subject must be a numeric type, enum, string, union, or interface pointer, got ";
-static const char ex_c_str_1209[]="Multiple fallback arms in match statement";
-static const char ex_c_str_1210[]="Match statement on enum is not exhaustive";
-static const char ex_c_str_1211[]="Match statement on any requires a fallback case";
-static const char ex_c_str_1212[]="Match statement on interface requires a fallback case";
-static const char ex_c_str_1213[]="Match statement on union is not exhaustive";
-static const char ex_c_str_1214[]="Result of call is ignored; assign it to _ to discard it";
-static const char ex_c_str_1215[]="a runtime expression";
-static const char ex_c_str_1216[]="Defer statement cannot contain a return statement";
-static const char ex_c_str_1217[]="Cannot return a value from a void function";
-static const char ex_c_str_1218[]="Return statement must return a value of type ";
-static const char ex_c_str_1219[]="Return value would outlive local storage";
-static const char ex_c_str_1220[]="a return value";
-static const char ex_c_str_1221[]="Cannot convert return expression of type ";
-static const char ex_c_str_1222[]=" to function return type ";
-static const char ex_c_str_1223[]="No matching loop to label ";
-static const char ex_c_str_1224[]="While condition must be of type bool, got ";
-static const char ex_c_str_1225[]="Yield statement cannot be used in a defer statement";
-static const char ex_c_str_1226[]=".";
-static const char ex_c_str_1227[]="__self";
-static const char ex_c_str_1228[]="null";
-static const char ex_c_str_1229[]="__state";
-static const char ex_c_str_1230[]=" cannot be used as a coroutine ";
-static const char ex_c_str_1231[]=" type";
-static const char ex_c_str_1232[]=" cannot be used as a coroutine parameter type";
-static const char ex_c_str_1233[]="__result";
-static const char ex_c_str_1234[]="__coro_resume";
-static const char ex_c_str_1235[]="__input";
-static const char ex_c_str_1236[]="__coro_cancel";
-static const char ex_c_str_1237[]="__coro_is_done";
-static const char ex_c_str_1238[]="__v";
-static const char ex_c_str_1239[]="__aw";
-static const char ex_c_str_1240[]="Cannot store pointer or slice referencing coroutine local";
-static const char ex_c_str_1241[]="For loop over coroutine cannot contain 'yield' or 'return' in a coroutine";
-static const char ex_c_str_1242[]="By-reference 'for &v' loop cannot contain 'yield' or 'return' in a coroutine";
-static const char ex_c_str_1243[]="__fe";
-static const char ex_c_str_1244[]="__fs";
-static const char ex_c_str_1245[]="__fi";
-static const char ex_c_str_1246[]="__coro_nb";
-static const char ex_c_str_1247[]="__coro_ret";
-static const char ex_c_str_1248[]="__aw_v";
-static const char ex_c_str_1249[]="Coroutine must return a value on all code paths";
-static const char ex_c_str_1250[]="Recursive coroutine frame by value in ";
-static const char ex_c_str_1251[]="Resumed completed coroutine";
-static const char ex_c_str_1252[]="Unreachable";
-static const char ex_c_str_1253[]="undefined";
-static const char ex_c_str_1254[]="struct field not found";
-static const char ex_c_str_1255[]="identifier without storage";
-static const char ex_c_str_1256[]="interface call without receiver";
-static const char ex_c_str_1257[]="sequence literal without values";
-static const char ex_c_str_1258[]="type member without bounds";
-static const char ex_c_str_1259[]="closure without synthesized function";
-static const char ex_c_str_1260[]="captured local not found in lowerer";
-static const char ex_c_str_1261[]="lower_expr: unexpected expression";
-static const char ex_c_str_1262[]="call to a function that was never lowered";
-static const char ex_c_str_1263[]="BREAK without a target";
-static const char ex_c_str_1264[]="CONTINUE without a target";
-static const char ex_c_str_1265[]="comparison cannot be fused with a jump";
-static const char ex_c_str_1266[]="00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
-static const char ex_c_str_1267[]="v";
-static const char ex_c_str_1268[]="[SSA emit C] ";
-static const char ex_c_str_1269[]="(i8)";
-static const char ex_c_str_1270[]="(i16)";
-static const char ex_c_str_1271[]="(-2147483647-1)";
-static const char ex_c_str_1272[]="(-9223372036854775807LL-1LL)";
-static const char ex_c_str_1273[]="LL";
-static const char ex_c_str_1274[]="(u8)";
-static const char ex_c_str_1275[]="U";
-static const char ex_c_str_1276[]="(u16)";
-static const char ex_c_str_1277[]="ULL";
-static const char ex_c_str_1278[]="(void*)(uintptr_t)";
-static const char ex_c_str_1279[]="0";
-static const char ex_c_str_1280[]="((u8*)";
-static const char ex_c_str_1281[]="!=0)";
-static const char ex_c_str_1282[]="(uintptr_t)";
-static const char ex_c_str_1283[]="(void*)ex_c_str_";
-static const char ex_c_str_1284[]="ex_c_strings[";
-static const char ex_c_str_1285[]=",sizeof(";
-static const char ex_c_str_1286[]="));";
-static const char ex_c_str_1287[]="L_end_";
-static const char ex_c_str_1288[]=":;";
-static const char ex_c_str_1289[]="r";
-static const char ex_c_str_1290[]="goto ";
-static const char ex_c_str_1291[]=" _ct";
-static const char ex_c_str_1292[]="=_ct";
-static const char ex_c_str_1293[]="L_cont_";
-static const char ex_c_str_1294[]="if(";
-static const char ex_c_str_1295[]="==0)ex_c_trap(\"";
-static const char ex_c_str_1296[]="division";
-static const char ex_c_str_1297[]="modulo";
-static const char ex_c_str_1298[]=" by zero\");";
-static const char ex_c_str_1299[]="-1&&";
-static const char ex_c_str_1300[]="==(";
-static const char ex_c_str_1301[]="1<<";
-static const char ex_c_str_1302[]="))?";
-static const char ex_c_str_1303[]="<0?";
-static const char ex_c_str_1304[]="-1:0);";
-static const char ex_c_str_1305[]="0;";
-static const char ex_c_str_1306[]="U);";
-static const char ex_c_str_1307[]="((u64)";
-static const char ex_c_str_1308[]="ULL)?";
-static const char ex_c_str_1309[]="-1:0)";
-static const char ex_c_str_1310[]="<<(unsigned)";
-static const char ex_c_str_1311[]=">>(unsigned)";
-static const char ex_c_str_1312[]="ex_c_slice_sub(";
-static const char ex_c_str_1313[]="(u8*)";
-static const char ex_c_str_1314[]="LL,";
-static const char ex_c_str_1315[]=".data,";
-static const char ex_c_str_1316[]=".length,";
-static const char ex_c_str_1317[]="(i64)";
-static const char ex_c_str_1318[]="0LL,";
-static const char ex_c_str_1319[]="ex_c_leading_zeros";
-static const char ex_c_str_1320[]="ex_c_count_ones";
-static const char ex_c_str_1321[]="unsupported builtin native in --emit-c";
-static const char ex_c_str_1322[]="if(!";
-static const char ex_c_str_1323[]=")ex_c_trap(\"null C function pointer call\");";
-static const char ex_c_str_1324[]="==0||";
-static const char ex_c_str_1325[]="U||!ex_c_fn_table[";
-static const char ex_c_str_1326[]="])ex_c_trap(\"invalid indirect call\");";
-static const char ex_c_str_1327[]="((";
-static const char ex_c_str_1328[]="(*)(";
-static const char ex_c_str_1329[]="))(uintptr_t)";
-static const char ex_c_str_1330[]=")(";
-static const char ex_c_str_1331[]="))ex_c_fn_table[";
-static const char ex_c_str_1332[]="])(";
-static const char ex_c_str_1333[]="switch (";
-static const char ex_c_str_1334[]="case ";
-static const char ex_c_str_1335[]="} break;";
-static const char ex_c_str_1336[]="default: {";
-static const char ex_c_str_1337[]="{u32 _fb=0x";
-static const char ex_c_str_1338[]="U;memcpy(&";
-static const char ex_c_str_1339[]=",&_fb,4);}";
-static const char ex_c_str_1340[]="{u64 _fb=0x";
-static const char ex_c_str_1341[]="ULL;memcpy(&";
-static const char ex_c_str_1342[]=",&_fb,8);}";
-static const char ex_c_str_1343[]="true;";
-static const char ex_c_str_1344[]="false;";
-static const char ex_c_str_1345[]="memset(&";
-static const char ex_c_str_1346[]=",0";
-static const char ex_c_str_1347[]="memcpy(&";
-static const char ex_c_str_1348[]=",ex_c_const_data+";
-static const char ex_c_str_1349[]="invalid CONST_FUNC target";
-static const char ex_c_str_1350[]="(void*)(uintptr_t)&";
-static const char ex_c_str_1351[]="U;";
-static const char ex_c_str_1352[]="ex_c_globals+";
-static const char ex_c_str_1353[]="(void*)(ex_c_const_data+";
-static const char ex_c_str_1354[]="+(intptr_t)";
-static const char ex_c_str_1355[]="*(intptr_t)";
-static const char ex_c_str_1356[]="EX_ST(";
-static const char ex_c_str_1357[]="memmove(";
-static const char ex_c_str_1358[]="memset(";
-static const char ex_c_str_1359[]=",0,";
-static const char ex_c_str_1360[]=";memcpy((u8*)&";
-static const char ex_c_str_1361[]=",&";
-static const char ex_c_str_1362[]="(0U-";
-static const char ex_c_str_1363[]="sqrtf(";
-static const char ex_c_str_1364[]="sqrt(";
-static const char ex_c_str_1365[]="!";
-static const char ex_c_str_1366[]="(~";
-static const char ex_c_str_1367[]="if((i64)";
-static const char ex_c_str_1368[]="<0||(u64)(i64)";
-static const char ex_c_str_1369[]="ULL)ex_c_trap(\"index out of bounds\");";
-static const char ex_c_str_1370[]=".data=(u8*)";
-static const char ex_c_str_1371[]=".length=(i64)";
-static const char ex_c_str_1372[]="ex_c_slice_ptr(";
-static const char ex_c_str_1373[]=",(i64)";
-static const char ex_c_str_1374[]=".length;";
-static const char ex_c_str_1375[]="ex_c_slice_eq(";
-static const char ex_c_str_1376[]="U,";
-static const char ex_c_str_1377[]="yield is not supported in freestanding --emit-c mode";
-static const char ex_c_str_1378[]="ex_c_panic(";
-static const char ex_c_str_1379[]="ex_c_panic_parts((const ex_c_slice*)";
-static const char ex_c_str_1380[]="){";
-static const char ex_c_str_1381[]="}else{";
-static const char ex_c_str_1382[]="for(;;){";
-static const char ex_c_str_1383[]="return ";
-static const char ex_c_str_1384[]="return;";
-static const char ex_c_str_1385[]="ex_c_trap(\"unreachable\");";
-static const char ex_c_str_1386[]="EX_LD(";
-static const char ex_c_str_1387[]="EX_EX(";
-static const char ex_c_str_1388[]="void ";
-static const char ex_c_str_1389[]="evox_trap";
-static const char ex_c_str_1390[]="evox_panic";
-static const char ex_c_str_1391[]="evox_alloc";
-static const char ex_c_str_1392[]="evox_free";
-static const char ex_c_str_1393[]="evox_strlen";
-static const char ex_c_str_1394[]="evox_slice_eq";
-static const char ex_c_str_1395[]="evox_host_alloc";
-static const char ex_c_str_1396[]=".text";
-static const char ex_c_str_1397[]=".rdata";
-static const char ex_c_str_1398[]=".data";
-static const char ex_c_str_1399[]=".bss";
-static const char ex_c_str_1400[]=".CRT$XCU";
-static const char ex_c_str_1401[]=".debug$S";
-static const char ex_c_str_1402[]=".debug$T";
-static const char ex_c_str_1403[]="0           0     0     644     ";
-static const char ex_c_str_1404[]="!<arch>";
-static const char ex_c_str_1405[]="__imp_";
-static const char ex_c_str_1406[]="imp/";
-static const char ex_c_str_1407[]="log2";
-static const char ex_c_str_1408[]="log10";
-static const char ex_c_str_1409[]="trunc";
-static const char ex_c_str_1410[]="log2f";
-static const char ex_c_str_1411[]="log10f";
-static const char ex_c_str_1412[]="truncf";
-static const char ex_c_str_1413[]="_hypotf";
-static const char ex_c_str_1414[]="_hypot";
-static const char ex_c_str_1415[]="_aligned_malloc";
-static const char ex_c_str_1416[]="_aligned_free";
-static const char ex_c_str_1417[]="_gcvt";
-static const char ex_c_str_1418[]="strlen";
-static const char ex_c_str_1419[]="memcmp";
-static const char ex_c_str_1420[]="evox.window";
-static const char ex_c_str_1421[]="fiber without a function";
-static const char ex_c_str_1422[]="fiber function returned";
-static const char ex_c_str_1423[]="thread without a function";
-static const ex_s ex_c_strings[1424]={
+static const char ex_c_str_271[]="std:process";
+static const char ex_c_str_272[]="// Child processes with redirected input and output. Currently implemented for Windows.\nimport \"std:mem\" as mem\n\npub enum Stderr { Discard, Merge }\npub enum PipeStatus { Open, Closed, Failed }\npub enum WaitStatus { Exited, Pending, Failed }\n\npub struct ExitStatus {\n\tstate : WaitStatus;\n\tcode : u32; // valid only after exit\n}\n\npub struct Options {\n\tdirectory : []const u8; // empty uses the parent's directory\n\tstdin_pipe : bool; // otherwise the child sees EOF\n\tstderr : Stderr;\n\tprocess_tree : bool; // terminate also stops descendants\n\tpipe_size : u32; // zero uses the system default\n}\n\n// Owns the process and pipe handles. Close once when finished.\npub struct Child {\n\thandle : cptr;\n\tjob : cptr;\n\tinput : cptr;\n\toutput : cptr;\n}\n\nextern struct SecurityAttributes {\n\tsize : u32;\n\tdescriptor : cptr;\n\tinherit : i32;\n}\n\nextern struct StartupInfo {\n\tsize : u32;\n\treserved : cptr;\n\tdesktop : cptr;\n\ttitle : cptr;\n\tposition_and_size : [7]u32;\n\tflags : u32;\n\tshow : u16;\n\treserved_size : u16;\n\treserved_bytes : cptr;\n\tinput : cptr;\n\toutput : cptr;\n\terror : cptr;\n}\n\nextern struct StartupInfoEx {\n\tinfo : StartupInfo;\n\tattributes : cptr;\n}\n\nextern struct ProcessInfo {\n\tprocess : cptr;\n\tthread : cptr;\n\tprocess_id : u32;\n\tthread_id : u32;\n}\n\nextern \"kernel32.dll\" fn CreatePipe(read : *cptr, write : *cptr, attributes : *SecurityAttributes, size : u32) : i32;\nextern \"kernel32.dll\" fn SetHandleInformation(handle : cptr, mask : u32, flags : u32) : i32;\nextern \"kernel32.dll\" fn CreateFileA(name : cstr, access : u32, share : u32, attributes : *SecurityAttributes,\n\tdisposition : u32, flags : u32, template : cptr) : cptr;\nextern \"kernel32.dll\" fn InitializeProcThreadAttributeList(list : cptr, count : u32, flags : u32, size : *u64) : i32;\nextern \"kernel32.dll\" fn UpdateProcThreadAttribute(list : cptr, flags : u32, attribute : u64, value : cptr, size : u64, previous : cptr, returned : cptr) : i32;\nextern \"kernel32.dll\" fn DeleteProcThreadAttributeList(list : cptr) : void;\nextern \"kernel32.dll\" fn CreateProcessA(application : cptr, command : cptr, process_attributes : cptr, thread_attributes : cptr,\n\tinherit : i32, flags : u32, environment : cptr, directory : cptr, startup : *StartupInfoEx, process : *ProcessInfo) : i32;\nextern \"kernel32.dll\" fn CreateJobObjectA(attributes : cptr, name : cptr) : cptr;\nextern \"kernel32.dll\" fn AssignProcessToJobObject(job : cptr, process : cptr) : i32;\nextern \"kernel32.dll\" fn ResumeThread(thread : cptr) : u32;\nextern \"kernel32.dll\" fn TerminateJobObject(job : cptr, code : u32) : i32;\nextern \"kernel32.dll\" fn TerminateProcess(process : cptr, code : u32) : i32;\nextern \"kernel32.dll\" fn CloseHandle(handle : cptr) : i32;\nextern \"kernel32.dll\" fn WaitForSingleObject(handle : cptr, milliseconds : u32) : u32;\nextern \"kernel32.dll\" fn GetExitCodeProcess(process : cptr, code : *u32) : i32;\nextern \"kernel32.dll\" fn GetLastError() : u32;\nextern \"kernel32.dll\" fn PeekNamedPipe(pipe : cptr, buffer : cptr, size : u32, read : cptr, available : *u32, left : cptr) : i32;\nextern \"kernel32.dll\" fn ReadFile(file : cptr, buffer : *byte, size : u32, read : *u32, overlapped : cptr) : i32;\nextern \"kernel32.dll\" fn WriteFile(file : cptr, buffer : *const u8, size : u32, written : *u32, overlapped : cptr) : i32;\n\ndef COMMAND_CAPACITY : isize = 32767; // includes the terminating zero\ndef INHERIT_HANDLE : u32 = 1;\ndef NO_WINDOW : u32 = 0x08000000;\ndef SUSPENDED : u32 = 4;\ndef EXTENDED_STARTUP : u32 = 0x00080000;\ndef USE_STD_HANDLES : u32 = 0x100;\ndef HANDLE_LIST : u64 = 0x00020002;\n\nfn release(handle : cptr) : bool {\n\treturn handle == null or CloseHandle(handle) != 0;\n}\n\nfn release_owned(handle : *cptr) : bool {\n\tif not release(handle.*) { return false; }\n\thandle.* = null;\n\treturn true;\n}\n\n// True while the child owns an open process handle, including after exit.\npub fn is_open(child : *const Child) : bool { return child.handle != null; }\n\npub fn close_input(child : *Child) : bool {\n\treturn release_owned(&child.input);\n}\n\npub fn close(child : *Child) : bool {\n\tconst input = close_input(child);\n\tconst output = release(child.output);\n\tconst handle = release(child.handle);\n\tconst job = release(child.job);\n\tchild.* = zero;\n\treturn input and output and handle and job;\n}\n\npub fn terminate(child : *const Child, code : u32) : bool {\n\tif child.job != null { return TerminateJobObject(child.job, code) != 0; }\n\treturn child.handle != null and TerminateProcess(child.handle, code) != 0;\n}\n\npub fn wait_status(child : *const Child, milliseconds : u32) : ExitStatus {\n\tif child.handle == null { return ExitStatus { .Failed, 0 }; }\n\tconst result = WaitForSingleObject(child.handle, milliseconds);\n\tif result == 258 { return ExitStatus { .Pending, 0 }; }\n\tif result != 0 { return ExitStatus { .Failed, 0 }; }\n\tvar code : u32 = 0;\n\tif GetExitCodeProcess(child.handle, &code) == 0 { return ExitStatus { .Failed, 0 }; }\n\treturn ExitStatus { .Exited, code };\n}\n\n// Null on timeout or failure. Use wait_status to tell them apart.\npub fn wait(child : *const Child, milliseconds : u32) : ?u32 {\n\tconst status = wait_status(child, milliseconds);\n\tif status.state == .Exited { return status.code; }\n\treturn null;\n}\n\npub fn poll(child : *const Child) : ?u32 { return wait(child, 0); }\n\n// Writes the whole message to the child's input. May wait for the child to read.\npub fn write(child : *const Child, data : []const u8) : bool {\n\tif child.input == null { return false; }\n\tif data.length == 0 { return true; }\n\tif data.length > 0xffffffff { return false; }\n\tvar written : u32 = 0;\n\treturn WriteFile(child.input, &data[0], data.length as u32, &written, null) != 0 and written as isize == data.length;\n}\n\nfn pipe_error() : PipeStatus {\n\tconst code = GetLastError();\n\tif code == 109 or code == 232 or code == 233 { return .Closed; }\n\treturn .Failed;\n}\n\n// Reads available output up to the optional limit.\n// The chunk is valid only during the call to consume.\npub fn drain_status(child : *const Child, limit : ?isize, consume : closure(chunk : []const u8) : void) : PipeStatus {\n\tif child.output == null { return .Failed; }\n\tvar taken : isize = 0;\n\tvar buffer : [4096]byte = zero;\n\twhile true {\n\t\tvar size : u32 = 4096;\n\t\tif const cap = limit {\n\t\t\tconst left = cap - taken;\n\t\t\tif left <= 0 { return .Open; }\n\t\t\tif left < size as isize { size = left as u32; }\n\t\t}\n\t\tvar available : u32 = 0;\n\t\tif PeekNamedPipe(child.output, null, 0, null, &available, null) == 0 { return pipe_error(); }\n\t\tif available == 0 { return .Open; }\n\t\tif available < size { size = available; }\n\t\tvar read : u32 = 0;\n\t\tif ReadFile(child.output, &buffer[0], size, &read, null) == 0 { return pipe_error(); }\n\t\tif read == 0 { return .Closed; }\n\t\tconsume(buffer[0:read as isize] as []const u8);\n\t\ttaken += read as isize;\n\t}\n\treturn .Open;\n}\n\npub fn drain(child : *const Child, limit : ?isize, consume : closure(chunk : []const u8) : void) : bool {\n\treturn drain_status(child, limit, consume) == .Open;\n}\n\nfn terminated(text : []const u8) : []u8 {\n\tconst bytes = mem.alloc(text.length + 1, 1) as []u8;\n\tif bytes.length == 0 { return bytes; }\n\tfor i in 0..text.length {\n\t\tif text[i] == 0 {\n\t\t\tmem.free(bytes as []byte);\n\t\t\treturn null;\n\t\t}\n\t\tbytes[i] = text[i];\n\t}\n\tbytes[text.length] = 0;\n\treturn bytes;\n}\n\nfn start(application : cptr, command : []u8, options : Options) : ?Child {\n\tvar directory : []u8 = null;\n\tvar cwd : cptr = null;\n\tif options.directory.length > 0 {\n\t\tdirectory = terminated(options.directory);\n\t\tif directory.length == 0 { return null; }\n\t\tcwd = (&directory[0]) as cptr;\n\t}\n\tdefer if directory.length > 0 { mem.free(directory as []byte); }\n\n\tvar child : Child = zero;\n\tvar success = false;\n\tdefer if not success { _ = close(&child); }\n\tvar inheritable = SecurityAttributes { sizeof(SecurityAttributes) as u32, null, 1 };\n\tvar child_input : cptr = null;\n\tvar child_output : cptr = null;\n\tif CreatePipe(&child_input, &child.input, &inheritable, options.pipe_size) == 0 { return null; }\n\tdefer _ = release(child_input);\n\tif options.stdin_pipe {\n\t\tif SetHandleInformation(child.input, INHERIT_HANDLE, 0) == 0 { return null; }\n\t} else if not close_input(&child) { return null; }\n\tif CreatePipe(&child.output, &child_output, &inheritable, options.pipe_size) == 0 { return null; }\n\tdefer _ = release(child_output);\n\tif SetHandleInformation(child.output, INHERIT_HANDLE, 0) == 0 { return null; }\n\n\tvar sink : cptr = null;\n\tif options.stderr == .Discard {\n\t\tsink = CreateFileA(\"NUL\", 0x40000000, 3, &inheritable, 3, 0, null);\n\t\tif sink == (0xffffffffffffffff as cptr) { return null; }\n\t}\n\tdefer _ = release(sink);\n\tconst error = options.stderr == .Merge ? child_output : sink;\n\n\tvar attribute_size : u64 = 0;\n\t_ = InitializeProcThreadAttributeList(null, 1, 0, &attribute_size);\n\tif attribute_size == 0 { return null; }\n\tconst attributes = mem.alloc(attribute_size as isize, alignof(cptr));\n\tif attributes.length == 0 { return null; }\n\tdefer mem.free(attributes);\n\tconst list = (&attributes[0]) as cptr;\n\tif InitializeProcThreadAttributeList(list, 1, 0, &attribute_size) == 0 { return null; }\n\tdefer DeleteProcThreadAttributeList(list);\n\tvar handles : [3]cptr = [child_input, child_output, error];\n\tconst count : u64 = options.stderr == .Merge ? 2 : 3;\n\tif UpdateProcThreadAttribute(list, 0, HANDLE_LIST, (&handles[0]) as cptr, count * sizeof(cptr) as u64, null, null) == 0 { return null; }\n\n\tvar startup : StartupInfoEx = zero;\n\tstartup.info.size = sizeof(StartupInfoEx) as u32;\n\tstartup.info.flags = USE_STD_HANDLES;\n\tstartup.info.input = child_input;\n\tstartup.info.output = child_output;\n\tstartup.info.error = error;\n\tstartup.attributes = list;\n\tvar process : ProcessInfo = zero;\n\tif options.process_tree {\n\t\tchild.job = CreateJobObjectA(null, null);\n\t\tif child.job == null { return null; }\n\t}\n\tconst flags = NO_WINDOW | EXTENDED_STARTUP | (options.process_tree ? SUSPENDED : 0 as u32);\n\tif CreateProcessA(application, (&command[0]) as cptr, null, null, 1, flags, null, cwd, &startup, &process) == 0 { return null; }\n\tchild.handle = process.process;\n\tdefer _ = release(process.thread);\n\tif options.process_tree {\n\t\tif AssignProcessToJobObject(child.job, child.handle) == 0 or ResumeThread(process.thread) == 0xffffffff {\n\t\t\t_ = TerminateProcess(child.handle, 1);\n\t\t\treturn null;\n\t\t}\n\t}\n\tconst input_closed = release_owned(&child_input);\n\tconst output_closed = release_owned(&child_output);\n\tconst sink_closed = release_owned(&sink);\n\tconst thread_closed = release_owned(&process.thread);\n\tif not (input_closed and output_closed and sink_closed and thread_closed) {\n\t\t_ = terminate(&child, 1);\n\t\treturn null;\n\t}\n\tsuccess = true;\n\treturn child;\n}\n\n// Windows command line in the system code page. Use for an existing shell command line.\npub fn spawn_command(command : []const u8, options : Options) : ?Child {\n\tif command.length == 0 or command.length >= COMMAND_CAPACITY { return null; }\n\tconst line = terminated(command);\n\tif line.length == 0 { return null; }\n\tdefer mem.free(line as []byte);\n\treturn start(null, line, options);\n}\n\nfn put(line : []u8, at : *isize, c : u8, count : isize) : bool {\n\tif count > line.length - at.* { return false; }\n\tfor i in 0..count { line[at.* + i] = c; }\n\tat.* += count;\n\treturn true;\n}\n\n// Quote a Windows argv item, doubling backslashes before quotes and the closing quote.\nfn quote(line : []u8, at : *isize, arg : []const u8) : bool {\n\tif not put(line, at, '\"' as u8, 1) { return false; }\n\tvar slashes : isize = 0;\n\tfor c in arg {\n\t\tif c == 0 { return false; }\n\t\tif c == '\\\\' {\n\t\t\tslashes += 1;\n\t\t\tcontinue;\n\t\t}\n\t\tif c == '\"' { slashes = slashes * 2 + 1; }\n\t\tif not put(line, at, '\\\\' as u8, slashes) or not put(line, at, c, 1) { return false; }\n\t\tslashes = 0;\n\t}\n\treturn put(line, at, '\\\\' as u8, slashes * 2) and put(line, at, '\"' as u8, 1);\n}\n\n// Runs an executable with literal arguments. Paths and arguments use the system code page.\npub fn spawn(executable : []const u8, args : []const []const u8, options : Options) : ?Child {\n\tif executable.length == 0 or executable.length >= COMMAND_CAPACITY { return null; }\n\tfor c in executable { if c == '\"' { return null; } }\n\tconst application = terminated(executable);\n\tif application.length == 0 { return null; }\n\tdefer mem.free(application as []byte);\n\tconst line = mem.alloc(COMMAND_CAPACITY, 1) as []u8;\n\tif line.length == 0 { return null; }\n\tdefer mem.free(line as []byte);\n\tvar at : isize = 0;\n\tif not quote(line, &at, executable) { return null; }\n\tfor arg in args {\n\t\tif arg.length >= COMMAND_CAPACITY or not put(line, &at, ' ' as u8, 1) or not quote(line, &at, arg) { return null; }\n\t}\n\tif not put(line, &at, 0 as u8, 1) { return null; }\n\treturn start((&application[0]) as cptr, line, options);\n}\n";
+static const char ex_c_str_273[]="std:hotpatch";
+static const char ex_c_str_274[]="// Runtime loader for Evox AOT hot patches (--hotpatch / --patch).\r\n\r\nimport \"std:target\" as target\r\nimport \"std:os\" as os\r\nimport \"std:fs\" as fs\r\n\r\npub def HP_MAGIC : u32 = 0x48505845;\r\npub def HP_VERSION : u32 = 1;\r\n\r\npub extern struct HpHostHeader {\r\n\tmagic : u32;\r\n\tversion : u32;\r\n\tbss : cptr;\r\n\tslots : cptr;\r\n\tthunks : cptr;\r\n\tslot_count : u32;\r\n\tslot_cap : u32;\r\n\tpatch_gen : u32;\r\n\tbss_size : u32;\r\n}\r\n\r\npub fn host_header() : ?*HpHostHeader {\r\n\tif target.os != .Windows { return null; }\r\n\tconst raw = os.executable_symbol(\"evox_hp_host\", cptr) else return null;\r\n\tconst hdr = raw as ?*HpHostHeader else return null;\r\n\tif hdr.magic != HP_MAGIC or hdr.version != HP_VERSION { return null; }\r\n\treturn hdr;\r\n}\r\n\r\n// True if this executable was built with `evoxc build --hotpatch`.\r\npub fn enabled() : bool {\r\n\tif const _ = host_header() { return true; }\r\n\treturn false;\r\n}\r\n\r\n// Number of hot patches applied so far (0 before any patch is loaded).\r\npub fn generation() : u32 {\r\n\tconst hdr = host_header() else return 0;\r\n\treturn hdr.patch_gen;\r\n}\r\n\r\n// Loads a hotpatch DLL (and its .pdb if attached to a debugger) and atomically swaps patched functions.\r\n// Returns the number of patched functions, or -1 on failure.\r\npub fn apply(dll_path : cstr) : i32 {\r\n\tconst hdr = host_header() else return -1;\r\n\tconst lib = os.load_library(dll_path) else return -1;\r\n\tconst sym = os.get_symbol(lib, \"evox_hp_apply\", cptr) else return -1;\r\n\tconst apply_fn = sym as extern fn(cptr) : i32;\r\n\treturn apply_fn(hdr as cptr);\r\n}\r\n\r\nfn append_u32(buf : []u8, pos : *isize, value : u32) : void {\r\n\tvar digits : [12]u8 = undefined;\r\n\tvar n : i32 = 0;\r\n\tvar v = value;\r\n\twhile n == 0 or v > 0 {\r\n\t\tdigits[n] = (48 + v % 10) as u8;\r\n\t\tv = v / 10;\r\n\t\tn += 1;\r\n\t}\r\n\tfor i in 0..n {\r\n\t\tif pos.* + 1 >= buf.length { return; }\r\n\t\tbuf[pos.*] = digits[n - 1 - i];\r\n\t\tpos.* += 1;\r\n\t}\r\n}\r\n\r\nfn append_str(buf : []u8, pos : *isize, s : []const u8) : void {\r\n\tfor i in 0..s.length {\r\n\t\tif pos.* + 1 >= buf.length { return; }\r\n\t\tbuf[pos.*] = s[i];\r\n\t\tpos.* += 1;\r\n\t}\r\n}\r\n\r\n// Checks for `<exe>.patch.<gen + 1>.dll` next to the running executable and applies any available patches.\r\n// Safe to call once per frame; returns total functions patched (0 if no new patch is available).\r\npub fn poll() : i32 {\r\n\tconst hdr = host_header() else return 0;\r\n\tvar total : i32 = 0;\r\n\tvar failed = false;\r\n\t_ = os.executable_path() -> exe {\r\n\t\twhile true {\r\n\t\t\tconst next_gen = hdr.patch_gen + 1;\r\n\t\t\tvar path_buf : [1100]u8 = zero;\r\n\t\t\tvar pos : isize = 0;\r\n\t\t\tappend_str(path_buf[0:1100], &pos, exe);\r\n\t\t\tappend_str(path_buf[0:1100], &pos, \".patch.\");\r\n\t\t\tappend_u32(path_buf[0:1100], &pos, next_gen);\r\n\t\t\tappend_str(path_buf[0:1100], &pos, \".dll\");\r\n\t\t\tpath_buf[pos] = 0;\r\n\t\t\tif not fs.file_exists(path_buf[0:pos]) { break; }\r\n\t\t\tconst cpath = ((path_buf[0:1100] as []byte) as cptr) as cstr;\r\n\t\t\tconst count = apply(cpath);\r\n\t\t\tif count < 0 {\r\n\t\t\t\tfailed = true;\r\n\t\t\t\treturn;\r\n\t\t\t}\r\n\t\t\ttotal += count;\r\n\t\t}\r\n\t};\r\n\tif failed and total == 0 { return -1; }\r\n\treturn total;\r\n}\r\n";
+static const char ex_c_str_275[]="std:strings";
+static const char ex_c_str_276[]="// Text in []const u8, compared by bytes.\n\n// digits which fit in u64, further ones don't change an f32\ndef MAX_DIGITS = 19;\n// larger exponents are zero or infinite anyway\ndef MAX_EXPONENT = 100000;\n\npub fn startsWith(text : []const u8, prefix : []const u8) : bool {\n\treturn text.length >= prefix.length and text[0:prefix.length] == prefix;\n}\n\npub fn endsWith(text : []const u8, suffix : []const u8) : bool {\n\treturn text.length >= suffix.length and text[text.length - suffix.length:text.length] == suffix;\n}\n\nfn isDigit(c : u8) : bool { return c >= '0' and c <= '9'; }\n\n// value * 10^exponent. Exact powers of ten up to 1e22 are used, so there is a single rounding for\n// short numbers.\nfn scale(value : f64, exponent : i32) : f64 {\n\tvar remaining = exponent < 0 ? -exponent : exponent;\n\tvar result = value;\n\twhile remaining > 0 and result != 0.0 {\n\t\tconst step = remaining > 22 ? 22 : remaining;\n\t\tvar power : f64 = 1.0;\n\t\tfor i in 0..step { power *= 10.0; }\n\t\tresult = exponent < 0 ? result / power : result * power;\n\t\tremaining -= step;\n\t}\n\treturn result;\n}\n\n// The number written as `text`: [+-]digits[.digits][(e|E)[+-]digits], with a digit before or after the\n// point. Null if `text` is anything else, including surrounding spaces, or too large for an f32. There is\n// no \"inf\" or \"nan\". The result can differ from the closest f32 in the last bit.\npub fn parseF32(text : []const u8) : ?f32 {\n\tvar at : isize = 0;\n\tvar negative = false;\n\tif at < text.length and (text[at] == '-' or text[at] == '+') {\n\t\tnegative = text[at] == '-';\n\t\tat += 1;\n\t}\n\n\tvar mantissa : u64 = 0;\n\tvar exponent : i32 = 0;\n\tvar significant : i32 = 0;\n\tvar has_digit = false;\n\tvar fraction = false;\n\twhile at < text.length {\n\t\tconst c = text[at];\n\t\tif c == '.' and not fraction {\n\t\t\tfraction = true;\n\t\t} else if isDigit(c) {\n\t\t\thas_digit = true;\n\t\t\tif significant < MAX_DIGITS {\n\t\t\t\tmantissa = mantissa * 10 + (c - '0') as u64;\n\t\t\t\tif mantissa != 0 { significant += 1; }\n\t\t\t\tif fraction and exponent > -MAX_EXPONENT { exponent -= 1; }\n\t\t\t} else if not fraction and exponent < MAX_EXPONENT {\n\t\t\t\texponent += 1;\n\t\t\t}\n\t\t} else {\n\t\t\tbreak;\n\t\t}\n\t\tat += 1;\n\t}\n\tif not has_digit { return null; }\n\n\tif at < text.length and (text[at] == 'e' or text[at] == 'E') {\n\t\tat += 1;\n\t\tvar sign : i32 = 1;\n\t\tif at < text.length and (text[at] == '-' or text[at] == '+') {\n\t\t\tsign = text[at] == '-' ? -1 : 1;\n\t\t\tat += 1;\n\t\t}\n\t\tif at >= text.length or not isDigit(text[at]) { return null; }\n\t\tvar written : i32 = 0;\n\t\twhile at < text.length and isDigit(text[at]) {\n\t\t\tif written < MAX_EXPONENT { written = written * 10 + (text[at] - '0') as i32; }\n\t\t\tat += 1;\n\t\t}\n\t\texponent += sign * written;\n\t}\n\tif at != text.length { return null; }\n\n\tconst value = scale(mantissa as f64, exponent);\n\t// too large a value becomes infinity\n\tconst result = value as f32;\n\tif result > f32::max { return null; }\n\treturn negative ? -result : result;\n}\n";
+static const char ex_c_str_277[]="std:fs";
+static const char ex_c_str_278[]="// Files and directories.\r\n// The platform specific code is in std:fs/<platform>.\r\n\r\nimport \"std:target\" as target\r\nimport \"std:mem\" as mem\r\ndef platform = target.os == .Linux ? import(\"std:fs/linux\") : (target.os == .Wasm ? import(\"std:fs/wasm\") : import(\"std:fs/windows\"));\r\n\r\n// A file open for reading.\r\npub def File = platform.File;\r\n\r\npub def open_file = platform.open_file;\r\npub def close_file = platform.close_file;\r\n\r\n// 0 if it fails.\r\npub def file_size = platform.file_size;\r\n\r\n// Blocks until done. False unless the whole buffer was filled.\r\npub def read_at = platform.read_at;\r\n\r\n// The whole file, free it with mem.free. Empty if the file is empty, 2 GB or more, or can't be read.\r\npub fn read_file(path : []const u8) : []byte {\r\n\tvar failed : []byte = null;\r\n\tconst file = open_file(path) else return failed;\r\n\tdefer close_file(file);\r\n\tconst size = file_size(file);\r\n\tif size == 0 or size > 0x7fffFFFF { return failed; }\r\n\tconst buffer = mem.alloc(size as isize, 16);\r\n\tif buffer.length == 0 { return buffer; }\r\n\tif not read_at(file, 0, buffer) {\r\n\t\tmem.free(buffer);\r\n\t\treturn failed;\r\n\t}\r\n\treturn buffer;\r\n}\r\n\r\n// Creates or overwrites the file.\r\npub def write_file = platform.write_file;\r\n\r\n// False for directories.\r\npub def file_exists = platform.file_exists;\r\n\r\npub def create_directory = platform.create_directory;\r\n\r\n// Every directory of the path which is followed by a slash, so \"a/b/\" creates both and \"a/b\" only \"a\".\r\npub fn create_directories(path : []const u8) : void {\r\n\tfor i in 1..path.length {\r\n\t\tif path[i] == '/' or (target.os == .Windows and path[i] == '\\\\') { create_directory(path[0:i]); }\r\n\t}\r\n}\r\n\r\npub def set_current_directory = platform.set_current_directory;\r\n\r\npub struct Entry {\r\n\tname : []const u8;\r\n\tis_directory : bool;\r\n}\r\n\r\n// An iteration over the entries of a directory:\r\n//   var directory = fs.open_directory(\"data\") else return;\r\n//   defer fs.close_directory(&directory);\r\n//   var entry : fs.Entry = zero;\r\n//   while fs.next_entry(&directory, &entry) { ... }\r\npub def Directory = platform.Directory;\r\n\r\n// An empty path is the current directory.\r\npub def open_directory = platform.open_directory;\r\n\r\n// False when there are no more. \".\" and \"..\" are skipped. The name is valid until the next call.\r\npub def next_entry = platform.next_entry;\r\n\r\npub def close_directory = platform.close_directory;\r\n";
+static const char ex_c_str_279[]="std:fs/windows";
+static const char ex_c_str_280[]="// Win32 implementation of std:fs.\n// Paths are shorter than MAX_PATH bytes and use '/' or '\\'.\n\nimport \"std:fs\" as fs\n\nextern \"kernel32.dll\" fn CreateFileA(name : *const u8, access : u32, share : u32, security : cptr, disposition : u32, flags : u32, template : cptr) : cptr;\nextern \"kernel32.dll\" fn ReadFile(file : cptr, buffer : *byte, size : u32, read : *u32, overlapped : *OVERLAPPED) : i32;\nextern \"kernel32.dll\" fn WriteFile(file : cptr, buffer : *const u8, size : u32, written : *u32, overlapped : cptr) : i32;\nextern \"kernel32.dll\" fn GetFileSizeEx(file : cptr, size : *u64) : i32;\nextern \"kernel32.dll\" fn CloseHandle(handle : cptr) : i32;\nextern \"kernel32.dll\" fn GetFileAttributesA(name : *const u8) : u32;\nextern \"kernel32.dll\" fn CreateDirectoryA(name : *const u8, security : cptr) : i32;\nextern \"kernel32.dll\" fn SetCurrentDirectoryA(name : *const u8) : i32;\nextern \"kernel32.dll\" fn FindFirstFileA(pattern : *const u8, data : *FindData) : cptr;\nextern \"kernel32.dll\" fn FindNextFileA(handle : cptr, data : *FindData) : i32;\nextern \"kernel32.dll\" fn FindClose(handle : cptr) : i32;\n\ndef MAX_PATH = 260;\ndef GENERIC_READ : u32 = 0x80000000;\ndef GENERIC_WRITE : u32 = 0x40000000;\ndef FILE_SHARE_READ = 1;\ndef CREATE_ALWAYS = 2;\ndef OPEN_EXISTING = 3;\ndef FILE_ATTRIBUTE_DIRECTORY = 0x10;\ndef FILE_ATTRIBUTE_NORMAL = 0x80;\ndef INVALID_FILE_ATTRIBUTES : u32 = 0xffffffff;\ndef INVALID_HANDLE_VALUE : u64 = 0xffffffffffffffff;\n\nextern struct OVERLAPPED {\n\tinternal : u64;\n\tinternal_high : u64;\n\toffset : u32;\n\toffset_high : u32;\n\tevent : cptr;\n}\n\n// WIN32_FIND_DATAA\nextern struct FindData {\n\tattributes : u32;\n\ttimes : [6]u32;\n\tsize : [2]u32;\n\treserved : [2]u32;\n\tname : [260]u8;\n\talternate_name : [14]u8;\n}\n\n// zero terminated, as the system wants it\nstruct Path {\n\tdata : [MAX_PATH]u8;\n}\n\nfn terminated(text : []const u8) : Path {\n\tif text.length >= MAX_PATH { panic(\"Path too long\"); }\n\tvar path : Path = zero;\n\tfor i in 0..text.length { path.data[i] = text[i]; }\n\treturn path;\n}\n\npub struct File {\n\thandle : cptr;\n}\n\npub fn open_file(path : []const u8) : ?File {\n\tvar name = terminated(path);\n\tconst handle = CreateFileA(&name.data[0], GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);\n\tif handle as u64 == INVALID_HANDLE_VALUE { return null; }\n\treturn File { handle };\n}\n\npub fn close_file(file : File) : void { _ = CloseHandle(file.handle); }\n\npub fn file_size(file : File) : u64 {\n\tvar size : u64 = 0;\n\tif GetFileSizeEx(file.handle, &size) == 0 { return 0; }\n\treturn size;\n}\n\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool {\n\tif buffer.length == 0 { return true; }\n\t// on a synchronous handle OVERLAPPED only says where to read\n\tvar at : OVERLAPPED = zero;\n\tat.offset = offset as u32;\n\tat.offset_high = (offset >> 32) as u32;\n\tvar read : u32 = 0;\n\tif ReadFile(file.handle, &buffer[0], buffer.length as u32, &read, &at) == 0 { return false; }\n\treturn read as isize == buffer.length;\n}\n\npub fn write_file(path : []const u8, data : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst file = CreateFileA(&name.data[0], GENERIC_WRITE, 0, null, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null);\n\tif file as u64 == INVALID_HANDLE_VALUE { return false; }\n\tdefer _ = CloseHandle(file);\n\tif data.length == 0 { return true; }\n\tvar written : u32 = 0;\n\treturn WriteFile(file, &data[0], data.length as u32, &written, null) != 0 and written as isize == data.length;\n}\n\npub fn file_exists(path : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst attributes = GetFileAttributesA(&name.data[0]);\n\treturn attributes != INVALID_FILE_ATTRIBUTES and (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;\n}\n\npub fn create_directory(path : []const u8) : void {\n\tvar name = terminated(path);\n\t_ = CreateDirectoryA(&name.data[0], null);\n}\n\npub fn set_current_directory(path : []const u8) : bool {\n\tvar name = terminated(path);\n\treturn SetCurrentDirectoryA(&name.data[0]) != 0;\n}\n\npub struct Directory {\n\thandle : cptr;\n\tdata : FindData;\n\tpending : bool; // `data` holds an entry which was not returned yet\n}\n\npub fn open_directory(path : []const u8) : ?Directory {\n\tvar pattern = terminated(path);\n\tvar length = path.length;\n\tif length + 3 > MAX_PATH { panic(\"Path too long\"); }\n\tif length > 0 and path[length - 1] != '/' and path[length - 1] != '\\\\' {\n\t\tpattern.data[length] = '/';\n\t\tlength += 1;\n\t}\n\tpattern.data[length] = '*';\n\tvar directory : Directory = zero;\n\tdirectory.handle = FindFirstFileA(&pattern.data[0], &directory.data);\n\tif directory.handle as u64 == INVALID_HANDLE_VALUE { return null; }\n\tdirectory.pending = true;\n\treturn directory;\n}\n\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {\n\twhile true {\n\t\tif not directory.pending and FindNextFileA(directory.handle, &directory.data) == 0 { return false; }\n\t\tdirectory.pending = false;\n\t\tvar length : isize = 0;\n\t\twhile length < MAX_PATH and directory.data.name[length] != 0 { length += 1; }\n\t\tconst name : []const u8 = directory.data.name[0:length];\n\t\tif name == \".\" or name == \"..\" { continue; }\n\t\tentry.name = name;\n\t\tentry.is_directory = (directory.data.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;\n\t\treturn true;\n\t}\n\treturn false;\n}\n\npub fn close_directory(directory : *Directory) : void { _ = FindClose(directory.handle); }\n";
+static const char ex_c_str_281[]="std:fs/linux";
+static const char ex_c_str_282[]="// Linux implementation of std:fs (x86-64).\n\nimport \"std:fs\" as fs\n\nextern struct Stat {\n\tst_dev : u64;\n\tst_ino : u64;\n\tst_nlink : u64;\n\tst_mode : u32;\n\tst_uid : u32;\n\tst_gid : u32;\n\tpad0 : u32;\n\tst_rdev : u64;\n\tst_size : i64;\n\tst_blksize : i64;\n\tst_blocks : i64;\n\tst_atime : i64;\n\tst_atime_nsec : i64;\n\tst_mtime : i64;\n\tst_mtime_nsec : i64;\n\tst_ctime : i64;\n\tst_ctime_nsec : i64;\n\tunused : [3]i64;\n}\n\nextern struct Dirent {\n\td_ino : u64;\n\td_off : i64;\n\td_reclen : u16;\n\td_type : u8;\n\td_name : [256]u8;\n}\n\nextern fn open(path : *const u8, flags : i32, mode : u32) : i32;\nextern fn close(fd : i32) : i32;\nextern fn pread(fd : i32, buffer : *byte, count : u64, offset : i64) : i64;\nextern fn write(fd : i32, buffer : *const u8, count : u64) : i64;\nextern fn lseek(fd : i32, offset : i64, whence : i32) : i64;\nextern fn mkdir(path : *const u8, mode : u32) : i32;\nextern fn chdir(path : *const u8) : i32;\nextern fn opendir(name : *const u8) : cptr;\nextern fn readdir(dir : cptr) : ?*Dirent;\nextern fn closedir(dir : cptr) : i32;\nextern fn dirfd(dir : cptr) : i32;\nextern fn syscall(number : i64, a0 : i64, a1 : cptr, a2 : cptr, a3 : i32) : i64;\n\ndef PATH_MAX = 4096;\ndef O_RDONLY : i32 = 0;\ndef O_WRONLY : i32 = 1;\ndef O_CREAT : i32 = 0x40;\ndef O_TRUNC : i32 = 0x200;\ndef SEEK_END : i32 = 2;\ndef SYS_NEWFSTATAT : i64 = 262;\ndef AT_FDCWD : i64 = -100;\ndef S_IFMT : u32 = 0xF000;\ndef S_IFDIR : u32 = 0x4000;\ndef DT_UNKNOWN : u8 = 0;\ndef DT_DIR : u8 = 4;\n\nstruct Path {\n\tdata : [PATH_MAX]u8;\n}\n\nfn terminated(text : []const u8) : Path {\n\tif text.length >= PATH_MAX { panic(\"Path too long\"); }\n\tvar path : Path = zero;\n\tfor i in 0..text.length { path.data[i] = text[i]; }\n\treturn path;\n}\n\npub struct File {\n\tfd : i32;\n}\n\npub fn open_file(path : []const u8) : ?File {\n\tvar name = terminated(path);\n\tconst fd = open(&name.data[0], O_RDONLY, 0);\n\tif fd < 0 { return null; }\n\treturn File { fd };\n}\n\npub fn close_file(file : File) : void { _ = close(file.fd); }\n\npub fn file_size(file : File) : u64 {\n\tconst size = lseek(file.fd, 0, SEEK_END);\n\treturn size > 0 ? size as u64 : 0;\n}\n\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool {\n\tif buffer.length == 0 { return true; }\n\tvar total : isize = 0;\n\twhile total < buffer.length {\n\t\tconst n = pread(file.fd, &buffer[total], (buffer.length - total) as u64, (offset as i64) + (total as i64));\n\t\tif n <= 0 { return false; }\n\t\ttotal += n as isize;\n\t}\n\treturn true;\n}\n\npub fn write_file(path : []const u8, data : []const u8) : bool {\n\tvar name = terminated(path);\n\tconst fd = open(&name.data[0], O_WRONLY | O_CREAT | O_TRUNC, 0x1b6);\n\tif fd < 0 { return false; }\n\tdefer _ = close(fd);\n\tvar total : isize = 0;\n\twhile total < data.length {\n\t\tconst n = write(fd, &data[total], (data.length - total) as u64);\n\t\tif n <= 0 { return false; }\n\t\ttotal += n as isize;\n\t}\n\treturn true;\n}\n\npub fn file_exists(path : []const u8) : bool {\n\tvar name = terminated(path);\n\tvar st : Stat = zero;\n\tif syscall(SYS_NEWFSTATAT, AT_FDCWD, (&name.data[0]) as cptr, (&st) as cptr, 0) != 0 { return false; }\n\treturn (st.st_mode & S_IFMT) != S_IFDIR;\n}\n\npub fn create_directory(path : []const u8) : void {\n\tvar name = terminated(path);\n\t_ = mkdir(&name.data[0], 0x1ff);\n}\n\npub fn set_current_directory(path : []const u8) : bool {\n\tvar name = terminated(path);\n\treturn chdir(&name.data[0]) == 0;\n}\n\npub struct Directory {\n\thandle : cptr;\n}\n\npub fn open_directory(path : []const u8) : ?Directory {\n\tvar name = path.length == 0 ? terminated(\".\") : terminated(path);\n\tconst handle = opendir(&name.data[0]);\n\tif handle == null { return null; }\n\treturn Directory { handle };\n}\n\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {\n\twhile true {\n\t\tconst ent = readdir(directory.handle) else return false;\n\t\tvar length : isize = 0;\n\t\twhile length < 256 and ent.d_name[length] != 0 { length += 1; }\n\t\tconst name : []const u8 = ent.d_name[0:length];\n\t\tif name == \".\" or name == \"..\" { continue; }\n\t\tentry.name = name;\n\t\tif ent.d_type == DT_DIR {\n\t\t\tentry.is_directory = true;\n\t\t} else if ent.d_type == DT_UNKNOWN {\n\t\t\tvar st : Stat = zero;\n\t\t\tconst fd = dirfd(directory.handle);\n\t\t\tentry.is_directory = fd >= 0 and syscall(SYS_NEWFSTATAT, fd as i64, (&ent.d_name[0]) as cptr, (&st) as cptr, 0) == 0 and (st.st_mode & S_IFMT) == S_IFDIR;\n\t\t} else {\n\t\t\tentry.is_directory = false;\n\t\t}\n\t\treturn true;\n\t}\n\treturn false;\n}\n\npub fn close_directory(directory : *Directory) : void { _ = closedir(directory.handle); }\n";
+static const char ex_c_str_283[]="std:fs/wasm";
+static const char ex_c_str_284[]="// WebAssembly implementation of std:fs.\n//\n// There is no filesystem. Calls that can report failure fail here; calls that can neither work\n// nor report failure are declared as `extern \"unsupported\"`, which the wasm backend rejects.\n\nimport \"std:fs\" as fs\n\nextern \"unsupported\" fn create_directory_unsupported() : void;\n\npub struct File {\n\thandle : cptr;\n}\n\npub fn open_file(path : []const u8) : ?File { return null; }\npub fn close_file(file : File) : void {}\npub fn file_size(file : File) : u64 { return 0; }\npub fn read_at(file : File, offset : u64, buffer : []byte) : bool { return false; }\npub fn write_file(path : []const u8, data : []const u8) : bool { return false; }\npub fn file_exists(path : []const u8) : bool { return false; }\npub fn create_directory(path : []const u8) : void { create_directory_unsupported(); }\npub fn set_current_directory(path : []const u8) : bool { return false; }\n\npub struct Directory {\n\thandle : cptr;\n}\n\npub fn open_directory(path : []const u8) : ?Directory { return null; }\npub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool { return false; }\npub fn close_directory(directory : *Directory) : void {}\n";
+static const char ex_c_str_285[]="Import not found: ";
+static const char ex_c_str_286[]=" (while importing from ";
+static const char ex_c_str_287[]=".evox";
+static const char ex_c_str_288[]="Duplicate import alias: ";
+static const char ex_c_str_289[]="Duplicate import: ";
+static const char ex_c_str_290[]="No import resolver for: ";
+static const char ex_c_str_291[]="embed:";
+static const char ex_c_str_292[]="Cannot embed ";
+static const char ex_c_str_293[]=" (from ";
+static const char ex_c_str_294[]="lower_type: unexpected type";
+static const char ex_c_str_295[]="missing thunk for fn-to-closure coercion";
+static const char ex_c_str_296[]="missing vtable for interface coercion";
+static const char ex_c_str_297[]="missing vtable for nullable interface coercion";
+static const char ex_c_str_298[]="break/continue without a loop";
+static const char ex_c_str_299[]="coro frame without resume";
+static const char ex_c_str_300[]="coro frame without cancel";
+static const char ex_c_str_301[]="for over a non-sequence";
+static const char ex_c_str_302[]="lower_statement: unexpected statement";
+static const char ex_c_str_303[]="inlined call not found";
+static const char ex_c_str_304[]="frame offset is not a register";
+static const char ex_c_str_305[]="no scratch space reserved";
+static const char ex_c_str_306[]="function slot was never lowered";
+static const char ex_c_str_307[]="void";
+static const char ex_c_str_308[]="bool";
+static const char ex_c_str_309[]="i8";
+static const char ex_c_str_310[]="i16";
+static const char ex_c_str_311[]="i32";
+static const char ex_c_str_312[]="i64";
+static const char ex_c_str_313[]="u8";
+static const char ex_c_str_314[]="u16";
+static const char ex_c_str_315[]="u32";
+static const char ex_c_str_316[]="u64";
+static const char ex_c_str_317[]="float";
+static const char ex_c_str_318[]="double";
+static const char ex_c_str_319[]="void*";
+static const char ex_c_str_320[]="ex_s";
+static const char ex_c_str_321[]="sin cos tan asin acos atan atan2 sqrt pow exp log hypot fmod floor ceil round";
+static const char ex_c_str_322[]="fabsf";
+static const char ex_c_str_323[]="fabs";
+static const char ex_c_str_324[]="_f64";
+static const char ex_c_str_325[]="sinf";
+static const char ex_c_str_326[]="cosf";
+static const char ex_c_str_327[]="tanf";
+static const char ex_c_str_328[]="asinf";
+static const char ex_c_str_329[]="acosf";
+static const char ex_c_str_330[]="atanf";
+static const char ex_c_str_331[]="atan2f";
+static const char ex_c_str_332[]="sqrtf";
+static const char ex_c_str_333[]="powf";
+static const char ex_c_str_334[]="expf";
+static const char ex_c_str_335[]="logf";
+static const char ex_c_str_336[]="hypotf";
+static const char ex_c_str_337[]="fmodf";
+static const char ex_c_str_338[]="floorf";
+static const char ex_c_str_339[]="ceilf";
+static const char ex_c_str_340[]="roundf";
+static const char ex_c_str_341[]="ex_c_mem_alloc";
+static const char ex_c_str_342[]="ex_c_mem_free";
+static const char ex_c_str_343[]="ex_c_bytes_from_ptr";
+static const char ex_c_str_344[]="ex_c_mem_copy";
+static const char ex_c_str_345[]="ex_c_mem_move";
+static const char ex_c_str_346[]="ex_c_mem_set";
+static const char ex_c_str_347[]="ex_c_cstr_bytes";
+static const char ex_c_str_348[]="ex_c_write_bytes";
+static const char ex_c_str_349[]="ex_c_format_f64";
+static const char ex_c_str_350[]="ex_c_atomic_load_i32";
+static const char ex_c_str_351[]="ex_c_atomic_load_i64";
+static const char ex_c_str_352[]="ex_c_atomic_store_i32";
+static const char ex_c_str_353[]="ex_c_atomic_store_i64";
+static const char ex_c_str_354[]="ex_c_atomic_exchange_i32";
+static const char ex_c_str_355[]="ex_c_atomic_exchange_i64";
+static const char ex_c_str_356[]="ex_c_atomic_cas_i32";
+static const char ex_c_str_357[]="ex_c_atomic_cas_i64";
+static const char ex_c_str_358[]="ex_c_atomic_add_i32";
+static const char ex_c_str_359[]="ex_c_atomic_add_i64";
+static const char ex_c_str_360[]="ex_c_atomic_fence";
+static const char ex_c_str_361[]="ex_c_atomic_pause";
+static const char ex_c_str_362[]="ex_t";
+static const char ex_c_str_363[]="f";
+static const char ex_c_str_364[]="\tunion {";
+static const char ex_c_str_365[]="\t\tuint64_t _align;";
+static const char ex_c_str_366[]="\t\tuint32_t _align;";
+static const char ex_c_str_367[]="\t\tuint16_t _align;";
+static const char ex_c_str_368[]="\t\tuint8_t bytes[";
+static const char ex_c_str_369[]="];";
+static const char ex_c_str_370[]="\t} u;";
+static const char ex_c_str_371[]="\tuint8_t _pad";
+static const char ex_c_str_372[]="\t";
+static const char ex_c_str_373[]=" f";
+static const char ex_c_str_374[]="typedef struct ex_t";
+static const char ex_c_str_375[]=" {";
+static const char ex_c_str_376[]="\tuint8_t _empty;";
+static const char ex_c_str_377[]="} ex_t";
+static const char ex_c_str_378[]="\tif (elem_kind == ";
+static const char ex_c_str_379[]=") {";
+static const char ex_c_str_380[]="\t\tfor (int64_t i = 0; i < a.length; ++i) {";
+static const char ex_c_str_381[]="\t\t\t";
+static const char ex_c_str_382[]=" l, r; memcpy(&l, a.data + (size_t)i * ";
+static const char ex_c_str_383[]="); memcpy(&r, b.data + (size_t)i * ";
+static const char ex_c_str_384[]=");";
+static const char ex_c_str_385[]="\t\t\tif (!(l == r)) return false;";
+static const char ex_c_str_386[]="\t\t}";
+static const char ex_c_str_387[]="\t\treturn true;";
+static const char ex_c_str_388[]="\t}";
+static const char ex_c_str_389[]="EX_C_NORETURN static void ex_c_trap(const char* msg) {";
+static const char ex_c_str_390[]="\tfprintf(stderr, \"evox trap: %s\\n\", msg);";
+static const char ex_c_str_391[]="\tabort();";
+static const char ex_c_str_392[]="EX_C_NORETURN static void ex_c_panic(ex_c_slice msg) {";
+static const char ex_c_str_393[]="\tfprintf(stderr, \"evox panic: %.*s\\n\", (int)msg.length, msg.data ? (const char*)msg.data : \"\");";
+static const char ex_c_str_394[]="EX_C_NORETURN static void ex_c_panic_parts(const ex_c_slice* parts, int count) {";
+static const char ex_c_str_395[]="\tfputs(\"evox panic: \", stderr);";
+static const char ex_c_str_396[]="\tfor (int i = 0; i < count; ++i) {";
+static const char ex_c_str_397[]="\t\tif (parts[i].length > 0) fwrite(parts[i].data, 1, (size_t)parts[i].length, stderr);";
+static const char ex_c_str_398[]="\tfputc('\\n', stderr);";
+static const char ex_c_str_399[]="static ex_c_slice ex_c_slice_sub(uint8_t* base, int64_t src_len, int64_t begin, int64_t end, uint32_t elem_size) {";
+static const char ex_c_str_400[]="\tif (begin < 0 || end < begin || end > src_len) ex_c_trap(\"slice out of bounds\");";
+static const char ex_c_str_401[]="\tex_c_slice r;";
+static const char ex_c_str_402[]="\tr.data = base ? (base + (size_t)begin * (size_t)elem_size) : NULL;";
+static const char ex_c_str_403[]="\tr.length = end - begin;";
+static const char ex_c_str_404[]="\treturn r;";
+static const char ex_c_str_405[]="static void* ex_c_slice_ptr(ex_c_slice s, int64_t idx, uint32_t elem_size) {";
+static const char ex_c_str_406[]="\tif (!s.data || idx < 0 || idx >= s.length) ex_c_trap(\"index out of bounds\");";
+static const char ex_c_str_407[]="\treturn s.data + (size_t)idx * (size_t)elem_size;";
+static const char ex_c_str_408[]="static bool ex_c_slice_eq(ex_c_slice a, ex_c_slice b, uint32_t elem_size, uint32_t elem_kind) {";
+static const char ex_c_str_409[]="\tif (a.length != b.length) return false;";
+static const char ex_c_str_410[]="\tif (a.length == 0) return true;";
+static const char ex_c_str_411[]="\tif (!a.data || !b.data) return false;";
+static const char ex_c_str_412[]="\tif (a.data == b.data) return true;";
+static const char ex_c_str_413[]="4";
+static const char ex_c_str_414[]="8";
+static const char ex_c_str_415[]="\treturn memcmp(a.data, b.data, (size_t)a.length * (size_t)elem_size) == 0;";
+static const char ex_c_str_416[]="static void ex_c_write_bytes(ex_c_slice data) {";
+static const char ex_c_str_417[]="    if (data.length > 0 && data.data != NULL) { fwrite(data.data, 1, (size_t)data.length, stdout); fflush(stdout); }";
+static const char ex_c_str_418[]="static void ex_c_format_f64(double value, ex_c_slice buffer, int32_t digits) {";
+static const char ex_c_str_419[]="    if (buffer.data != NULL && buffer.length > 0) snprintf((char*)buffer.data, (size_t)buffer.length, \"%.*g\", digits, value);";
+static const char ex_c_str_420[]="static ex_c_slice ex_c_mem_alloc(int64_t size, int64_t align) {";
+static const char ex_c_str_421[]="\tex_c_slice r = { NULL, 0 };";
+static const char ex_c_str_422[]="\tif (size <= 0 || align <= 0 || (align & (align - 1)) != 0) return r;";
+static const char ex_c_str_423[]="\tsize_t a = align < (int64_t)sizeof(void*) ? sizeof(void*) : (size_t)align;";
+static const char ex_c_str_424[]="#ifdef _MSC_VER";
+static const char ex_c_str_425[]="\tvoid* p = _aligned_malloc((size_t)size, a);";
+static const char ex_c_str_426[]="#else";
+static const char ex_c_str_427[]="\tvoid* p = NULL;";
+static const char ex_c_str_428[]="\tif (posix_memalign(&p, a, (size_t)size) != 0) p = NULL;";
+static const char ex_c_str_429[]="#endif";
+static const char ex_c_str_430[]="\tif (p) { memset(p, 0, (size_t)size); r.data = (uint8_t*)p; r.length = size; }";
+static const char ex_c_str_431[]="static void ex_c_mem_free(ex_c_slice s) {";
+static const char ex_c_str_432[]="\tif (!s.data) return;";
+static const char ex_c_str_433[]="\t_aligned_free(s.data);";
+static const char ex_c_str_434[]="\tfree(s.data);";
+static const char ex_c_str_435[]="static ex_c_slice ex_c_bytes_from_ptr(void* ptr, int64_t len) {";
+static const char ex_c_str_436[]="\tif (len < 0 || (!ptr && len > 0)) ex_c_trap(\"bytes_from_ptr: invalid pointer or length\");";
+static const char ex_c_str_437[]="\tex_c_slice r = { (uint8_t*)ptr, len };";
+static const char ex_c_str_438[]="static void ex_c_mem_copy(ex_c_slice dst, ex_c_slice src) {";
+static const char ex_c_str_439[]="\tif (src.length < 0 || dst.length < 0 || src.length > dst.length) ex_c_trap(\"memcpy: source slice exceeds destination\");";
+static const char ex_c_str_440[]="\tif (src.length > 0) memcpy(dst.data, src.data, (size_t)src.length);";
+static const char ex_c_str_441[]="static void ex_c_mem_move(ex_c_slice dst, ex_c_slice src) {";
+static const char ex_c_str_442[]="\tif (src.length < 0 || dst.length < 0 || src.length > dst.length) ex_c_trap(\"memmove: source slice exceeds destination\");";
+static const char ex_c_str_443[]="\tif (src.length > 0) memmove(dst.data, src.data, (size_t)src.length);";
+static const char ex_c_str_444[]="static inline uint32_t ex_c_leading_zeros(uint32_t value) {";
+static const char ex_c_str_445[]="\tunsigned long index;";
+static const char ex_c_str_446[]="\treturn _BitScanReverse(&index, value) ? 31 - index : 32;";
+static const char ex_c_str_447[]="\treturn value ? (uint32_t)__builtin_clz(value) : 32;";
+static const char ex_c_str_448[]="static inline uint32_t ex_c_count_ones(uint32_t value) {";
+static const char ex_c_str_449[]="\treturn __popcnt(value);";
+static const char ex_c_str_450[]="\treturn (uint32_t)__builtin_popcount(value);";
+static const char ex_c_str_451[]="static void ex_c_mem_set(ex_c_slice dst, uint8_t value) {";
+static const char ex_c_str_452[]="\tif (dst.length > 0 && dst.data) memset(dst.data, (int)value, (size_t)dst.length);";
+static const char ex_c_str_453[]="static __forceinline int32_t ex_c_atomic_load_i32(const int32_t* p) { int32_t v = *(const volatile int32_t*)p; _ReadWriteBarrier(); return v; }";
+static const char ex_c_str_454[]="static __forceinline int64_t ex_c_atomic_load_i64(const int64_t* p) { int64_t v = *(const volatile int64_t*)p; _ReadWriteBarrier(); return v; }";
+static const char ex_c_str_455[]="static __forceinline void ex_c_atomic_store_i32(int32_t* p, int32_t v) { _InterlockedExchange((volatile long*)p, v); }";
+static const char ex_c_str_456[]="static __forceinline void ex_c_atomic_store_i64(int64_t* p, int64_t v) { _InterlockedExchange64((volatile long long*)p, v); }";
+static const char ex_c_str_457[]="static __forceinline int32_t ex_c_atomic_exchange_i32(int32_t* p, int32_t v) { return _InterlockedExchange((volatile long*)p, v); }";
+static const char ex_c_str_458[]="static __forceinline int64_t ex_c_atomic_exchange_i64(int64_t* p, int64_t v) { return _InterlockedExchange64((volatile long long*)p, v); }";
+static const char ex_c_str_459[]="static __forceinline int32_t ex_c_atomic_cas_i32(int32_t* p, int32_t e, int32_t d) { return _InterlockedCompareExchange((volatile long*)p, d, e); }";
+static const char ex_c_str_460[]="static __forceinline int64_t ex_c_atomic_cas_i64(int64_t* p, int64_t e, int64_t d) { return _InterlockedCompareExchange64((volatile long long*)p, d, e); }";
+static const char ex_c_str_461[]="static __forceinline int32_t ex_c_atomic_add_i32(int32_t* p, int32_t v) { return _InterlockedExchangeAdd((volatile long*)p, v); }";
+static const char ex_c_str_462[]="static __forceinline int64_t ex_c_atomic_add_i64(int64_t* p, int64_t v) { return _InterlockedExchangeAdd64((volatile long long*)p, v); }";
+static const char ex_c_str_463[]="static __forceinline void ex_c_atomic_fence(void) { _mm_mfence(); }";
+static const char ex_c_str_464[]="static __forceinline void ex_c_atomic_pause(void) { _mm_pause(); }";
+static const char ex_c_str_465[]="static inline int32_t ex_c_atomic_load_i32(const int32_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_466[]="static inline void ex_c_atomic_store_i32(int32_t* p, int32_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_467[]="static inline int32_t ex_c_atomic_exchange_i32(int32_t* p, int32_t v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_468[]="static inline int32_t ex_c_atomic_cas_i32(int32_t* p, int32_t e, int32_t d) { __atomic_compare_exchange_n(p, &e, d, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return e; }";
+static const char ex_c_str_469[]="static inline int32_t ex_c_atomic_add_i32(int32_t* p, int32_t v) { return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_470[]="static inline int64_t ex_c_atomic_load_i64(const int64_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_471[]="static inline void ex_c_atomic_store_i64(int64_t* p, int64_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_472[]="static inline int64_t ex_c_atomic_exchange_i64(int64_t* p, int64_t v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_473[]="static inline int64_t ex_c_atomic_cas_i64(int64_t* p, int64_t e, int64_t d) { __atomic_compare_exchange_n(p, &e, d, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return e; }";
+static const char ex_c_str_474[]="static inline int64_t ex_c_atomic_add_i64(int64_t* p, int64_t v) { return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST); }";
+static const char ex_c_str_475[]="static inline void ex_c_atomic_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }";
+static const char ex_c_str_476[]="static inline void ex_c_atomic_pause(void) { __builtin_ia32_pause(); }";
+static const char ex_c_str_477[]="static ex_c_slice ex_c_cstr_bytes(const char* s) {";
+static const char ex_c_str_478[]="\tex_c_slice r = { (uint8_t*)s, s ? (int64_t)strlen(s) : 0 };";
+static const char ex_c_str_479[]="/* Generated by Evox SSA -> C99 emitter. Do not edit manually. */";
+static const char ex_c_str_480[]="#ifndef _MSC_VER";
+static const char ex_c_str_481[]="#ifndef _XOPEN_SOURCE";
+static const char ex_c_str_482[]="#define _XOPEN_SOURCE 700";
+static const char ex_c_str_483[]="#include <stdint.h>";
+static const char ex_c_str_484[]="#include <stddef.h>";
+static const char ex_c_str_485[]="#include <stdbool.h>";
+static const char ex_c_str_486[]="#include <string.h>";
+static const char ex_c_str_487[]="#include <stdio.h>";
+static const char ex_c_str_488[]="#include <stdlib.h>";
+static const char ex_c_str_489[]="#include <math.h>";
+static const char ex_c_str_490[]="#include <intrin.h>";
+static const char ex_c_str_491[]="#include <malloc.h>";
+static const char ex_c_str_492[]="#define EX_C_EXPORT ";
+static const char ex_c_str_493[]="#define EX_C_EXPORT";
+static const char ex_c_str_494[]="#define EXI static __forceinline";
+static const char ex_c_str_495[]="#define EX_C_NORETURN __declspec(noreturn)";
+static const char ex_c_str_496[]="#define EXI static inline";
+static const char ex_c_str_497[]="#define EX_C_NORETURN __attribute__((noreturn))";
+static const char ex_c_str_498[]="typedef int8_t i8;typedef int16_t i16;typedef int32_t i32;typedef int64_t i64;";
+static const char ex_c_str_499[]="typedef uint8_t u8;typedef uint16_t u16;typedef uint32_t u32;typedef uint64_t u64;";
+static const char ex_c_str_500[]="#define EX_LD(d,p,o) memcpy(&(d),(const u8*)(p)+(o),sizeof(d))";
+static const char ex_c_str_501[]="#define EX_EX(d,s,o) memcpy(&(d),(const u8*)&(s)+(o),sizeof(d))";
+static const char ex_c_str_502[]="#define EX_ST(p,o,s) memcpy((u8*)(p)+(o),&(s),sizeof(s))";
+static const char ex_c_str_503[]="typedef struct ex_s{u8* data;i64 length;}ex_s;";
+static const char ex_c_str_504[]="typedef ex_s ex_c_slice;";
+static const char ex_c_str_505[]="static union ex_c_const_u { void* words[";
+static const char ex_c_str_506[]="]; uint8_t bytes[";
+static const char ex_c_str_507[]="]; } ex_c_const = {{";
+static const char ex_c_str_508[]="\t(void*)(ex_c_const.bytes+";
+static const char ex_c_str_509[]="),";
+static const char ex_c_str_510[]="\t(void*)0x";
+static const char ex_c_str_511[]="ULL,";
+static const char ex_c_str_512[]="}};";
+static const char ex_c_str_513[]="#define ex_c_const_data ex_c_const.bytes";
+static const char ex_c_str_514[]="#pragma pack(push, 1)";
+static const char ex_c_str_515[]="static union ex_c_const_u {";
+static const char ex_c_str_516[]="\tstruct {";
+static const char ex_c_str_517[]="\t\tvoid* p";
+static const char ex_c_str_518[]="\t\tuint8_t b";
+static const char ex_c_str_519[]="\t} __attribute__((packed)) s;";
+static const char ex_c_str_520[]="\t} s;";
+static const char ex_c_str_521[]="\tuint8_t bytes[";
+static const char ex_c_str_522[]="} ex_c_const = {{";
+static const char ex_c_str_523[]="\t{";
+static const char ex_c_str_524[]="0x";
+static const char ex_c_str_525[]="},";
+static const char ex_c_str_526[]="#pragma pack(pop)";
+static const char ex_c_str_527[]="static uint8_t ex_c_globals[";
+static const char ex_c_str_528[]="static const uint8_t ex_c_const_data[";
+static const char ex_c_str_529[]="] = {";
+static const char ex_c_str_530[]="\n\t";
+static const char ex_c_str_531[]="};";
+static const char ex_c_str_532[]="static const char ex_c_str_";
+static const char ex_c_str_533[]="[]=";
+static const char ex_c_str_534[]="0x00}";
+static const char ex_c_str_535[]="static const ex_s ex_c_strings[";
+static const char ex_c_str_536[]="]={";
+static const char ex_c_str_537[]="{(u8*)ex_c_str_";
+static const char ex_c_str_538[]="LL},";
+static const char ex_c_str_539[]=" auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false NULL ";
+static const char ex_c_str_540[]="p";
+static const char ex_c_str_541[]="a";
+static const char ex_c_str_542[]="extern ";
+static const char ex_c_str_543[]="EX_C_EXPORT ";
+static const char ex_c_str_544[]="EXI ";
+static const char ex_c_str_545[]="static ";
+static const char ex_c_str_546[]=" ";
+static const char ex_c_str_547[]=" puts putchar fopen fclose fread fwrite fseek ftell fflush fputs remove malloc calloc realloc free abort exit system realpath memcpy memmove memset memcmp strlen strcmp memchr strtod _fcvt_s __p___argc __p___argv ";
+static const char ex_c_str_548[]="static void (* const ex_c_fn_table[";
+static const char ex_c_str_549[]="])(void) = {";
+static const char ex_c_str_550[]="\tNULL,";
+static const char ex_c_str_551[]="\t(void (*)(void))&";
+static const char ex_c_str_552[]="[wasm] ";
+static const char ex_c_str_553[]="evox";
+static const char ex_c_str_554[]="write";
+static const char ex_c_str_555[]="abort";
+static const char ex_c_str_556[]="math";
+static const char ex_c_str_557[]="seed";
+static const char ex_c_str_558[]="env";
+static const char ex_c_str_559[]="std:";
+static const char ex_c_str_560[]="main";
+static const char ex_c_str_561[]=" is not supported on wasm";
+static const char ex_c_str_562[]=", it is used by ";
+static const char ex_c_str_563[]=": ";
+static const char ex_c_str_564[]="evox ";
+static const char ex_c_str_565[]="trap";
+static const char ex_c_str_566[]="unexpected constant";
+static const char ex_c_str_567[]="a value without a location is used";
+static const char ex_c_str_568[]="division by zero";
+static const char ex_c_str_569[]="modulo by zero";
+static const char ex_c_str_570[]="modulo of floating-point values";
+static const char ex_c_str_571[]="slice out of bounds";
+static const char ex_c_str_572[]="index out of bounds";
+static const char ex_c_str_573[]="invalid CALL_DIRECT target";
+static const char ex_c_str_574[]="null C function pointer call";
+static const char ex_c_str_575[]="CONTINUE target not found";
+static const char ex_c_str_576[]="yield is not supported by the wasm backend";
+static const char ex_c_str_577[]="YIELD_BLOCK outside region";
+static const char ex_c_str_578[]="BREAK target not found";
+static const char ex_c_str_579[]="unreachable";
+static const char ex_c_str_580[]="a function has too many values for wasm";
+static const char ex_c_str_581[]="a stack frame is larger than the stack";
+static const char ex_c_str_582[]="stack overflow";
+static const char ex_c_str_583[]="bytes_from_ptr: invalid pointer or length";
+static const char ex_c_str_584[]="memcpy: source slice exceeds destination";
+static const char ex_c_str_585[]="memmove: source slice exceeds destination";
+static const char ex_c_str_586[]="unsupported builtin";
+static const char ex_c_str_587[]="<null>";
+static const char ex_c_str_588[]="main takes either nothing or (argc : i32, argv : cptr)";
+static const char ex_c_str_589[]="main must return void or an integer";
+static const char ex_c_str_590[]="_start";
+static const char ex_c_str_591[]="two exports have the same name";
+static const char ex_c_str_592[]="\x00""asm";
+static const char ex_c_str_593[]="memory";
+static const char ex_c_str_594[]="__indirect_function_table";
+static const char ex_c_str_595[]="__alloc";
+static const char ex_c_str_596[]="_initialize";
+static const char ex_c_str_597[]="[SSA verify] ";
+static const char ex_c_str_598[]=" (id=";
+static const char ex_c_str_599[]="invalid type id";
+static const char ex_c_str_600[]="invalid operand value id";
+static const char ex_c_str_601[]="use of value not dominating use site";
+static const char ex_c_str_602[]="use of NOP instruction as operand";
+static const char ex_c_str_603[]="invalid block id";
+static const char ex_c_str_604[]="block owner_region mismatch";
+static const char ex_c_str_605[]="invalid param id";
+static const char ex_c_str_606[]="non-PARAM in block params";
+static const char ex_c_str_607[]="invalid inst id in block";
+static const char ex_c_str_608[]="instruction after block terminator";
+static const char ex_c_str_609[]="instruction block back-pointer mismatch";
+static const char ex_c_str_610[]="block missing terminator";
+static const char ex_c_str_611[]="ALLOCA must return PTR";
+static const char ex_c_str_612[]="PTR_OFFSET op0 must be PTR";
+static const char ex_c_str_613[]="PTR_OFFSET must return PTR";
+static const char ex_c_str_614[]="INDEX_PTR op0 must be PTR";
+static const char ex_c_str_615[]="INDEX_PTR op1 must be integer";
+static const char ex_c_str_616[]="INDEX_PTR must return PTR";
+static const char ex_c_str_617[]="LOAD op0 must be PTR";
+static const char ex_c_str_618[]="STORE op0 must be PTR";
+static const char ex_c_str_619[]="MEMCPY dst must be PTR";
+static const char ex_c_str_620[]="MEMCPY src must be PTR";
+static const char ex_c_str_621[]="MEMZERO dst must be PTR";
+static const char ex_c_str_622[]="SELECT condition must be BOOL";
+static const char ex_c_str_623[]="SELECT arms type mismatch";
+static const char ex_c_str_624[]="SELECT result type mismatch";
+static const char ex_c_str_625[]="BOUNDS_CHECK index must be integer";
+static const char ex_c_str_626[]="SLICE_MAKE base must be PTR";
+static const char ex_c_str_627[]="SLICE_MAKE len must be I64";
+static const char ex_c_str_628[]="SLICE_PTR op0 must be SLICE";
+static const char ex_c_str_629[]="SLICE_PTR index must be integer";
+static const char ex_c_str_630[]="SLICE_PTR must return PTR";
+static const char ex_c_str_631[]="SLICE_LEN op0 must be SLICE";
+static const char ex_c_str_632[]="SLICE_LEN must return I64";
+static const char ex_c_str_633[]="SLICE_EQ must return BOOL";
+static const char ex_c_str_634[]="CALL_DIRECT target function index out of range";
+static const char ex_c_str_635[]="CALL_DIRECT argument count mismatch";
+static const char ex_c_str_636[]="CALL_DIRECT argument type mismatch";
+static const char ex_c_str_637[]="CALL_DIRECT return type mismatch";
+static const char ex_c_str_638[]="IF condition must be BOOL";
+static const char ex_c_str_639[]="IF with results must have else_block";
+static const char ex_c_str_640[]="IF region_result_types out of range";
+static const char ex_c_str_641[]="LOOP missing body block";
+static const char ex_c_str_642[]="LOOP region_result_types out of range";
+static const char ex_c_str_643[]="LOOP init count != body param count";
+static const char ex_c_str_644[]="LOOP init/param type mismatch";
+static const char ex_c_str_645[]="BLOCK region_result_types out of range";
+static const char ex_c_str_646[]="REGION_RESULT op0 must be IF/LOOP/BLOCK";
+static const char ex_c_str_647[]="REGION_RESULT index out of range";
+static const char ex_c_str_648[]="REGION_RESULT type mismatch";
+static const char ex_c_str_649[]="LOOP body must terminate with CONTINUE/BREAK/RETURN/UNREACHABLE, not YIELD_BLOCK";
+static const char ex_c_str_650[]="YIELD_BLOCK arity mismatch";
+static const char ex_c_str_651[]="YIELD_BLOCK result type mismatch";
+static const char ex_c_str_652[]="BREAK depth out of range";
+static const char ex_c_str_653[]="BREAK arity mismatch with target region results";
+static const char ex_c_str_654[]="BREAK result type mismatch";
+static const char ex_c_str_655[]="CONTINUE depth out of range";
+static const char ex_c_str_656[]="CONTINUE arity != LOOP param count";
+static const char ex_c_str_657[]="CONTINUE param type mismatch";
+static const char ex_c_str_658[]="void function RETURN has value";
+static const char ex_c_str_659[]="RETURN type mismatch";
+static const char ex_c_str_660[]="unexpected PARAM in block body";
+static const char ex_c_str_661[]="binary operand type mismatch";
+static const char ex_c_str_662[]="binary result type mismatch";
+static const char ex_c_str_663[]="shift result type mismatch";
+static const char ex_c_str_664[]="shift count must be integer";
+static const char ex_c_str_665[]="unary result type mismatch";
+static const char ex_c_str_666[]="compare operand type mismatch";
+static const char ex_c_str_667[]="comparison must return BOOL";
+static const char ex_c_str_668[]="nop";
+static const char ex_c_str_669[]="param";
+static const char ex_c_str_670[]="const_int";
+static const char ex_c_str_671[]="const_float";
+static const char ex_c_str_672[]="const_bool";
+static const char ex_c_str_673[]="const_zero";
+static const char ex_c_str_674[]="const_bytes";
+static const char ex_c_str_675[]="const_string";
+static const char ex_c_str_676[]="const_func";
+static const char ex_c_str_677[]="alloca";
+static const char ex_c_str_678[]="global_ptr";
+static const char ex_c_str_679[]="const_ptr";
+static const char ex_c_str_680[]="ptr_offset";
+static const char ex_c_str_681[]="index_ptr";
+static const char ex_c_str_682[]="load";
+static const char ex_c_str_683[]="store";
+static const char ex_c_str_684[]="memzero";
+static const char ex_c_str_685[]="extract";
+static const char ex_c_str_686[]="insert";
+static const char ex_c_str_687[]="add";
+static const char ex_c_str_688[]="sub";
+static const char ex_c_str_689[]="mul";
+static const char ex_c_str_690[]="div";
+static const char ex_c_str_691[]="mod";
+static const char ex_c_str_692[]="neg";
+static const char ex_c_str_693[]="not";
+static const char ex_c_str_694[]="bit_and";
+static const char ex_c_str_695[]="bit_or";
+static const char ex_c_str_696[]="bit_xor";
+static const char ex_c_str_697[]="bit_not";
+static const char ex_c_str_698[]="shl";
+static const char ex_c_str_699[]="shr";
+static const char ex_c_str_700[]="eq";
+static const char ex_c_str_701[]="ne";
+static const char ex_c_str_702[]="lt";
+static const char ex_c_str_703[]="le";
+static const char ex_c_str_704[]="gt";
+static const char ex_c_str_705[]="ge";
+static const char ex_c_str_706[]="cast";
+static const char ex_c_str_707[]="select";
+static const char ex_c_str_708[]="bounds_check";
+static const char ex_c_str_709[]="slice_make";
+static const char ex_c_str_710[]="slice_sub";
+static const char ex_c_str_711[]="slice_ptr";
+static const char ex_c_str_712[]="slice_len";
+static const char ex_c_str_713[]="slice_eq";
+static const char ex_c_str_714[]="call";
+static const char ex_c_str_715[]="call_indirect";
+static const char ex_c_str_716[]="yield";
+static const char ex_c_str_717[]="if";
+static const char ex_c_str_718[]="loop";
+static const char ex_c_str_719[]="block";
+static const char ex_c_str_720[]="region_result";
+static const char ex_c_str_721[]="yield_block";
+static const char ex_c_str_722[]="break";
+static const char ex_c_str_723[]="continue";
+static const char ex_c_str_724[]="return";
+static const char ex_c_str_725[]="  ";
+static const char ex_c_str_726[]="%v";
+static const char ex_c_str_727[]=" = param #";
+static const char ex_c_str_728[]=" (t";
+static const char ex_c_str_729[]=":t";
+static const char ex_c_str_730[]=" = ";
+static const char ex_c_str_731[]=" %v";
+static const char ex_c_str_732[]=", %v";
+static const char ex_c_str_733[]="} else {";
+static const char ex_c_str_734[]="fn ";
+static const char ex_c_str_735[]="() -> t";
+static const char ex_c_str_736[]="evox trap: division by zero";
+static const char ex_c_str_737[]="evox trap: modulo by zero";
+static const char ex_c_str_738[]="evox trap: index out of bounds";
+static const char ex_c_str_739[]="evox trap: slice out of bounds";
+static const char ex_c_str_740[]="evox trap: invalid indirect call";
+static const char ex_c_str_741[]="evox trap: null C function pointer call";
+static const char ex_c_str_742[]="evox trap: unreachable";
+static const char ex_c_str_743[]="evox trap: bytes_from_ptr: invalid pointer or length";
+static const char ex_c_str_744[]="evox trap: memcpy: source slice exceeds destination";
+static const char ex_c_str_745[]="[native] ";
+static const char ex_c_str_746[]=".xdata";
+static const char ex_c_str_747[]=".pdata";
+static const char ex_c_str_748[]="__chkstk";
+static const char ex_c_str_749[]="MIR instruction selection failed";
+static const char ex_c_str_750[]="_write";
+static const char ex_c_str_751[]="evox panic: ";
+static const char ex_c_str_752[]="evox.write_cstr";
+static const char ex_c_str_753[]="evox.trap";
+static const char ex_c_str_754[]="evox.panic";
+static const char ex_c_str_755[]="evox.panic_lit";
+static const char ex_c_str_756[]="evox_hp_thunks";
+static const char ex_c_str_757[]="__hp_body";
+static const char ex_c_str_758[]=".text$mn";
+static const char ex_c_str_759[]="evox_hp_slots";
+static const char ex_c_str_760[]="evox_hp_host";
+static const char ex_c_str_761[]="evox_hp_apply";
+static const char ex_c_str_762[]="an executable needs a main function";
+static const char ex_c_str_763[]="main of an executable takes either nothing or (argc : i32, argv : cptr)";
+static const char ex_c_str_764[]="main of an executable must return void or an integer";
+static const char ex_c_str_765[]="evox_start";
+static const char ex_c_str_766[]="_configure_narrow_argv";
+static const char ex_c_str_767[]="_initialize_narrow_environment";
+static const char ex_c_str_768[]="__p___argc";
+static const char ex_c_str_769[]="__p___argv";
+static const char ex_c_str_770[]="exit";
+static const char ex_c_str_771[]=".lib";
+static const char ex_c_str_772[]="extern declarations name different libraries for this function:";
+static const char ex_c_str_773[]="the library named by `extern` can not be loaded or does not export the function:";
+static const char ex_c_str_774[]="no DLL exports this symbol (name its DLL after `extern`, or pass --lib):";
+static const char ex_c_str_775[]="T";
+static const char ex_c_str_776[]="f32";
+static const char ex_c_str_777[]="f64";
+static const char ex_c_str_778[]="union";
+static const char ex_c_str_779[]="[..]";
+static const char ex_c_str_780[]="cptr";
+static const char ex_c_str_781[]="data";
+static const char ex_c_str_782[]="has_value";
+static const char ex_c_str_783[]="value";
+static const char ex_c_str_784[]="tag";
+static const char ex_c_str_785[]="as_";
+static const char ex_c_str_786[]="global initializers";
+static const char ex_c_str_787[]="__evox_null_trap";
+static const char ex_c_str_788[]="__evox_global_init";
+static const char ex_c_str_789[]="[hotpatch] ";
+static const char ex_c_str_790[]="maximum hotpatch generations (255) reached; restart required";
+static const char ex_c_str_791[]="struct '";
+static const char ex_c_str_792[]="' layout changed; full rebuild/restart required";
+static const char ex_c_str_793[]="global '";
+static const char ex_c_str_794[]="' changed type or size; full rebuild/restart required";
+static const char ex_c_str_795[]="function '";
+static const char ex_c_str_796[]="' signature changed; full rebuild/restart required";
+static const char ex_c_str_797[]="hotpatch slot capacity exceeded; full rebuild/restart required";
+static const char ex_c_str_798[]="list index out of bounds";
+static const char ex_c_str_799[]="vec is too large";
+static const char ex_c_str_800[]="vec index out of bounds";
+static const char ex_c_str_801[]="ignof";
+static const char ex_c_str_802[]="ait";
+static const char ex_c_str_803[]="ol";
+static const char ex_c_str_804[]="eak";
+static const char ex_c_str_805[]="te";
+static const char ex_c_str_806[]="se";
+static const char ex_c_str_807[]="osure";
+static const char ex_c_str_808[]="ro";
+static const char ex_c_str_809[]="ptime";
+static const char ex_c_str_810[]="st";
+static const char ex_c_str_811[]="tinue";
+static const char ex_c_str_812[]="tr";
+static const char ex_c_str_813[]="fer";
+static const char ex_c_str_814[]="um";
+static const char ex_c_str_815[]="ern";
+static const char ex_c_str_816[]="ort";
+static const char ex_c_str_817[]="lse";
+static const char ex_c_str_818[]="port";
+static const char ex_c_str_819[]="terface";
+static const char ex_c_str_820[]="ize";
+static const char ex_c_str_821[]="atch";
+static const char ex_c_str_822[]="ll";
+static const char ex_c_str_823[]="erator";
+static const char ex_c_str_824[]="ub";
+static const char ex_c_str_825[]="eturn";
+static const char ex_c_str_826[]="zeof";
+static const char ex_c_str_827[]="ruct";
+static const char ex_c_str_828[]="ue";
+static const char ex_c_str_829[]="ple";
+static const char ex_c_str_830[]="pe";
+static const char ex_c_str_831[]="peof";
+static const char ex_c_str_832[]="ion";
+static const char ex_c_str_833[]="roll";
+static const char ex_c_str_834[]="defined";
+static const char ex_c_str_835[]="id";
+static const char ex_c_str_836[]="hile";
+static const char ex_c_str_837[]="ield";
+static const char ex_c_str_838[]="ero";
+static const char ex_c_str_839[]="write_comptime_numeric: not a numeric type";
+static const char ex_c_str_840[]="isize";
+static const char ex_c_str_841[]="cstr";
+static const char ex_c_str_842[]="byte";
+static const char ex_c_str_843[]="any";
+static const char ex_c_str_844[]="comptime ";
+static const char ex_c_str_845[]=" : ";
+static const char ex_c_str_846[]="tuple { ";
+static const char ex_c_str_847[]="expression was not cloned";
+static const char ex_c_str_848[]="statement was not cloned";
+static const char ex_c_str_849[]="Cannot infer union member type for numeric literal, multiple candidates found: ";
+static const char ex_c_str_850[]="Untyped numeric expression does not match target type ";
+static const char ex_c_str_851[]="Untyped numeric expression does not fit in ";
+static const char ex_c_str_852[]="Compile-time recursion is too deep, the compiler is running out of stack";
+static const char ex_c_str_853[]="Compile-time evaluation exhausted its scratch stack";
+static const char ex_c_str_854[]="Expected a type, got a value of type ";
+static const char ex_c_str_855[]="Expected compile-time integer value, got type";
+static const char ex_c_str_856[]="Expected compile-time integer value, got ";
+static const char ex_c_str_857[]="Cannot create a mutable slice from immutable storage";
+static const char ex_c_str_858[]="Cannot use zero value without a type hint";
+static const char ex_c_str_859[]="Cannot use undefined value without a type hint";
+static const char ex_c_str_860[]="Type byte size exceeds the supported maximum";
+static const char ex_c_str_861[]="Argument ";
+static const char ex_c_str_862[]=" of ";
+static const char ex_c_str_863[]=" expects ";
+static const char ex_c_str_864[]=" arguments, but got ";
+static const char ex_c_str_865[]=" must be a compile-time ";
+static const char ex_c_str_866[]=" must be a type";
+static const char ex_c_str_867[]=" does not fit in ";
+static const char ex_c_str_868[]="Unknown symbol ";
+static const char ex_c_str_869[]="Void function cannot be called in comptime context";
+static const char ex_c_str_870[]="Compile-time panic was reached from this call";
+static const char ex_c_str_871[]="Unknown enum member ";
+static const char ex_c_str_872[]="Unknown import alias ";
+static const char ex_c_str_873[]="Symbol is not a compile-time value: ";
+static const char ex_c_str_874[]="Comptime index must be a compile-time integer";
+static const char ex_c_str_875[]="Comptime tuple index out of bounds";
+static const char ex_c_str_876[]="Comptime index cannot be negative";
+static const char ex_c_str_877[]="Comptime index ";
+static const char ex_c_str_878[]=" out of bounds, must be < ";
+static const char ex_c_str_879[]="Indexing a compile-time array literal directly is not supported";
+static const char ex_c_str_880[]="Type arguments are applied with a call, e.g. `Name(i32)`, not with brackets";
+static const char ex_c_str_881[]="Operator requires integer values, got ";
+static const char ex_c_str_882[]="Expected matching integer types, got ";
+static const char ex_c_str_883[]="Division by zero";
+static const char ex_c_str_884[]="Modulo operator is not defined for floating point types";
+static const char ex_c_str_885[]="Modulo by zero";
+static const char ex_c_str_886[]="Logical operators can only be applied to bool values, got ";
+static const char ex_c_str_887[]="Expected numeric values, got ";
+static const char ex_c_str_888[]="Expected matching numeric types, got ";
+static const char ex_c_str_889[]="Unary operator operand must be a compile-time constant value, got a type";
+static const char ex_c_str_890[]="Not is only valid for bool, got ";
+static const char ex_c_str_891[]="Bitwise negation is only valid for integers, got ";
+static const char ex_c_str_892[]="Union cannot contain void";
+static const char ex_c_str_893[]="Type splice requires a compile-time array or slice of types";
+static const char ex_c_str_894[]="Type splice element is not a valid type";
+static const char ex_c_str_895[]="Comptime slice requires an array or slice value";
+static const char ex_c_str_896[]="Comptime slice bound must be a compile-time integer";
+static const char ex_c_str_897[]="Comptime slice bounds out of range";
+static const char ex_c_str_898[]="closure cannot be stored in an array";
+static const char ex_c_str_899[]="Static array size must be greater than zero";
+static const char ex_c_str_900[]="closure cannot be used as a slice element type";
+static const char ex_c_str_901[]="closure cannot be nullable";
+static const char ex_c_str_902[]="closure is only valid as the final parameter of a function";
+static const char ex_c_str_903[]="closure cannot be used as a return type";
+static const char ex_c_str_904[]="closure cannot be stored in a union";
+static const char ex_c_str_905[]="closure cannot be stored in a tuple";
+static const char ex_c_str_906[]="Cannot form a pointer to a closure";
+static const char ex_c_str_907[]="A template has no value until it is called: ";
+static const char ex_c_str_908[]="Null literal must have a type";
+static const char ex_c_str_909[]="Type literal is not a compile-time constant";
+static const char ex_c_str_910[]="Cast source must be a value, got a type";
+static const char ex_c_str_911[]="A template function literal has no value until it is called";
+static const char ex_c_str_912[]="A type factory literal is not a compile-time function value";
+static const char ex_c_str_913[]="`undefined` is not a compile-time constant";
+static const char ex_c_str_914[]="`zero` is not a compile-time constant";
+static const char ex_c_str_915[]="Ternary condition must be a compile-time constant bool";
+static const char ex_c_str_916[]="import() path must be a compile-time string";
+static const char ex_c_str_917[]="Expression is not a compile-time constant";
+static const char ex_c_str_918[]="compile-time local without storage";
+static const char ex_c_str_919[]="Compile-time loop limit of 1000000 iterations exceeded";
+static const char ex_c_str_920[]="Comptime for loop requires an unrolled array or range";
+static const char ex_c_str_921[]="Comptime array for loop requires an array or slice";
+static const char ex_c_str_922[]="Cannot convert comptime for element to ";
+static const char ex_c_str_923[]="Comptime for loop bounds must be integer values";
+static const char ex_c_str_924[]="Comptime assignment lhs is not writable";
+static const char ex_c_str_925[]="Cannot assign comptime value to variable of type ";
+static const char ex_c_str_926[]="Comptime compound assignment requires numeric values";
+static const char ex_c_str_927[]="Shift requires integer values";
+static const char ex_c_str_928[]="Comptime nullable if binding requires a nullable value";
+static const char ex_c_str_929[]="Comptime if condition must be a boolean value, got ";
+static const char ex_c_str_930[]="Comptime panic message must be a compile-time string";
+static const char ex_c_str_931[]="Compile-time panic: ";
+static const char ex_c_str_932[]="Comptime evaluation of this statement kind is not implemented yet";
+static const char ex_c_str_933[]="Comptime while condition must be a boolean value, got ";
+static const char ex_c_str_934[]="closure parameter cannot be comptime";
+static const char ex_c_str_935[]="Type ";
+static const char ex_c_str_936[]=" cannot be used as a runtime parameter type";
+static const char ex_c_str_937[]=" cannot be used as a return type";
+static const char ex_c_str_938[]="Variadic parameter cannot be used as a UFCS receiver";
+static const char ex_c_str_939[]="Function has no parameter for the UFCS receiver";
+static const char ex_c_str_940[]="Function call argument count mismatch: expected ";
+static const char ex_c_str_941[]=" or more, got ";
+static const char ex_c_str_942[]=", got ";
+static const char ex_c_str_943[]="a runtime function argument";
+static const char ex_c_str_944[]="Cannot call member function ";
+static const char ex_c_str_945[]=" on receiver of type ";
+static const char ex_c_str_946[]="; expected ";
+static const char ex_c_str_947[]="Invalid type while checking argument ";
+static const char ex_c_str_948[]=" of function call; expected ";
+static const char ex_c_str_949[]="Cannot convert ";
+static const char ex_c_str_950[]=" to ";
+static const char ex_c_str_951[]=" for argument ";
+static const char ex_c_str_952[]=" of function call";
+static const char ex_c_str_953[]="closure cannot be stored in a struct";
+static const char ex_c_str_954[]="Extern struct field ";
+static const char ex_c_str_955[]=" is not C ABI compatible";
+static const char ex_c_str_956[]="Recursive by-value field in struct ";
+static const char ex_c_str_957[]="Recursive by-value field in struct";
+static const char ex_c_str_958[]="Cannot convert default value for field ";
+static const char ex_c_str_959[]=" from ";
+static const char ex_c_str_960[]="Instantiation of ";
+static const char ex_c_str_961[]=" with these arguments failed";
+static const char ex_c_str_962[]="Failed to check function body for template instantiation";
+static const char ex_c_str_963[]="Cannot infer template arguments for receiver of ";
+static const char ex_c_str_964[]="Could not resolve comptime template argument, expected ";
+static const char ex_c_str_965[]="Conflicting comptime template argument";
+static const char ex_c_str_966[]="Cannot infer template parameter type for argument ";
+static const char ex_c_str_967[]="Invalid operator arity";
+static const char ex_c_str_968[]="Operator overloads must have at least one struct parameter";
+static const char ex_c_str_969[]="Operator overloads cannot have tuple parameters";
+static const char ex_c_str_970[]="Operator overloads with enum parameters are not allowed; use a wrapper struct instead";
+static const char ex_c_str_971[]="Enum member value must be a compile-time integer";
+static const char ex_c_str_972[]="Enum member value must be known at compile time";
+static const char ex_c_str_973[]="Enum member value is not representable by backing type ";
+static const char ex_c_str_974[]="Implicit enum member value overflows backing type ";
+static const char ex_c_str_975[]="Enum backing type must be an integer type, got ";
+static const char ex_c_str_976[]=" to annotated type ";
+static const char ex_c_str_977[]=" for: ";
+static const char ex_c_str_978[]="Import binding cannot have a type annotation";
+static const char ex_c_str_979[]="Cannot convert comptime initializer type ";
+static const char ex_c_str_980[]="Interface function parameters cannot be comptime";
+static const char ex_c_str_981[]="Interface function parameters cannot be variadic";
+static const char ex_c_str_982[]="Interface function parameter type cannot be comptime-only: ";
+static const char ex_c_str_983[]="Interface function return type cannot be comptime-only: ";
+static const char ex_c_str_984[]="vtable creation failed";
+static const char ex_c_str_985[]="resume";
+static const char ex_c_str_986[]="cancel";
+static const char ex_c_str_987[]="is_done";
+static const char ex_c_str_988[]=" cannot be used as a runtime global type";
+static const char ex_c_str_989[]="'zero' initializer requires an explicit type annotation: ";
+static const char ex_c_str_990[]="'undefined' initializer requires an explicit type annotation: ";
+static const char ex_c_str_991[]="const cannot be initialized with 'undefined': ";
+static const char ex_c_str_992[]="a runtime global initializer";
+static const char ex_c_str_993[]="any global initializer would create a dangling borrowed value";
+static const char ex_c_str_994[]="Cannot convert initializer type ";
+static const char ex_c_str_995[]=" not found in ";
+static const char ex_c_str_996[]="::ret requires a function type";
+static const char ex_c_str_997[]="::params requires a function type";
+static const char ex_c_str_998[]="::fields requires a struct type";
+static const char ex_c_str_999[]="::values requires an enum type";
+static const char ex_c_str_1000[]="::types requires a union type";
+static const char ex_c_str_1001[]="::child requires a nullable, pointer, slice, or array type";
+static const char ex_c_str_1002[]="::length requires an array type";
+static const char ex_c_str_1003[]="::targets requires a struct type";
+static const char ex_c_str_1004[]="::functions can only be iterated with unroll for";
+static const char ex_c_str_1005[]="::variables can only be iterated with unroll for";
+static const char ex_c_str_1006[]="::frame requires a coroutine";
+static const char ex_c_str_1007[]="::min requires a numeric type";
+static const char ex_c_str_1008[]="::max requires a numeric type";
+static const char ex_c_str_1009[]="Cannot resolve .";
+static const char ex_c_str_1010[]=", use EnumName.value syntax or provide a hint";
+static const char ex_c_str_1011[]="Cannot convert .";
+static const char ex_c_str_1012[]="Interface function must be called: ";
+static const char ex_c_str_1013[]="Cannot access member on type: ";
+static const char ex_c_str_1014[]="Cannot access enum member through an instance; use the enum type name instead: ";
+static const char ex_c_str_1015[]="Cannot access member of nullable type without a null check: ";
+static const char ex_c_str_1016[]="Cannot access member ";
+static const char ex_c_str_1017[]=" on type ";
+static const char ex_c_str_1018[]="Struct field access expects exactly one argument";
+static const char ex_c_str_1019[]="Struct field access expects a compile-time []const u8, got ";
+static const char ex_c_str_1020[]="Struct field access expects a valid compile-time []const u8";
+static const char ex_c_str_1021[]="Cannot index nullable type without a null check";
+static const char ex_c_str_1022[]="Tuple indexing expects exactly one argument";
+static const char ex_c_str_1023[]="Tuple index must be a constant integer";
+static const char ex_c_str_1024[]="Tuple index out of range";
+static const char ex_c_str_1025[]="Cannot index type ";
+static const char ex_c_str_1026[]="Indexing expects exactly one argument";
+static const char ex_c_str_1027[]="Cannot index with type ";
+static const char ex_c_str_1028[]=", expected integer type";
+static const char ex_c_str_1029[]="Array index out of bounds: ";
+static const char ex_c_str_1030[]=" (array size: ";
+static const char ex_c_str_1031[]="Cannot slice with type ";
+static const char ex_c_str_1032[]="Scalar slice views require omitted bounds";
+static const char ex_c_str_1033[]="Cannot create a slice from non-addressable storage";
+static const char ex_c_str_1034[]="Array slice begin index out of bounds: ";
+static const char ex_c_str_1035[]="Array slice end index out of bounds: ";
+static const char ex_c_str_1036[]="Array slice begin index is greater than end index";
+static const char ex_c_str_1037[]="Cannot resolve struct literal type";
+static const char ex_c_str_1038[]="Expected struct type, got ";
+static const char ex_c_str_1039[]="Struct literal has ";
+static const char ex_c_str_1040[]=" values, but struct type has ";
+static const char ex_c_str_1041[]=" fields";
+static const char ex_c_str_1042[]="Unknown field ";
+static const char ex_c_str_1043[]=" in ";
+static const char ex_c_str_1044[]="Duplicate initializer for field ";
+static const char ex_c_str_1045[]="Cannot convert initializer for field ";
+static const char ex_c_str_1046[]="Missing initializer for field ";
+static const char ex_c_str_1047[]="Cyclic default value for field ";
+static const char ex_c_str_1048[]="Tuple literal requires an expected tuple type";
+static const char ex_c_str_1049[]="Tuple literal has wrong number of elements";
+static const char ex_c_str_1050[]="Array literal has ";
+static const char ex_c_str_1051[]=" values, but array type has ";
+static const char ex_c_str_1052[]=" elements";
+static const char ex_c_str_1053[]="Array literal cannot be empty";
+static const char ex_c_str_1054[]="Cannot convert array literal element from ";
+static const char ex_c_str_1055[]="Unknown identifier ";
+static const char ex_c_str_1056[]="Mismatched number of parameters for function template : expected ";
+static const char ex_c_str_1057[]="Cannot infer template argument for comptime parameter ";
+static const char ex_c_str_1058[]="Cannot infer template argument for parameter ";
+static const char ex_c_str_1059[]="Cannot infer return type for function template";
+static const char ex_c_str_1060[]="Function template instantiation does not match the expected function type";
+static const char ex_c_str_1061[]="Constant does not fit in ";
+static const char ex_c_str_1062[]="typeof expects a value expression";
+static const char ex_c_str_1063[]="typeof cannot be applied to an untyped numeric value; cast or annotate it first";
+static const char ex_c_str_1064[]="Closure can only be passed to a closure parameter";
+static const char ex_c_str_1065[]="Closure parameter count mismatch: expected ";
+static const char ex_c_str_1066[]="Duplicate closure parameter name: ";
+static const char ex_c_str_1067[]="__env";
+static const char ex_c_str_1068[]="Closure must return a value on all code paths";
+static const char ex_c_str_1069[]="String literal containing a null byte cannot convert to cstr";
+static const char ex_c_str_1070[]="Cannot use null literal without a type hint";
+static const char ex_c_str_1071[]="Cannot use null literal as ";
+static const char ex_c_str_1072[]="Cannot zero-initialize ";
+static const char ex_c_str_1073[]=": it contains a non-null pointer; use a nullable pointer (?*T) or initialize it explicitly";
+static const char ex_c_str_1074[]="Cannot dereference non-pointer type ";
+static const char ex_c_str_1075[]="Yield expression cannot be used outside a function";
+static const char ex_c_str_1076[]="Yield expression cannot be used in a defer statement";
+static const char ex_c_str_1077[]="In a coroutine, 'yield' can only be used as a statement or direct initializer/assignment";
+static const char ex_c_str_1078[]="Coroutine does not yield values";
+static const char ex_c_str_1079[]="Coroutine yield requires a value";
+static const char ex_c_str_1080[]="Cannot convert yield value from ";
+static const char ex_c_str_1081[]="Coroutine does not accept a resume value";
+static const char ex_c_str_1082[]="Yield value is only allowed inside a coroutine";
+static const char ex_c_str_1083[]="Yield expression requires an explicit concrete type";
+static const char ex_c_str_1084[]="'await' can only be used inside a coroutine";
+static const char ex_c_str_1085[]="'await' cannot be used in a defer statement";
+static const char ex_c_str_1086[]="'await' can only be used as a statement or direct initializer/assignment";
+static const char ex_c_str_1087[]="'await' requires a coroutine, got ";
+static const char ex_c_str_1088[]="Cannot await coroutine yielding ";
+static const char ex_c_str_1089[]=" inside coroutine yielding ";
+static const char ex_c_str_1090[]="Cannot await coroutine resuming ";
+static const char ex_c_str_1091[]=" inside coroutine resuming ";
+static const char ex_c_str_1092[]="import() path must be []const u8, got ";
+static const char ex_c_str_1093[]="Tuple unpacking only allowed as a function parameter";
+static const char ex_c_str_1094[]="Cannot resolve expression of kind ";
+static const char ex_c_str_1095[]="Expression is not assignable because it is a pointer to const";
+static const char ex_c_str_1096[]="Expression is not assignable";
+static const char ex_c_str_1097[]="Ambiguous operator overload: ";
+static const char ex_c_str_1098[]="No matching operator overload: ";
+static const char ex_c_str_1099[]="Integer literal does not fit in type ";
+static const char ex_c_str_1100[]="Cannot apply negation operator to ";
+static const char ex_c_str_1101[]="Cannot apply negation operator to unsigned integer ";
+static const char ex_c_str_1102[]="Cannot apply bitwise negation operator to ";
+static const char ex_c_str_1103[]="Cannot apply not operator to ";
+static const char ex_c_str_1104[]="Expected numeric operands for operator ";
+static const char ex_c_str_1105[]="Expected integer operands for operator ";
+static const char ex_c_str_1106[]="Cannot mix integer and float operands with operator ";
+static const char ex_c_str_1107[]="Cannot apply operator ";
+static const char ex_c_str_1108[]="Interface type test requires a concrete pointer type, got ";
+static const char ex_c_str_1109[]="Union membership test requires a union value and member type";
+static const char ex_c_str_1110[]=" is not a member of union ";
+static const char ex_c_str_1111[]="Cannot compare ";
+static const char ex_c_str_1112[]="Shift count must not be negative";
+static const char ex_c_str_1113[]="Type equality requires two compile-time type values";
+static const char ex_c_str_1114[]="Operator `";
+static const char ex_c_str_1115[]="` can not be applied to a struct type (";
+static const char ex_c_str_1116[]="Logical operator requires bool operands: ";
+static const char ex_c_str_1117[]="Ternary condition must be bool, got ";
+static const char ex_c_str_1118[]="Ternary branches have different types: ";
+static const char ex_c_str_1119[]="Cannot cast cptr to ";
+static const char ex_c_str_1120[]=", cast to ?";
+static const char ex_c_str_1121[]=" and check for null";
+static const char ex_c_str_1122[]="Cannot cast ";
+static const char ex_c_str_1123[]="variable";
+static const char ex_c_str_1124[]="constant";
+static const char ex_c_str_1125[]="namespace";
+static const char ex_c_str_1126[]="compile-time value";
+static const char ex_c_str_1127[]="symbol";
+static const char ex_c_str_1128[]="Could not resolve member function: ";
+static const char ex_c_str_1129[]="Cannot call ";
+static const char ex_c_str_1130[]=" '";
+static const char ex_c_str_1131[]="' as a function";
+static const char ex_c_str_1132[]="Cannot call nullable function type without a null check: ";
+static const char ex_c_str_1133[]="Cannot call non-function type ";
+static const char ex_c_str_1134[]="Cannot take the address of the receiver of ";
+static const char ex_c_str_1135[]="::attribute expects exactly one type argument";
+static const char ex_c_str_1136[]="::attribute argument must be a compile-time type";
+static const char ex_c_str_1137[]="Cannot unpack an empty tuple";
+static const char ex_c_str_1138[]="Cannot unpack a non-tuple expression";
+static const char ex_c_str_1139[]="Parameter ";
+static const char ex_c_str_1140[]=" shadows a global symbol";
+static const char ex_c_str_1141[]="Function must return a value on all code paths";
+static const char ex_c_str_1142[]="Variable ";
+static const char ex_c_str_1143[]="Cannot convert comptime initializer to annotated type ";
+static const char ex_c_str_1144[]="else return target type must be the non-nullable inner type of initializer";
+static const char ex_c_str_1145[]="else return with a nullable initializer requires a void function";
+static const char ex_c_str_1146[]="else return requires a union or nullable initializer";
+static const char ex_c_str_1147[]="else return target type must be a nonempty subset of initializer union";
+static const char ex_c_str_1148[]="else return target type must be a proper subset of initializer union";
+static const char ex_c_str_1149[]="else return residual type ";
+static const char ex_c_str_1150[]=" cannot be returned from function returning ";
+static const char ex_c_str_1151[]=" shadows an existing local or parameter";
+static const char ex_c_str_1152[]=" conflicts with a symbol of the same name in the same unit";
+static const char ex_c_str_1153[]=" must have a type annotation if initialized with zero";
+static const char ex_c_str_1154[]=" must have a type annotation if initialized with undefined";
+static const char ex_c_str_1155[]=" cannot be immutable if initialized with undefined";
+static const char ex_c_str_1156[]="comptime declarations cannot have an else guard";
+static const char ex_c_str_1157[]=" cannot be used as a runtime variable type";
+static const char ex_c_str_1158[]="a runtime variable initializer";
+static const char ex_c_str_1159[]="else guard must terminate on every control-flow path";
+static const char ex_c_str_1160[]="any value cannot reference a temporary or local storage in a global initializer";
+static const char ex_c_str_1161[]="Cannot convert initializer expression of type ";
+static const char ex_c_str_1162[]="Discard target _ can only be assigned with =";
+static const char ex_c_str_1163[]="Cannot discard a void value";
+static const char ex_c_str_1164[]="an assignment value";
+static const char ex_c_str_1165[]="No matching operator overload for compound assignment on type ";
+static const char ex_c_str_1166[]="Ambiguous operator overload for compound assignment on type ";
+static const char ex_c_str_1167[]="Compound assignment operator returns ";
+static const char ex_c_str_1168[]=" which cannot be implicitly converted to the target type ";
+static const char ex_c_str_1169[]="_";
+static const char ex_c_str_1170[]="Expression is immutable and cannot be assigned to";
+static const char ex_c_str_1171[]="Bitwise compound assignment expects an integer target, got ";
+static const char ex_c_str_1172[]="Shift count must be an integer, got ";
+static const char ex_c_str_1173[]=" for compound assignment to ";
+static const char ex_c_str_1174[]=" for assignment to ";
+static const char ex_c_str_1175[]=" shadows an existing local or symbol";
+static const char ex_c_str_1176[]="Nullable if binding requires a nullable expression, got ";
+static const char ex_c_str_1177[]="a nullable if binding initializer";
+static const char ex_c_str_1178[]="If condition must be of type bool, got ";
+static const char ex_c_str_1179[]="Union narrowing leaves no members";
+static const char ex_c_str_1180[]="For loop bounds must have the same type, got ";
+static const char ex_c_str_1181[]="For loop bounds must be of integer type, got ";
+static const char ex_c_str_1182[]="For loop over a single bound must be an array, slice, or generator coroutine, got ";
+static const char ex_c_str_1183[]="Runtime for cannot iterate over a compile-time-only sequence";
+static const char ex_c_str_1184[]="Mutable for-in references are not supported by unroll for";
+static const char ex_c_str_1185[]="unroll for bounds must be compile-time constant integers";
+static const char ex_c_str_1186[]="unroll for over an array or slice requires a compile-time constant array literal";
+static const char ex_c_str_1187[]="::variables requires a struct type";
+static const char ex_c_str_1188[]="::functions requires a struct type";
+static const char ex_c_str_1189[]="Loop variable shadows an existing local or parameter";
+static const char ex_c_str_1190[]="Mutable for-in references require an array or slice";
+static const char ex_c_str_1191[]="Cannot use a mutable for-in reference with a read-only slice";
+static const char ex_c_str_1192[]="Label ";
+static const char ex_c_str_1193[]=" already declared in this function";
+static const char ex_c_str_1194[]=" already declared for a different loop construct";
+static const char ex_c_str_1195[]="Compile-time match subject does not match any arm";
+static const char ex_c_str_1196[]="Range patterns are not valid for any matches";
+static const char ex_c_str_1197[]="Duplicate match arm for any type ";
+static const char ex_c_str_1198[]="Range patterns are not valid for interface matches";
+static const char ex_c_str_1199[]="Interface match pattern must be a concrete pointer type, got ";
+static const char ex_c_str_1200[]="Duplicate match arm for interface type ";
+static const char ex_c_str_1201[]="Range patterns are not valid for union matches";
+static const char ex_c_str_1202[]="Ambiguous union member type ";
+static const char ex_c_str_1203[]="Duplicate match arm for union member ";
+static const char ex_c_str_1204[]="Match pattern type ";
+static const char ex_c_str_1205[]=" does not match subject type ";
+static const char ex_c_str_1206[]="Range patterns are only valid for numeric types, got ";
+static const char ex_c_str_1207[]="Match range endpoint type ";
+static const char ex_c_str_1208[]="Duplicate match arm for string pattern";
+static const char ex_c_str_1209[]="Duplicate match arm for enum member ";
+static const char ex_c_str_1210[]="Match statement subject must be a numeric type, enum, string, union, or interface pointer, got ";
+static const char ex_c_str_1211[]="Multiple fallback arms in match statement";
+static const char ex_c_str_1212[]="Match statement on enum is not exhaustive";
+static const char ex_c_str_1213[]="Match statement on any requires a fallback case";
+static const char ex_c_str_1214[]="Match statement on interface requires a fallback case";
+static const char ex_c_str_1215[]="Match statement on union is not exhaustive";
+static const char ex_c_str_1216[]="Result of call is ignored; assign it to _ to discard it";
+static const char ex_c_str_1217[]="a runtime expression";
+static const char ex_c_str_1218[]="Defer statement cannot contain a return statement";
+static const char ex_c_str_1219[]="Cannot return a value from a void function";
+static const char ex_c_str_1220[]="Return statement must return a value of type ";
+static const char ex_c_str_1221[]="Return value would outlive local storage";
+static const char ex_c_str_1222[]="a return value";
+static const char ex_c_str_1223[]="Cannot convert return expression of type ";
+static const char ex_c_str_1224[]=" to function return type ";
+static const char ex_c_str_1225[]="No matching loop to label ";
+static const char ex_c_str_1226[]="While condition must be of type bool, got ";
+static const char ex_c_str_1227[]="Yield statement cannot be used in a defer statement";
+static const char ex_c_str_1228[]=".";
+static const char ex_c_str_1229[]="__self";
+static const char ex_c_str_1230[]="null";
+static const char ex_c_str_1231[]="__state";
+static const char ex_c_str_1232[]=" cannot be used as a coroutine ";
+static const char ex_c_str_1233[]=" type";
+static const char ex_c_str_1234[]=" cannot be used as a coroutine parameter type";
+static const char ex_c_str_1235[]="__result";
+static const char ex_c_str_1236[]="__coro_resume";
+static const char ex_c_str_1237[]="__input";
+static const char ex_c_str_1238[]="__coro_cancel";
+static const char ex_c_str_1239[]="__coro_is_done";
+static const char ex_c_str_1240[]="__v";
+static const char ex_c_str_1241[]="__aw";
+static const char ex_c_str_1242[]="Cannot store pointer or slice referencing coroutine local";
+static const char ex_c_str_1243[]="For loop over coroutine cannot contain 'yield' or 'return' in a coroutine";
+static const char ex_c_str_1244[]="By-reference 'for &v' loop cannot contain 'yield' or 'return' in a coroutine";
+static const char ex_c_str_1245[]="__fe";
+static const char ex_c_str_1246[]="__fs";
+static const char ex_c_str_1247[]="__fi";
+static const char ex_c_str_1248[]="__coro_nb";
+static const char ex_c_str_1249[]="__coro_ret";
+static const char ex_c_str_1250[]="__aw_v";
+static const char ex_c_str_1251[]="Coroutine must return a value on all code paths";
+static const char ex_c_str_1252[]="Recursive coroutine frame by value in ";
+static const char ex_c_str_1253[]="Resumed completed coroutine";
+static const char ex_c_str_1254[]="Unreachable";
+static const char ex_c_str_1255[]="undefined";
+static const char ex_c_str_1256[]="struct field not found";
+static const char ex_c_str_1257[]="identifier without storage";
+static const char ex_c_str_1258[]="interface call without receiver";
+static const char ex_c_str_1259[]="sequence literal without values";
+static const char ex_c_str_1260[]="type member without bounds";
+static const char ex_c_str_1261[]="closure without synthesized function";
+static const char ex_c_str_1262[]="captured local not found in lowerer";
+static const char ex_c_str_1263[]="lower_expr: unexpected expression";
+static const char ex_c_str_1264[]="call to a function that was never lowered";
+static const char ex_c_str_1265[]="BREAK without a target";
+static const char ex_c_str_1266[]="CONTINUE without a target";
+static const char ex_c_str_1267[]="comparison cannot be fused with a jump";
+static const char ex_c_str_1268[]="00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+static const char ex_c_str_1269[]="v";
+static const char ex_c_str_1270[]="[SSA emit C] ";
+static const char ex_c_str_1271[]="(i8)";
+static const char ex_c_str_1272[]="(i16)";
+static const char ex_c_str_1273[]="(-2147483647-1)";
+static const char ex_c_str_1274[]="(-9223372036854775807LL-1LL)";
+static const char ex_c_str_1275[]="LL";
+static const char ex_c_str_1276[]="(u8)";
+static const char ex_c_str_1277[]="U";
+static const char ex_c_str_1278[]="(u16)";
+static const char ex_c_str_1279[]="ULL";
+static const char ex_c_str_1280[]="(void*)(uintptr_t)";
+static const char ex_c_str_1281[]="0";
+static const char ex_c_str_1282[]="((u8*)";
+static const char ex_c_str_1283[]="!=0)";
+static const char ex_c_str_1284[]="(uintptr_t)";
+static const char ex_c_str_1285[]="(void*)ex_c_str_";
+static const char ex_c_str_1286[]="ex_c_strings[";
+static const char ex_c_str_1287[]=",sizeof(";
+static const char ex_c_str_1288[]="));";
+static const char ex_c_str_1289[]="L_end_";
+static const char ex_c_str_1290[]=":;";
+static const char ex_c_str_1291[]="r";
+static const char ex_c_str_1292[]="goto ";
+static const char ex_c_str_1293[]=" _ct";
+static const char ex_c_str_1294[]="=_ct";
+static const char ex_c_str_1295[]="L_cont_";
+static const char ex_c_str_1296[]="if(";
+static const char ex_c_str_1297[]="==0)ex_c_trap(\"";
+static const char ex_c_str_1298[]="division";
+static const char ex_c_str_1299[]="modulo";
+static const char ex_c_str_1300[]=" by zero\");";
+static const char ex_c_str_1301[]="-1&&";
+static const char ex_c_str_1302[]="==(";
+static const char ex_c_str_1303[]="1<<";
+static const char ex_c_str_1304[]="))?";
+static const char ex_c_str_1305[]="<0?";
+static const char ex_c_str_1306[]="-1:0);";
+static const char ex_c_str_1307[]="0;";
+static const char ex_c_str_1308[]="U);";
+static const char ex_c_str_1309[]="((u64)";
+static const char ex_c_str_1310[]="ULL)?";
+static const char ex_c_str_1311[]="-1:0)";
+static const char ex_c_str_1312[]="<<(unsigned)";
+static const char ex_c_str_1313[]=">>(unsigned)";
+static const char ex_c_str_1314[]="ex_c_slice_sub(";
+static const char ex_c_str_1315[]="(u8*)";
+static const char ex_c_str_1316[]="LL,";
+static const char ex_c_str_1317[]=".data,";
+static const char ex_c_str_1318[]=".length,";
+static const char ex_c_str_1319[]="(i64)";
+static const char ex_c_str_1320[]="0LL,";
+static const char ex_c_str_1321[]="ex_c_leading_zeros";
+static const char ex_c_str_1322[]="ex_c_count_ones";
+static const char ex_c_str_1323[]="unsupported builtin native in --emit-c";
+static const char ex_c_str_1324[]="if(!";
+static const char ex_c_str_1325[]=")ex_c_trap(\"null C function pointer call\");";
+static const char ex_c_str_1326[]="==0||";
+static const char ex_c_str_1327[]="U||!ex_c_fn_table[";
+static const char ex_c_str_1328[]="])ex_c_trap(\"invalid indirect call\");";
+static const char ex_c_str_1329[]="((";
+static const char ex_c_str_1330[]="(*)(";
+static const char ex_c_str_1331[]="))(uintptr_t)";
+static const char ex_c_str_1332[]=")(";
+static const char ex_c_str_1333[]="))ex_c_fn_table[";
+static const char ex_c_str_1334[]="])(";
+static const char ex_c_str_1335[]="switch (";
+static const char ex_c_str_1336[]="case ";
+static const char ex_c_str_1337[]="} break;";
+static const char ex_c_str_1338[]="default: {";
+static const char ex_c_str_1339[]="{u32 _fb=0x";
+static const char ex_c_str_1340[]="U;memcpy(&";
+static const char ex_c_str_1341[]=",&_fb,4);}";
+static const char ex_c_str_1342[]="{u64 _fb=0x";
+static const char ex_c_str_1343[]="ULL;memcpy(&";
+static const char ex_c_str_1344[]=",&_fb,8);}";
+static const char ex_c_str_1345[]="true;";
+static const char ex_c_str_1346[]="false;";
+static const char ex_c_str_1347[]="memset(&";
+static const char ex_c_str_1348[]=",0";
+static const char ex_c_str_1349[]="memcpy(&";
+static const char ex_c_str_1350[]=",ex_c_const_data+";
+static const char ex_c_str_1351[]="invalid CONST_FUNC target";
+static const char ex_c_str_1352[]="(void*)(uintptr_t)&";
+static const char ex_c_str_1353[]="U;";
+static const char ex_c_str_1354[]="ex_c_globals+";
+static const char ex_c_str_1355[]="(void*)(ex_c_const_data+";
+static const char ex_c_str_1356[]="+(intptr_t)";
+static const char ex_c_str_1357[]="*(intptr_t)";
+static const char ex_c_str_1358[]="EX_ST(";
+static const char ex_c_str_1359[]="memmove(";
+static const char ex_c_str_1360[]="memset(";
+static const char ex_c_str_1361[]=",0,";
+static const char ex_c_str_1362[]=";memcpy((u8*)&";
+static const char ex_c_str_1363[]=",&";
+static const char ex_c_str_1364[]="(0U-";
+static const char ex_c_str_1365[]="sqrtf(";
+static const char ex_c_str_1366[]="sqrt(";
+static const char ex_c_str_1367[]="!";
+static const char ex_c_str_1368[]="(~";
+static const char ex_c_str_1369[]="if((i64)";
+static const char ex_c_str_1370[]="<0||(u64)(i64)";
+static const char ex_c_str_1371[]="ULL)ex_c_trap(\"index out of bounds\");";
+static const char ex_c_str_1372[]=".data=(u8*)";
+static const char ex_c_str_1373[]=".length=(i64)";
+static const char ex_c_str_1374[]="ex_c_slice_ptr(";
+static const char ex_c_str_1375[]=",(i64)";
+static const char ex_c_str_1376[]=".length;";
+static const char ex_c_str_1377[]="ex_c_slice_eq(";
+static const char ex_c_str_1378[]="U,";
+static const char ex_c_str_1379[]="yield is not supported in freestanding --emit-c mode";
+static const char ex_c_str_1380[]="ex_c_panic(";
+static const char ex_c_str_1381[]="ex_c_panic_parts((const ex_c_slice*)";
+static const char ex_c_str_1382[]="){";
+static const char ex_c_str_1383[]="}else{";
+static const char ex_c_str_1384[]="for(;;){";
+static const char ex_c_str_1385[]="return ";
+static const char ex_c_str_1386[]="return;";
+static const char ex_c_str_1387[]="ex_c_trap(\"unreachable\");";
+static const char ex_c_str_1388[]="EX_LD(";
+static const char ex_c_str_1389[]="EX_EX(";
+static const char ex_c_str_1390[]="void ";
+static const char ex_c_str_1391[]="evox_trap";
+static const char ex_c_str_1392[]="evox_panic";
+static const char ex_c_str_1393[]="evox_alloc";
+static const char ex_c_str_1394[]="evox_free";
+static const char ex_c_str_1395[]="evox_strlen";
+static const char ex_c_str_1396[]="evox_slice_eq";
+static const char ex_c_str_1397[]="evox_host_alloc";
+static const char ex_c_str_1398[]=".text";
+static const char ex_c_str_1399[]=".rdata";
+static const char ex_c_str_1400[]=".data";
+static const char ex_c_str_1401[]=".bss";
+static const char ex_c_str_1402[]=".CRT$XCU";
+static const char ex_c_str_1403[]=".debug$S";
+static const char ex_c_str_1404[]=".debug$T";
+static const char ex_c_str_1405[]="0           0     0     644     ";
+static const char ex_c_str_1406[]="!<arch>";
+static const char ex_c_str_1407[]="__imp_";
+static const char ex_c_str_1408[]="imp/";
+static const char ex_c_str_1409[]="log2";
+static const char ex_c_str_1410[]="log10";
+static const char ex_c_str_1411[]="trunc";
+static const char ex_c_str_1412[]="log2f";
+static const char ex_c_str_1413[]="log10f";
+static const char ex_c_str_1414[]="truncf";
+static const char ex_c_str_1415[]="_hypotf";
+static const char ex_c_str_1416[]="_hypot";
+static const char ex_c_str_1417[]="_aligned_malloc";
+static const char ex_c_str_1418[]="_aligned_free";
+static const char ex_c_str_1419[]="_gcvt";
+static const char ex_c_str_1420[]="strlen";
+static const char ex_c_str_1421[]="memcmp";
+static const char ex_c_str_1422[]="evox.window";
+static const char ex_c_str_1423[]="fiber without a function";
+static const char ex_c_str_1424[]="fiber function returned";
+static const char ex_c_str_1425[]="thread without a function";
+static const ex_s ex_c_strings[1426]={
 {(u8*)ex_c_str_0,28LL},
 {(u8*)ex_c_str_1,13LL},
 {(u8*)ex_c_str_2,3LL},
@@ -5886,1159 +5888,1161 @@ static const ex_s ex_c_strings[1424]={
 {(u8*)ex_c_str_268,12417LL},
 {(u8*)ex_c_str_269,11LL},
 {(u8*)ex_c_str_270,4275LL},
-{(u8*)ex_c_str_271,12LL},
-{(u8*)ex_c_str_272,3036LL},
-{(u8*)ex_c_str_273,11LL},
-{(u8*)ex_c_str_274,2891LL},
-{(u8*)ex_c_str_275,6LL},
-{(u8*)ex_c_str_276,2356LL},
-{(u8*)ex_c_str_277,14LL},
-{(u8*)ex_c_str_278,5237LL},
-{(u8*)ex_c_str_279,12LL},
-{(u8*)ex_c_str_280,4436LL},
-{(u8*)ex_c_str_281,11LL},
-{(u8*)ex_c_str_282,1155LL},
-{(u8*)ex_c_str_283,18LL},
-{(u8*)ex_c_str_284,23LL},
-{(u8*)ex_c_str_285,5LL},
-{(u8*)ex_c_str_286,24LL},
-{(u8*)ex_c_str_287,18LL},
+{(u8*)ex_c_str_271,11LL},
+{(u8*)ex_c_str_272,12601LL},
+{(u8*)ex_c_str_273,12LL},
+{(u8*)ex_c_str_274,3036LL},
+{(u8*)ex_c_str_275,11LL},
+{(u8*)ex_c_str_276,2891LL},
+{(u8*)ex_c_str_277,6LL},
+{(u8*)ex_c_str_278,2356LL},
+{(u8*)ex_c_str_279,14LL},
+{(u8*)ex_c_str_280,5237LL},
+{(u8*)ex_c_str_281,12LL},
+{(u8*)ex_c_str_282,4436LL},
+{(u8*)ex_c_str_283,11LL},
+{(u8*)ex_c_str_284,1155LL},
+{(u8*)ex_c_str_285,18LL},
+{(u8*)ex_c_str_286,23LL},
+{(u8*)ex_c_str_287,5LL},
 {(u8*)ex_c_str_288,24LL},
-{(u8*)ex_c_str_289,6LL},
-{(u8*)ex_c_str_290,13LL},
-{(u8*)ex_c_str_291,7LL},
-{(u8*)ex_c_str_292,27LL},
-{(u8*)ex_c_str_293,40LL},
-{(u8*)ex_c_str_294,37LL},
-{(u8*)ex_c_str_295,46LL},
-{(u8*)ex_c_str_296,29LL},
-{(u8*)ex_c_str_297,25LL},
-{(u8*)ex_c_str_298,25LL},
-{(u8*)ex_c_str_299,23LL},
-{(u8*)ex_c_str_300,37LL},
-{(u8*)ex_c_str_301,22LL},
-{(u8*)ex_c_str_302,30LL},
-{(u8*)ex_c_str_303,25LL},
-{(u8*)ex_c_str_304,31LL},
-{(u8*)ex_c_str_305,4LL},
-{(u8*)ex_c_str_306,4LL},
-{(u8*)ex_c_str_307,2LL},
-{(u8*)ex_c_str_308,3LL},
-{(u8*)ex_c_str_309,3LL},
+{(u8*)ex_c_str_289,18LL},
+{(u8*)ex_c_str_290,24LL},
+{(u8*)ex_c_str_291,6LL},
+{(u8*)ex_c_str_292,13LL},
+{(u8*)ex_c_str_293,7LL},
+{(u8*)ex_c_str_294,27LL},
+{(u8*)ex_c_str_295,40LL},
+{(u8*)ex_c_str_296,37LL},
+{(u8*)ex_c_str_297,46LL},
+{(u8*)ex_c_str_298,29LL},
+{(u8*)ex_c_str_299,25LL},
+{(u8*)ex_c_str_300,25LL},
+{(u8*)ex_c_str_301,23LL},
+{(u8*)ex_c_str_302,37LL},
+{(u8*)ex_c_str_303,22LL},
+{(u8*)ex_c_str_304,30LL},
+{(u8*)ex_c_str_305,25LL},
+{(u8*)ex_c_str_306,31LL},
+{(u8*)ex_c_str_307,4LL},
+{(u8*)ex_c_str_308,4LL},
+{(u8*)ex_c_str_309,2LL},
 {(u8*)ex_c_str_310,3LL},
-{(u8*)ex_c_str_311,2LL},
+{(u8*)ex_c_str_311,3LL},
 {(u8*)ex_c_str_312,3LL},
-{(u8*)ex_c_str_313,3LL},
+{(u8*)ex_c_str_313,2LL},
 {(u8*)ex_c_str_314,3LL},
-{(u8*)ex_c_str_315,5LL},
-{(u8*)ex_c_str_316,6LL},
+{(u8*)ex_c_str_315,3LL},
+{(u8*)ex_c_str_316,3LL},
 {(u8*)ex_c_str_317,5LL},
-{(u8*)ex_c_str_318,4LL},
-{(u8*)ex_c_str_319,77LL},
-{(u8*)ex_c_str_320,5LL},
-{(u8*)ex_c_str_321,4LL},
-{(u8*)ex_c_str_322,4LL},
+{(u8*)ex_c_str_318,6LL},
+{(u8*)ex_c_str_319,5LL},
+{(u8*)ex_c_str_320,4LL},
+{(u8*)ex_c_str_321,77LL},
+{(u8*)ex_c_str_322,5LL},
 {(u8*)ex_c_str_323,4LL},
 {(u8*)ex_c_str_324,4LL},
 {(u8*)ex_c_str_325,4LL},
-{(u8*)ex_c_str_326,5LL},
-{(u8*)ex_c_str_327,5LL},
+{(u8*)ex_c_str_326,4LL},
+{(u8*)ex_c_str_327,4LL},
 {(u8*)ex_c_str_328,5LL},
-{(u8*)ex_c_str_329,6LL},
+{(u8*)ex_c_str_329,5LL},
 {(u8*)ex_c_str_330,5LL},
-{(u8*)ex_c_str_331,4LL},
-{(u8*)ex_c_str_332,4LL},
+{(u8*)ex_c_str_331,6LL},
+{(u8*)ex_c_str_332,5LL},
 {(u8*)ex_c_str_333,4LL},
-{(u8*)ex_c_str_334,6LL},
-{(u8*)ex_c_str_335,5LL},
+{(u8*)ex_c_str_334,4LL},
+{(u8*)ex_c_str_335,4LL},
 {(u8*)ex_c_str_336,6LL},
 {(u8*)ex_c_str_337,5LL},
 {(u8*)ex_c_str_338,6LL},
-{(u8*)ex_c_str_339,14LL},
-{(u8*)ex_c_str_340,13LL},
-{(u8*)ex_c_str_341,19LL},
+{(u8*)ex_c_str_339,5LL},
+{(u8*)ex_c_str_340,6LL},
+{(u8*)ex_c_str_341,14LL},
 {(u8*)ex_c_str_342,13LL},
-{(u8*)ex_c_str_343,13LL},
-{(u8*)ex_c_str_344,12LL},
-{(u8*)ex_c_str_345,15LL},
-{(u8*)ex_c_str_346,16LL},
+{(u8*)ex_c_str_343,19LL},
+{(u8*)ex_c_str_344,13LL},
+{(u8*)ex_c_str_345,13LL},
+{(u8*)ex_c_str_346,12LL},
 {(u8*)ex_c_str_347,15LL},
-{(u8*)ex_c_str_348,20LL},
-{(u8*)ex_c_str_349,20LL},
-{(u8*)ex_c_str_350,21LL},
-{(u8*)ex_c_str_351,21LL},
-{(u8*)ex_c_str_352,24LL},
-{(u8*)ex_c_str_353,24LL},
-{(u8*)ex_c_str_354,19LL},
-{(u8*)ex_c_str_355,19LL},
+{(u8*)ex_c_str_348,16LL},
+{(u8*)ex_c_str_349,15LL},
+{(u8*)ex_c_str_350,20LL},
+{(u8*)ex_c_str_351,20LL},
+{(u8*)ex_c_str_352,21LL},
+{(u8*)ex_c_str_353,21LL},
+{(u8*)ex_c_str_354,24LL},
+{(u8*)ex_c_str_355,24LL},
 {(u8*)ex_c_str_356,19LL},
 {(u8*)ex_c_str_357,19LL},
-{(u8*)ex_c_str_358,17LL},
-{(u8*)ex_c_str_359,17LL},
-{(u8*)ex_c_str_360,4LL},
-{(u8*)ex_c_str_361,1LL},
-{(u8*)ex_c_str_362,8LL},
-{(u8*)ex_c_str_363,18LL},
-{(u8*)ex_c_str_364,18LL},
+{(u8*)ex_c_str_358,19LL},
+{(u8*)ex_c_str_359,19LL},
+{(u8*)ex_c_str_360,17LL},
+{(u8*)ex_c_str_361,17LL},
+{(u8*)ex_c_str_362,4LL},
+{(u8*)ex_c_str_363,1LL},
+{(u8*)ex_c_str_364,8LL},
 {(u8*)ex_c_str_365,18LL},
-{(u8*)ex_c_str_366,16LL},
-{(u8*)ex_c_str_367,2LL},
-{(u8*)ex_c_str_368,5LL},
-{(u8*)ex_c_str_369,13LL},
-{(u8*)ex_c_str_370,1LL},
-{(u8*)ex_c_str_371,2LL},
-{(u8*)ex_c_str_372,19LL},
+{(u8*)ex_c_str_366,18LL},
+{(u8*)ex_c_str_367,18LL},
+{(u8*)ex_c_str_368,16LL},
+{(u8*)ex_c_str_369,2LL},
+{(u8*)ex_c_str_370,5LL},
+{(u8*)ex_c_str_371,13LL},
+{(u8*)ex_c_str_372,1LL},
 {(u8*)ex_c_str_373,2LL},
-{(u8*)ex_c_str_374,16LL},
-{(u8*)ex_c_str_375,6LL},
-{(u8*)ex_c_str_376,18LL},
-{(u8*)ex_c_str_377,3LL},
-{(u8*)ex_c_str_378,42LL},
+{(u8*)ex_c_str_374,19LL},
+{(u8*)ex_c_str_375,2LL},
+{(u8*)ex_c_str_376,16LL},
+{(u8*)ex_c_str_377,6LL},
+{(u8*)ex_c_str_378,18LL},
 {(u8*)ex_c_str_379,3LL},
-{(u8*)ex_c_str_380,39LL},
-{(u8*)ex_c_str_381,35LL},
-{(u8*)ex_c_str_382,2LL},
-{(u8*)ex_c_str_383,31LL},
-{(u8*)ex_c_str_384,3LL},
-{(u8*)ex_c_str_385,14LL},
-{(u8*)ex_c_str_386,2LL},
-{(u8*)ex_c_str_387,54LL},
-{(u8*)ex_c_str_388,41LL},
-{(u8*)ex_c_str_389,9LL},
-{(u8*)ex_c_str_390,54LL},
-{(u8*)ex_c_str_391,95LL},
-{(u8*)ex_c_str_392,80LL},
-{(u8*)ex_c_str_393,31LL},
-{(u8*)ex_c_str_394,34LL},
-{(u8*)ex_c_str_395,85LL},
-{(u8*)ex_c_str_396,21LL},
-{(u8*)ex_c_str_397,114LL},
-{(u8*)ex_c_str_398,81LL},
-{(u8*)ex_c_str_399,14LL},
-{(u8*)ex_c_str_400,67LL},
-{(u8*)ex_c_str_401,24LL},
-{(u8*)ex_c_str_402,10LL},
-{(u8*)ex_c_str_403,76LL},
-{(u8*)ex_c_str_404,77LL},
-{(u8*)ex_c_str_405,49LL},
-{(u8*)ex_c_str_406,95LL},
-{(u8*)ex_c_str_407,40LL},
-{(u8*)ex_c_str_408,32LL},
-{(u8*)ex_c_str_409,38LL},
-{(u8*)ex_c_str_410,35LL},
-{(u8*)ex_c_str_411,1LL},
-{(u8*)ex_c_str_412,1LL},
-{(u8*)ex_c_str_413,74LL},
-{(u8*)ex_c_str_414,47LL},
-{(u8*)ex_c_str_415,116LL},
-{(u8*)ex_c_str_416,78LL},
-{(u8*)ex_c_str_417,125LL},
-{(u8*)ex_c_str_418,63LL},
-{(u8*)ex_c_str_419,28LL},
-{(u8*)ex_c_str_420,69LL},
-{(u8*)ex_c_str_421,75LL},
-{(u8*)ex_c_str_422,15LL},
-{(u8*)ex_c_str_423,44LL},
-{(u8*)ex_c_str_424,5LL},
-{(u8*)ex_c_str_425,16LL},
-{(u8*)ex_c_str_426,56LL},
-{(u8*)ex_c_str_427,6LL},
-{(u8*)ex_c_str_428,78LL},
-{(u8*)ex_c_str_429,41LL},
-{(u8*)ex_c_str_430,21LL},
-{(u8*)ex_c_str_431,23LL},
-{(u8*)ex_c_str_432,14LL},
-{(u8*)ex_c_str_433,63LL},
-{(u8*)ex_c_str_434,90LL},
-{(u8*)ex_c_str_435,39LL},
-{(u8*)ex_c_str_436,59LL},
-{(u8*)ex_c_str_437,120LL},
-{(u8*)ex_c_str_438,68LL},
-{(u8*)ex_c_str_439,59LL},
-{(u8*)ex_c_str_440,121LL},
-{(u8*)ex_c_str_441,69LL},
-{(u8*)ex_c_str_442,59LL},
-{(u8*)ex_c_str_443,21LL},
-{(u8*)ex_c_str_444,57LL},
-{(u8*)ex_c_str_445,52LL},
-{(u8*)ex_c_str_446,56LL},
-{(u8*)ex_c_str_447,24LL},
-{(u8*)ex_c_str_448,44LL},
-{(u8*)ex_c_str_449,57LL},
-{(u8*)ex_c_str_450,82LL},
-{(u8*)ex_c_str_451,143LL},
-{(u8*)ex_c_str_452,143LL},
-{(u8*)ex_c_str_453,118LL},
-{(u8*)ex_c_str_454,125LL},
-{(u8*)ex_c_str_455,131LL},
-{(u8*)ex_c_str_456,138LL},
-{(u8*)ex_c_str_457,147LL},
-{(u8*)ex_c_str_458,154LL},
-{(u8*)ex_c_str_459,129LL},
-{(u8*)ex_c_str_460,136LL},
-{(u8*)ex_c_str_461,67LL},
-{(u8*)ex_c_str_462,66LL},
-{(u8*)ex_c_str_463,109LL},
-{(u8*)ex_c_str_464,109LL},
-{(u8*)ex_c_str_465,125LL},
-{(u8*)ex_c_str_466,167LL},
-{(u8*)ex_c_str_467,119LL},
-{(u8*)ex_c_str_468,109LL},
-{(u8*)ex_c_str_469,109LL},
-{(u8*)ex_c_str_470,125LL},
-{(u8*)ex_c_str_471,167LL},
-{(u8*)ex_c_str_472,119LL},
-{(u8*)ex_c_str_473,87LL},
-{(u8*)ex_c_str_474,70LL},
-{(u8*)ex_c_str_475,50LL},
-{(u8*)ex_c_str_476,60LL},
-{(u8*)ex_c_str_477,65LL},
-{(u8*)ex_c_str_478,16LL},
-{(u8*)ex_c_str_479,21LL},
-{(u8*)ex_c_str_480,25LL},
-{(u8*)ex_c_str_481,19LL},
-{(u8*)ex_c_str_482,19LL},
-{(u8*)ex_c_str_483,20LL},
+{(u8*)ex_c_str_380,42LL},
+{(u8*)ex_c_str_381,3LL},
+{(u8*)ex_c_str_382,39LL},
+{(u8*)ex_c_str_383,35LL},
+{(u8*)ex_c_str_384,2LL},
+{(u8*)ex_c_str_385,31LL},
+{(u8*)ex_c_str_386,3LL},
+{(u8*)ex_c_str_387,14LL},
+{(u8*)ex_c_str_388,2LL},
+{(u8*)ex_c_str_389,54LL},
+{(u8*)ex_c_str_390,41LL},
+{(u8*)ex_c_str_391,9LL},
+{(u8*)ex_c_str_392,54LL},
+{(u8*)ex_c_str_393,95LL},
+{(u8*)ex_c_str_394,80LL},
+{(u8*)ex_c_str_395,31LL},
+{(u8*)ex_c_str_396,34LL},
+{(u8*)ex_c_str_397,85LL},
+{(u8*)ex_c_str_398,21LL},
+{(u8*)ex_c_str_399,114LL},
+{(u8*)ex_c_str_400,81LL},
+{(u8*)ex_c_str_401,14LL},
+{(u8*)ex_c_str_402,67LL},
+{(u8*)ex_c_str_403,24LL},
+{(u8*)ex_c_str_404,10LL},
+{(u8*)ex_c_str_405,76LL},
+{(u8*)ex_c_str_406,77LL},
+{(u8*)ex_c_str_407,49LL},
+{(u8*)ex_c_str_408,95LL},
+{(u8*)ex_c_str_409,40LL},
+{(u8*)ex_c_str_410,32LL},
+{(u8*)ex_c_str_411,38LL},
+{(u8*)ex_c_str_412,35LL},
+{(u8*)ex_c_str_413,1LL},
+{(u8*)ex_c_str_414,1LL},
+{(u8*)ex_c_str_415,74LL},
+{(u8*)ex_c_str_416,47LL},
+{(u8*)ex_c_str_417,116LL},
+{(u8*)ex_c_str_418,78LL},
+{(u8*)ex_c_str_419,125LL},
+{(u8*)ex_c_str_420,63LL},
+{(u8*)ex_c_str_421,28LL},
+{(u8*)ex_c_str_422,69LL},
+{(u8*)ex_c_str_423,75LL},
+{(u8*)ex_c_str_424,15LL},
+{(u8*)ex_c_str_425,44LL},
+{(u8*)ex_c_str_426,5LL},
+{(u8*)ex_c_str_427,16LL},
+{(u8*)ex_c_str_428,56LL},
+{(u8*)ex_c_str_429,6LL},
+{(u8*)ex_c_str_430,78LL},
+{(u8*)ex_c_str_431,41LL},
+{(u8*)ex_c_str_432,21LL},
+{(u8*)ex_c_str_433,23LL},
+{(u8*)ex_c_str_434,14LL},
+{(u8*)ex_c_str_435,63LL},
+{(u8*)ex_c_str_436,90LL},
+{(u8*)ex_c_str_437,39LL},
+{(u8*)ex_c_str_438,59LL},
+{(u8*)ex_c_str_439,120LL},
+{(u8*)ex_c_str_440,68LL},
+{(u8*)ex_c_str_441,59LL},
+{(u8*)ex_c_str_442,121LL},
+{(u8*)ex_c_str_443,69LL},
+{(u8*)ex_c_str_444,59LL},
+{(u8*)ex_c_str_445,21LL},
+{(u8*)ex_c_str_446,57LL},
+{(u8*)ex_c_str_447,52LL},
+{(u8*)ex_c_str_448,56LL},
+{(u8*)ex_c_str_449,24LL},
+{(u8*)ex_c_str_450,44LL},
+{(u8*)ex_c_str_451,57LL},
+{(u8*)ex_c_str_452,82LL},
+{(u8*)ex_c_str_453,143LL},
+{(u8*)ex_c_str_454,143LL},
+{(u8*)ex_c_str_455,118LL},
+{(u8*)ex_c_str_456,125LL},
+{(u8*)ex_c_str_457,131LL},
+{(u8*)ex_c_str_458,138LL},
+{(u8*)ex_c_str_459,147LL},
+{(u8*)ex_c_str_460,154LL},
+{(u8*)ex_c_str_461,129LL},
+{(u8*)ex_c_str_462,136LL},
+{(u8*)ex_c_str_463,67LL},
+{(u8*)ex_c_str_464,66LL},
+{(u8*)ex_c_str_465,109LL},
+{(u8*)ex_c_str_466,109LL},
+{(u8*)ex_c_str_467,125LL},
+{(u8*)ex_c_str_468,167LL},
+{(u8*)ex_c_str_469,119LL},
+{(u8*)ex_c_str_470,109LL},
+{(u8*)ex_c_str_471,109LL},
+{(u8*)ex_c_str_472,125LL},
+{(u8*)ex_c_str_473,167LL},
+{(u8*)ex_c_str_474,119LL},
+{(u8*)ex_c_str_475,87LL},
+{(u8*)ex_c_str_476,70LL},
+{(u8*)ex_c_str_477,50LL},
+{(u8*)ex_c_str_478,60LL},
+{(u8*)ex_c_str_479,65LL},
+{(u8*)ex_c_str_480,16LL},
+{(u8*)ex_c_str_481,21LL},
+{(u8*)ex_c_str_482,25LL},
+{(u8*)ex_c_str_483,19LL},
 {(u8*)ex_c_str_484,19LL},
-{(u8*)ex_c_str_485,18LL},
+{(u8*)ex_c_str_485,20LL},
 {(u8*)ex_c_str_486,19LL},
-{(u8*)ex_c_str_487,17LL},
+{(u8*)ex_c_str_487,18LL},
 {(u8*)ex_c_str_488,19LL},
-{(u8*)ex_c_str_489,19LL},
-{(u8*)ex_c_str_490,20LL},
+{(u8*)ex_c_str_489,17LL},
+{(u8*)ex_c_str_490,19LL},
 {(u8*)ex_c_str_491,19LL},
-{(u8*)ex_c_str_492,32LL},
-{(u8*)ex_c_str_493,42LL},
-{(u8*)ex_c_str_494,25LL},
-{(u8*)ex_c_str_495,47LL},
-{(u8*)ex_c_str_496,78LL},
-{(u8*)ex_c_str_497,82LL},
-{(u8*)ex_c_str_498,62LL},
-{(u8*)ex_c_str_499,63LL},
-{(u8*)ex_c_str_500,56LL},
-{(u8*)ex_c_str_501,46LL},
-{(u8*)ex_c_str_502,24LL},
-{(u8*)ex_c_str_503,40LL},
-{(u8*)ex_c_str_504,17LL},
-{(u8*)ex_c_str_505,20LL},
-{(u8*)ex_c_str_506,26LL},
-{(u8*)ex_c_str_507,2LL},
-{(u8*)ex_c_str_508,10LL},
-{(u8*)ex_c_str_509,4LL},
-{(u8*)ex_c_str_510,3LL},
-{(u8*)ex_c_str_511,40LL},
-{(u8*)ex_c_str_512,21LL},
-{(u8*)ex_c_str_513,27LL},
-{(u8*)ex_c_str_514,9LL},
-{(u8*)ex_c_str_515,9LL},
-{(u8*)ex_c_str_516,11LL},
-{(u8*)ex_c_str_517,29LL},
-{(u8*)ex_c_str_518,5LL},
-{(u8*)ex_c_str_519,15LL},
-{(u8*)ex_c_str_520,17LL},
-{(u8*)ex_c_str_521,2LL},
-{(u8*)ex_c_str_522,2LL},
+{(u8*)ex_c_str_492,20LL},
+{(u8*)ex_c_str_493,19LL},
+{(u8*)ex_c_str_494,32LL},
+{(u8*)ex_c_str_495,42LL},
+{(u8*)ex_c_str_496,25LL},
+{(u8*)ex_c_str_497,47LL},
+{(u8*)ex_c_str_498,78LL},
+{(u8*)ex_c_str_499,82LL},
+{(u8*)ex_c_str_500,62LL},
+{(u8*)ex_c_str_501,63LL},
+{(u8*)ex_c_str_502,56LL},
+{(u8*)ex_c_str_503,46LL},
+{(u8*)ex_c_str_504,24LL},
+{(u8*)ex_c_str_505,40LL},
+{(u8*)ex_c_str_506,17LL},
+{(u8*)ex_c_str_507,20LL},
+{(u8*)ex_c_str_508,26LL},
+{(u8*)ex_c_str_509,2LL},
+{(u8*)ex_c_str_510,10LL},
+{(u8*)ex_c_str_511,4LL},
+{(u8*)ex_c_str_512,3LL},
+{(u8*)ex_c_str_513,40LL},
+{(u8*)ex_c_str_514,21LL},
+{(u8*)ex_c_str_515,27LL},
+{(u8*)ex_c_str_516,9LL},
+{(u8*)ex_c_str_517,9LL},
+{(u8*)ex_c_str_518,11LL},
+{(u8*)ex_c_str_519,29LL},
+{(u8*)ex_c_str_520,5LL},
+{(u8*)ex_c_str_521,15LL},
+{(u8*)ex_c_str_522,17LL},
 {(u8*)ex_c_str_523,2LL},
-{(u8*)ex_c_str_524,17LL},
-{(u8*)ex_c_str_525,28LL},
-{(u8*)ex_c_str_526,37LL},
-{(u8*)ex_c_str_527,5LL},
-{(u8*)ex_c_str_528,2LL},
-{(u8*)ex_c_str_529,2LL},
-{(u8*)ex_c_str_530,27LL},
-{(u8*)ex_c_str_531,3LL},
-{(u8*)ex_c_str_532,5LL},
-{(u8*)ex_c_str_533,31LL},
-{(u8*)ex_c_str_534,3LL},
-{(u8*)ex_c_str_535,15LL},
-{(u8*)ex_c_str_536,4LL},
-{(u8*)ex_c_str_537,236LL},
-{(u8*)ex_c_str_538,1LL},
-{(u8*)ex_c_str_539,1LL},
-{(u8*)ex_c_str_540,7LL},
-{(u8*)ex_c_str_541,12LL},
-{(u8*)ex_c_str_542,4LL},
-{(u8*)ex_c_str_543,7LL},
-{(u8*)ex_c_str_544,1LL},
-{(u8*)ex_c_str_545,213LL},
-{(u8*)ex_c_str_546,35LL},
-{(u8*)ex_c_str_547,12LL},
-{(u8*)ex_c_str_548,6LL},
-{(u8*)ex_c_str_549,18LL},
-{(u8*)ex_c_str_550,7LL},
-{(u8*)ex_c_str_551,4LL},
-{(u8*)ex_c_str_552,5LL},
-{(u8*)ex_c_str_553,5LL},
-{(u8*)ex_c_str_554,4LL},
-{(u8*)ex_c_str_555,4LL},
-{(u8*)ex_c_str_556,3LL},
+{(u8*)ex_c_str_524,2LL},
+{(u8*)ex_c_str_525,2LL},
+{(u8*)ex_c_str_526,17LL},
+{(u8*)ex_c_str_527,28LL},
+{(u8*)ex_c_str_528,37LL},
+{(u8*)ex_c_str_529,5LL},
+{(u8*)ex_c_str_530,2LL},
+{(u8*)ex_c_str_531,2LL},
+{(u8*)ex_c_str_532,27LL},
+{(u8*)ex_c_str_533,3LL},
+{(u8*)ex_c_str_534,5LL},
+{(u8*)ex_c_str_535,31LL},
+{(u8*)ex_c_str_536,3LL},
+{(u8*)ex_c_str_537,15LL},
+{(u8*)ex_c_str_538,4LL},
+{(u8*)ex_c_str_539,236LL},
+{(u8*)ex_c_str_540,1LL},
+{(u8*)ex_c_str_541,1LL},
+{(u8*)ex_c_str_542,7LL},
+{(u8*)ex_c_str_543,12LL},
+{(u8*)ex_c_str_544,4LL},
+{(u8*)ex_c_str_545,7LL},
+{(u8*)ex_c_str_546,1LL},
+{(u8*)ex_c_str_547,213LL},
+{(u8*)ex_c_str_548,35LL},
+{(u8*)ex_c_str_549,12LL},
+{(u8*)ex_c_str_550,6LL},
+{(u8*)ex_c_str_551,18LL},
+{(u8*)ex_c_str_552,7LL},
+{(u8*)ex_c_str_553,4LL},
+{(u8*)ex_c_str_554,5LL},
+{(u8*)ex_c_str_555,5LL},
+{(u8*)ex_c_str_556,4LL},
 {(u8*)ex_c_str_557,4LL},
-{(u8*)ex_c_str_558,4LL},
-{(u8*)ex_c_str_559,25LL},
-{(u8*)ex_c_str_560,16LL},
-{(u8*)ex_c_str_561,2LL},
-{(u8*)ex_c_str_562,5LL},
-{(u8*)ex_c_str_563,4LL},
-{(u8*)ex_c_str_564,19LL},
-{(u8*)ex_c_str_565,34LL},
-{(u8*)ex_c_str_566,16LL},
-{(u8*)ex_c_str_567,14LL},
-{(u8*)ex_c_str_568,31LL},
-{(u8*)ex_c_str_569,19LL},
-{(u8*)ex_c_str_570,19LL},
-{(u8*)ex_c_str_571,26LL},
-{(u8*)ex_c_str_572,28LL},
-{(u8*)ex_c_str_573,25LL},
-{(u8*)ex_c_str_574,42LL},
-{(u8*)ex_c_str_575,26LL},
-{(u8*)ex_c_str_576,22LL},
-{(u8*)ex_c_str_577,11LL},
-{(u8*)ex_c_str_578,39LL},
-{(u8*)ex_c_str_579,38LL},
-{(u8*)ex_c_str_580,14LL},
-{(u8*)ex_c_str_581,41LL},
-{(u8*)ex_c_str_582,40LL},
+{(u8*)ex_c_str_558,3LL},
+{(u8*)ex_c_str_559,4LL},
+{(u8*)ex_c_str_560,4LL},
+{(u8*)ex_c_str_561,25LL},
+{(u8*)ex_c_str_562,16LL},
+{(u8*)ex_c_str_563,2LL},
+{(u8*)ex_c_str_564,5LL},
+{(u8*)ex_c_str_565,4LL},
+{(u8*)ex_c_str_566,19LL},
+{(u8*)ex_c_str_567,34LL},
+{(u8*)ex_c_str_568,16LL},
+{(u8*)ex_c_str_569,14LL},
+{(u8*)ex_c_str_570,31LL},
+{(u8*)ex_c_str_571,19LL},
+{(u8*)ex_c_str_572,19LL},
+{(u8*)ex_c_str_573,26LL},
+{(u8*)ex_c_str_574,28LL},
+{(u8*)ex_c_str_575,25LL},
+{(u8*)ex_c_str_576,42LL},
+{(u8*)ex_c_str_577,26LL},
+{(u8*)ex_c_str_578,22LL},
+{(u8*)ex_c_str_579,11LL},
+{(u8*)ex_c_str_580,39LL},
+{(u8*)ex_c_str_581,38LL},
+{(u8*)ex_c_str_582,14LL},
 {(u8*)ex_c_str_583,41LL},
-{(u8*)ex_c_str_584,19LL},
-{(u8*)ex_c_str_585,6LL},
-{(u8*)ex_c_str_586,54LL},
-{(u8*)ex_c_str_587,35LL},
-{(u8*)ex_c_str_588,6LL},
-{(u8*)ex_c_str_589,30LL},
-{(u8*)ex_c_str_590,4LL},
-{(u8*)ex_c_str_591,6LL},
-{(u8*)ex_c_str_592,25LL},
-{(u8*)ex_c_str_593,7LL},
-{(u8*)ex_c_str_594,11LL},
-{(u8*)ex_c_str_595,13LL},
-{(u8*)ex_c_str_596,5LL},
-{(u8*)ex_c_str_597,15LL},
-{(u8*)ex_c_str_598,24LL},
-{(u8*)ex_c_str_599,36LL},
-{(u8*)ex_c_str_600,33LL},
-{(u8*)ex_c_str_601,16LL},
-{(u8*)ex_c_str_602,27LL},
+{(u8*)ex_c_str_584,40LL},
+{(u8*)ex_c_str_585,41LL},
+{(u8*)ex_c_str_586,19LL},
+{(u8*)ex_c_str_587,6LL},
+{(u8*)ex_c_str_588,54LL},
+{(u8*)ex_c_str_589,35LL},
+{(u8*)ex_c_str_590,6LL},
+{(u8*)ex_c_str_591,30LL},
+{(u8*)ex_c_str_592,4LL},
+{(u8*)ex_c_str_593,6LL},
+{(u8*)ex_c_str_594,25LL},
+{(u8*)ex_c_str_595,7LL},
+{(u8*)ex_c_str_596,11LL},
+{(u8*)ex_c_str_597,13LL},
+{(u8*)ex_c_str_598,5LL},
+{(u8*)ex_c_str_599,15LL},
+{(u8*)ex_c_str_600,24LL},
+{(u8*)ex_c_str_601,36LL},
+{(u8*)ex_c_str_602,33LL},
 {(u8*)ex_c_str_603,16LL},
-{(u8*)ex_c_str_604,25LL},
-{(u8*)ex_c_str_605,24LL},
-{(u8*)ex_c_str_606,34LL},
-{(u8*)ex_c_str_607,39LL},
-{(u8*)ex_c_str_608,24LL},
-{(u8*)ex_c_str_609,22LL},
-{(u8*)ex_c_str_610,26LL},
-{(u8*)ex_c_str_611,26LL},
-{(u8*)ex_c_str_612,25LL},
-{(u8*)ex_c_str_613,29LL},
+{(u8*)ex_c_str_604,27LL},
+{(u8*)ex_c_str_605,16LL},
+{(u8*)ex_c_str_606,25LL},
+{(u8*)ex_c_str_607,24LL},
+{(u8*)ex_c_str_608,34LL},
+{(u8*)ex_c_str_609,39LL},
+{(u8*)ex_c_str_610,24LL},
+{(u8*)ex_c_str_611,22LL},
+{(u8*)ex_c_str_612,26LL},
+{(u8*)ex_c_str_613,26LL},
 {(u8*)ex_c_str_614,25LL},
-{(u8*)ex_c_str_615,20LL},
-{(u8*)ex_c_str_616,21LL},
-{(u8*)ex_c_str_617,22LL},
-{(u8*)ex_c_str_618,22LL},
-{(u8*)ex_c_str_619,23LL},
-{(u8*)ex_c_str_620,29LL},
-{(u8*)ex_c_str_621,25LL},
-{(u8*)ex_c_str_622,27LL},
-{(u8*)ex_c_str_623,34LL},
+{(u8*)ex_c_str_615,29LL},
+{(u8*)ex_c_str_616,25LL},
+{(u8*)ex_c_str_617,20LL},
+{(u8*)ex_c_str_618,21LL},
+{(u8*)ex_c_str_619,22LL},
+{(u8*)ex_c_str_620,22LL},
+{(u8*)ex_c_str_621,23LL},
+{(u8*)ex_c_str_622,29LL},
+{(u8*)ex_c_str_623,25LL},
 {(u8*)ex_c_str_624,27LL},
-{(u8*)ex_c_str_625,26LL},
+{(u8*)ex_c_str_625,34LL},
 {(u8*)ex_c_str_626,27LL},
-{(u8*)ex_c_str_627,31LL},
-{(u8*)ex_c_str_628,25LL},
-{(u8*)ex_c_str_629,27LL},
+{(u8*)ex_c_str_627,26LL},
+{(u8*)ex_c_str_628,27LL},
+{(u8*)ex_c_str_629,31LL},
 {(u8*)ex_c_str_630,25LL},
-{(u8*)ex_c_str_631,25LL},
-{(u8*)ex_c_str_632,46LL},
-{(u8*)ex_c_str_633,35LL},
-{(u8*)ex_c_str_634,34LL},
-{(u8*)ex_c_str_635,32LL},
-{(u8*)ex_c_str_636,25LL},
-{(u8*)ex_c_str_637,36LL},
-{(u8*)ex_c_str_638,35LL},
-{(u8*)ex_c_str_639,23LL},
-{(u8*)ex_c_str_640,37LL},
-{(u8*)ex_c_str_641,35LL},
-{(u8*)ex_c_str_642,29LL},
-{(u8*)ex_c_str_643,38LL},
-{(u8*)ex_c_str_644,39LL},
-{(u8*)ex_c_str_645,32LL},
-{(u8*)ex_c_str_646,27LL},
-{(u8*)ex_c_str_647,80LL},
-{(u8*)ex_c_str_648,26LL},
-{(u8*)ex_c_str_649,32LL},
-{(u8*)ex_c_str_650,24LL},
-{(u8*)ex_c_str_651,47LL},
-{(u8*)ex_c_str_652,26LL},
-{(u8*)ex_c_str_653,27LL},
-{(u8*)ex_c_str_654,34LL},
-{(u8*)ex_c_str_655,28LL},
-{(u8*)ex_c_str_656,30LL},
-{(u8*)ex_c_str_657,20LL},
+{(u8*)ex_c_str_631,27LL},
+{(u8*)ex_c_str_632,25LL},
+{(u8*)ex_c_str_633,25LL},
+{(u8*)ex_c_str_634,46LL},
+{(u8*)ex_c_str_635,35LL},
+{(u8*)ex_c_str_636,34LL},
+{(u8*)ex_c_str_637,32LL},
+{(u8*)ex_c_str_638,25LL},
+{(u8*)ex_c_str_639,36LL},
+{(u8*)ex_c_str_640,35LL},
+{(u8*)ex_c_str_641,23LL},
+{(u8*)ex_c_str_642,37LL},
+{(u8*)ex_c_str_643,35LL},
+{(u8*)ex_c_str_644,29LL},
+{(u8*)ex_c_str_645,38LL},
+{(u8*)ex_c_str_646,39LL},
+{(u8*)ex_c_str_647,32LL},
+{(u8*)ex_c_str_648,27LL},
+{(u8*)ex_c_str_649,80LL},
+{(u8*)ex_c_str_650,26LL},
+{(u8*)ex_c_str_651,32LL},
+{(u8*)ex_c_str_652,24LL},
+{(u8*)ex_c_str_653,47LL},
+{(u8*)ex_c_str_654,26LL},
+{(u8*)ex_c_str_655,27LL},
+{(u8*)ex_c_str_656,34LL},
+{(u8*)ex_c_str_657,28LL},
 {(u8*)ex_c_str_658,30LL},
-{(u8*)ex_c_str_659,28LL},
-{(u8*)ex_c_str_660,27LL},
-{(u8*)ex_c_str_661,26LL},
+{(u8*)ex_c_str_659,20LL},
+{(u8*)ex_c_str_660,30LL},
+{(u8*)ex_c_str_661,28LL},
 {(u8*)ex_c_str_662,27LL},
 {(u8*)ex_c_str_663,26LL},
-{(u8*)ex_c_str_664,29LL},
-{(u8*)ex_c_str_665,27LL},
-{(u8*)ex_c_str_666,3LL},
-{(u8*)ex_c_str_667,5LL},
-{(u8*)ex_c_str_668,9LL},
-{(u8*)ex_c_str_669,11LL},
-{(u8*)ex_c_str_670,10LL},
-{(u8*)ex_c_str_671,10LL},
-{(u8*)ex_c_str_672,11LL},
-{(u8*)ex_c_str_673,12LL},
-{(u8*)ex_c_str_674,10LL},
-{(u8*)ex_c_str_675,6LL},
+{(u8*)ex_c_str_664,27LL},
+{(u8*)ex_c_str_665,26LL},
+{(u8*)ex_c_str_666,29LL},
+{(u8*)ex_c_str_667,27LL},
+{(u8*)ex_c_str_668,3LL},
+{(u8*)ex_c_str_669,5LL},
+{(u8*)ex_c_str_670,9LL},
+{(u8*)ex_c_str_671,11LL},
+{(u8*)ex_c_str_672,10LL},
+{(u8*)ex_c_str_673,10LL},
+{(u8*)ex_c_str_674,11LL},
+{(u8*)ex_c_str_675,12LL},
 {(u8*)ex_c_str_676,10LL},
-{(u8*)ex_c_str_677,9LL},
+{(u8*)ex_c_str_677,6LL},
 {(u8*)ex_c_str_678,10LL},
 {(u8*)ex_c_str_679,9LL},
-{(u8*)ex_c_str_680,4LL},
-{(u8*)ex_c_str_681,5LL},
-{(u8*)ex_c_str_682,7LL},
-{(u8*)ex_c_str_683,7LL},
-{(u8*)ex_c_str_684,6LL},
-{(u8*)ex_c_str_685,3LL},
-{(u8*)ex_c_str_686,3LL},
+{(u8*)ex_c_str_680,10LL},
+{(u8*)ex_c_str_681,9LL},
+{(u8*)ex_c_str_682,4LL},
+{(u8*)ex_c_str_683,5LL},
+{(u8*)ex_c_str_684,7LL},
+{(u8*)ex_c_str_685,7LL},
+{(u8*)ex_c_str_686,6LL},
 {(u8*)ex_c_str_687,3LL},
 {(u8*)ex_c_str_688,3LL},
 {(u8*)ex_c_str_689,3LL},
 {(u8*)ex_c_str_690,3LL},
 {(u8*)ex_c_str_691,3LL},
-{(u8*)ex_c_str_692,7LL},
-{(u8*)ex_c_str_693,6LL},
+{(u8*)ex_c_str_692,3LL},
+{(u8*)ex_c_str_693,3LL},
 {(u8*)ex_c_str_694,7LL},
-{(u8*)ex_c_str_695,7LL},
-{(u8*)ex_c_str_696,3LL},
-{(u8*)ex_c_str_697,3LL},
-{(u8*)ex_c_str_698,2LL},
-{(u8*)ex_c_str_699,2LL},
+{(u8*)ex_c_str_695,6LL},
+{(u8*)ex_c_str_696,7LL},
+{(u8*)ex_c_str_697,7LL},
+{(u8*)ex_c_str_698,3LL},
+{(u8*)ex_c_str_699,3LL},
 {(u8*)ex_c_str_700,2LL},
 {(u8*)ex_c_str_701,2LL},
 {(u8*)ex_c_str_702,2LL},
 {(u8*)ex_c_str_703,2LL},
-{(u8*)ex_c_str_704,4LL},
-{(u8*)ex_c_str_705,6LL},
-{(u8*)ex_c_str_706,12LL},
-{(u8*)ex_c_str_707,10LL},
-{(u8*)ex_c_str_708,9LL},
-{(u8*)ex_c_str_709,9LL},
+{(u8*)ex_c_str_704,2LL},
+{(u8*)ex_c_str_705,2LL},
+{(u8*)ex_c_str_706,4LL},
+{(u8*)ex_c_str_707,6LL},
+{(u8*)ex_c_str_708,12LL},
+{(u8*)ex_c_str_709,10LL},
 {(u8*)ex_c_str_710,9LL},
-{(u8*)ex_c_str_711,8LL},
-{(u8*)ex_c_str_712,4LL},
-{(u8*)ex_c_str_713,13LL},
-{(u8*)ex_c_str_714,5LL},
-{(u8*)ex_c_str_715,2LL},
-{(u8*)ex_c_str_716,4LL},
-{(u8*)ex_c_str_717,5LL},
-{(u8*)ex_c_str_718,13LL},
-{(u8*)ex_c_str_719,11LL},
-{(u8*)ex_c_str_720,5LL},
-{(u8*)ex_c_str_721,8LL},
-{(u8*)ex_c_str_722,6LL},
-{(u8*)ex_c_str_723,2LL},
-{(u8*)ex_c_str_724,2LL},
-{(u8*)ex_c_str_725,10LL},
-{(u8*)ex_c_str_726,3LL},
-{(u8*)ex_c_str_727,2LL},
+{(u8*)ex_c_str_711,9LL},
+{(u8*)ex_c_str_712,9LL},
+{(u8*)ex_c_str_713,8LL},
+{(u8*)ex_c_str_714,4LL},
+{(u8*)ex_c_str_715,13LL},
+{(u8*)ex_c_str_716,5LL},
+{(u8*)ex_c_str_717,2LL},
+{(u8*)ex_c_str_718,4LL},
+{(u8*)ex_c_str_719,5LL},
+{(u8*)ex_c_str_720,13LL},
+{(u8*)ex_c_str_721,11LL},
+{(u8*)ex_c_str_722,5LL},
+{(u8*)ex_c_str_723,8LL},
+{(u8*)ex_c_str_724,6LL},
+{(u8*)ex_c_str_725,2LL},
+{(u8*)ex_c_str_726,2LL},
+{(u8*)ex_c_str_727,10LL},
 {(u8*)ex_c_str_728,3LL},
-{(u8*)ex_c_str_729,3LL},
-{(u8*)ex_c_str_730,4LL},
-{(u8*)ex_c_str_731,8LL},
-{(u8*)ex_c_str_732,3LL},
-{(u8*)ex_c_str_733,7LL},
-{(u8*)ex_c_str_734,27LL},
-{(u8*)ex_c_str_735,25LL},
-{(u8*)ex_c_str_736,30LL},
-{(u8*)ex_c_str_737,30LL},
-{(u8*)ex_c_str_738,32LL},
-{(u8*)ex_c_str_739,39LL},
-{(u8*)ex_c_str_740,22LL},
-{(u8*)ex_c_str_741,52LL},
-{(u8*)ex_c_str_742,51LL},
-{(u8*)ex_c_str_743,9LL},
-{(u8*)ex_c_str_744,6LL},
-{(u8*)ex_c_str_745,6LL},
-{(u8*)ex_c_str_746,8LL},
-{(u8*)ex_c_str_747,32LL},
-{(u8*)ex_c_str_748,6LL},
-{(u8*)ex_c_str_749,12LL},
-{(u8*)ex_c_str_750,15LL},
-{(u8*)ex_c_str_751,9LL},
-{(u8*)ex_c_str_752,10LL},
-{(u8*)ex_c_str_753,14LL},
-{(u8*)ex_c_str_754,14LL},
-{(u8*)ex_c_str_755,9LL},
-{(u8*)ex_c_str_756,8LL},
-{(u8*)ex_c_str_757,13LL},
-{(u8*)ex_c_str_758,12LL},
+{(u8*)ex_c_str_729,2LL},
+{(u8*)ex_c_str_730,3LL},
+{(u8*)ex_c_str_731,3LL},
+{(u8*)ex_c_str_732,4LL},
+{(u8*)ex_c_str_733,8LL},
+{(u8*)ex_c_str_734,3LL},
+{(u8*)ex_c_str_735,7LL},
+{(u8*)ex_c_str_736,27LL},
+{(u8*)ex_c_str_737,25LL},
+{(u8*)ex_c_str_738,30LL},
+{(u8*)ex_c_str_739,30LL},
+{(u8*)ex_c_str_740,32LL},
+{(u8*)ex_c_str_741,39LL},
+{(u8*)ex_c_str_742,22LL},
+{(u8*)ex_c_str_743,52LL},
+{(u8*)ex_c_str_744,51LL},
+{(u8*)ex_c_str_745,9LL},
+{(u8*)ex_c_str_746,6LL},
+{(u8*)ex_c_str_747,6LL},
+{(u8*)ex_c_str_748,8LL},
+{(u8*)ex_c_str_749,32LL},
+{(u8*)ex_c_str_750,6LL},
+{(u8*)ex_c_str_751,12LL},
+{(u8*)ex_c_str_752,15LL},
+{(u8*)ex_c_str_753,9LL},
+{(u8*)ex_c_str_754,10LL},
+{(u8*)ex_c_str_755,14LL},
+{(u8*)ex_c_str_756,14LL},
+{(u8*)ex_c_str_757,9LL},
+{(u8*)ex_c_str_758,8LL},
 {(u8*)ex_c_str_759,13LL},
-{(u8*)ex_c_str_760,35LL},
-{(u8*)ex_c_str_761,71LL},
-{(u8*)ex_c_str_762,52LL},
-{(u8*)ex_c_str_763,10LL},
-{(u8*)ex_c_str_764,22LL},
-{(u8*)ex_c_str_765,30LL},
-{(u8*)ex_c_str_766,10LL},
-{(u8*)ex_c_str_767,10LL},
-{(u8*)ex_c_str_768,4LL},
-{(u8*)ex_c_str_769,4LL},
-{(u8*)ex_c_str_770,63LL},
-{(u8*)ex_c_str_771,80LL},
-{(u8*)ex_c_str_772,72LL},
-{(u8*)ex_c_str_773,1LL},
-{(u8*)ex_c_str_774,3LL},
-{(u8*)ex_c_str_775,3LL},
-{(u8*)ex_c_str_776,5LL},
-{(u8*)ex_c_str_777,4LL},
-{(u8*)ex_c_str_778,4LL},
+{(u8*)ex_c_str_760,12LL},
+{(u8*)ex_c_str_761,13LL},
+{(u8*)ex_c_str_762,35LL},
+{(u8*)ex_c_str_763,71LL},
+{(u8*)ex_c_str_764,52LL},
+{(u8*)ex_c_str_765,10LL},
+{(u8*)ex_c_str_766,22LL},
+{(u8*)ex_c_str_767,30LL},
+{(u8*)ex_c_str_768,10LL},
+{(u8*)ex_c_str_769,10LL},
+{(u8*)ex_c_str_770,4LL},
+{(u8*)ex_c_str_771,4LL},
+{(u8*)ex_c_str_772,63LL},
+{(u8*)ex_c_str_773,80LL},
+{(u8*)ex_c_str_774,72LL},
+{(u8*)ex_c_str_775,1LL},
+{(u8*)ex_c_str_776,3LL},
+{(u8*)ex_c_str_777,3LL},
+{(u8*)ex_c_str_778,5LL},
 {(u8*)ex_c_str_779,4LL},
-{(u8*)ex_c_str_780,9LL},
-{(u8*)ex_c_str_781,5LL},
-{(u8*)ex_c_str_782,3LL},
-{(u8*)ex_c_str_783,3LL},
-{(u8*)ex_c_str_784,19LL},
-{(u8*)ex_c_str_785,16LL},
-{(u8*)ex_c_str_786,18LL},
-{(u8*)ex_c_str_787,11LL},
-{(u8*)ex_c_str_788,60LL},
-{(u8*)ex_c_str_789,8LL},
-{(u8*)ex_c_str_790,47LL},
+{(u8*)ex_c_str_780,4LL},
+{(u8*)ex_c_str_781,4LL},
+{(u8*)ex_c_str_782,9LL},
+{(u8*)ex_c_str_783,5LL},
+{(u8*)ex_c_str_784,3LL},
+{(u8*)ex_c_str_785,3LL},
+{(u8*)ex_c_str_786,19LL},
+{(u8*)ex_c_str_787,16LL},
+{(u8*)ex_c_str_788,18LL},
+{(u8*)ex_c_str_789,11LL},
+{(u8*)ex_c_str_790,60LL},
 {(u8*)ex_c_str_791,8LL},
-{(u8*)ex_c_str_792,53LL},
-{(u8*)ex_c_str_793,10LL},
-{(u8*)ex_c_str_794,50LL},
-{(u8*)ex_c_str_795,62LL},
-{(u8*)ex_c_str_796,24LL},
-{(u8*)ex_c_str_797,16LL},
-{(u8*)ex_c_str_798,23LL},
-{(u8*)ex_c_str_799,5LL},
-{(u8*)ex_c_str_800,3LL},
-{(u8*)ex_c_str_801,2LL},
+{(u8*)ex_c_str_792,47LL},
+{(u8*)ex_c_str_793,8LL},
+{(u8*)ex_c_str_794,53LL},
+{(u8*)ex_c_str_795,10LL},
+{(u8*)ex_c_str_796,50LL},
+{(u8*)ex_c_str_797,62LL},
+{(u8*)ex_c_str_798,24LL},
+{(u8*)ex_c_str_799,16LL},
+{(u8*)ex_c_str_800,23LL},
+{(u8*)ex_c_str_801,5LL},
 {(u8*)ex_c_str_802,3LL},
 {(u8*)ex_c_str_803,2LL},
-{(u8*)ex_c_str_804,2LL},
-{(u8*)ex_c_str_805,5LL},
+{(u8*)ex_c_str_804,3LL},
+{(u8*)ex_c_str_805,2LL},
 {(u8*)ex_c_str_806,2LL},
 {(u8*)ex_c_str_807,5LL},
 {(u8*)ex_c_str_808,2LL},
 {(u8*)ex_c_str_809,5LL},
 {(u8*)ex_c_str_810,2LL},
-{(u8*)ex_c_str_811,3LL},
+{(u8*)ex_c_str_811,5LL},
 {(u8*)ex_c_str_812,2LL},
 {(u8*)ex_c_str_813,3LL},
-{(u8*)ex_c_str_814,3LL},
+{(u8*)ex_c_str_814,2LL},
 {(u8*)ex_c_str_815,3LL},
-{(u8*)ex_c_str_816,4LL},
-{(u8*)ex_c_str_817,7LL},
-{(u8*)ex_c_str_818,3LL},
-{(u8*)ex_c_str_819,4LL},
-{(u8*)ex_c_str_820,2LL},
-{(u8*)ex_c_str_821,6LL},
+{(u8*)ex_c_str_816,3LL},
+{(u8*)ex_c_str_817,3LL},
+{(u8*)ex_c_str_818,4LL},
+{(u8*)ex_c_str_819,7LL},
+{(u8*)ex_c_str_820,3LL},
+{(u8*)ex_c_str_821,4LL},
 {(u8*)ex_c_str_822,2LL},
-{(u8*)ex_c_str_823,5LL},
-{(u8*)ex_c_str_824,4LL},
-{(u8*)ex_c_str_825,4LL},
-{(u8*)ex_c_str_826,2LL},
-{(u8*)ex_c_str_827,3LL},
+{(u8*)ex_c_str_823,6LL},
+{(u8*)ex_c_str_824,2LL},
+{(u8*)ex_c_str_825,5LL},
+{(u8*)ex_c_str_826,4LL},
+{(u8*)ex_c_str_827,4LL},
 {(u8*)ex_c_str_828,2LL},
-{(u8*)ex_c_str_829,4LL},
-{(u8*)ex_c_str_830,3LL},
+{(u8*)ex_c_str_829,3LL},
+{(u8*)ex_c_str_830,2LL},
 {(u8*)ex_c_str_831,4LL},
-{(u8*)ex_c_str_832,7LL},
-{(u8*)ex_c_str_833,2LL},
-{(u8*)ex_c_str_834,4LL},
-{(u8*)ex_c_str_835,4LL},
-{(u8*)ex_c_str_836,3LL},
-{(u8*)ex_c_str_837,42LL},
-{(u8*)ex_c_str_838,5LL},
-{(u8*)ex_c_str_839,4LL},
-{(u8*)ex_c_str_840,4LL},
-{(u8*)ex_c_str_841,3LL},
-{(u8*)ex_c_str_842,9LL},
+{(u8*)ex_c_str_832,3LL},
+{(u8*)ex_c_str_833,4LL},
+{(u8*)ex_c_str_834,7LL},
+{(u8*)ex_c_str_835,2LL},
+{(u8*)ex_c_str_836,4LL},
+{(u8*)ex_c_str_837,4LL},
+{(u8*)ex_c_str_838,3LL},
+{(u8*)ex_c_str_839,42LL},
+{(u8*)ex_c_str_840,5LL},
+{(u8*)ex_c_str_841,4LL},
+{(u8*)ex_c_str_842,4LL},
 {(u8*)ex_c_str_843,3LL},
-{(u8*)ex_c_str_844,8LL},
-{(u8*)ex_c_str_845,25LL},
-{(u8*)ex_c_str_846,24LL},
-{(u8*)ex_c_str_847,79LL},
-{(u8*)ex_c_str_848,54LL},
-{(u8*)ex_c_str_849,43LL},
-{(u8*)ex_c_str_850,72LL},
-{(u8*)ex_c_str_851,51LL},
-{(u8*)ex_c_str_852,37LL},
-{(u8*)ex_c_str_853,45LL},
-{(u8*)ex_c_str_854,41LL},
-{(u8*)ex_c_str_855,52LL},
+{(u8*)ex_c_str_844,9LL},
+{(u8*)ex_c_str_845,3LL},
+{(u8*)ex_c_str_846,8LL},
+{(u8*)ex_c_str_847,25LL},
+{(u8*)ex_c_str_848,24LL},
+{(u8*)ex_c_str_849,79LL},
+{(u8*)ex_c_str_850,54LL},
+{(u8*)ex_c_str_851,43LL},
+{(u8*)ex_c_str_852,72LL},
+{(u8*)ex_c_str_853,51LL},
+{(u8*)ex_c_str_854,37LL},
+{(u8*)ex_c_str_855,45LL},
 {(u8*)ex_c_str_856,41LL},
-{(u8*)ex_c_str_857,46LL},
-{(u8*)ex_c_str_858,44LL},
-{(u8*)ex_c_str_859,9LL},
-{(u8*)ex_c_str_860,4LL},
+{(u8*)ex_c_str_857,52LL},
+{(u8*)ex_c_str_858,41LL},
+{(u8*)ex_c_str_859,46LL},
+{(u8*)ex_c_str_860,44LL},
 {(u8*)ex_c_str_861,9LL},
-{(u8*)ex_c_str_862,20LL},
-{(u8*)ex_c_str_863,24LL},
-{(u8*)ex_c_str_864,15LL},
-{(u8*)ex_c_str_865,17LL},
+{(u8*)ex_c_str_862,4LL},
+{(u8*)ex_c_str_863,9LL},
+{(u8*)ex_c_str_864,20LL},
+{(u8*)ex_c_str_865,24LL},
 {(u8*)ex_c_str_866,15LL},
-{(u8*)ex_c_str_867,50LL},
-{(u8*)ex_c_str_868,45LL},
-{(u8*)ex_c_str_869,20LL},
-{(u8*)ex_c_str_870,21LL},
-{(u8*)ex_c_str_871,36LL},
-{(u8*)ex_c_str_872,45LL},
-{(u8*)ex_c_str_873,34LL},
-{(u8*)ex_c_str_874,33LL},
-{(u8*)ex_c_str_875,15LL},
-{(u8*)ex_c_str_876,26LL},
-{(u8*)ex_c_str_877,63LL},
-{(u8*)ex_c_str_878,75LL},
-{(u8*)ex_c_str_879,38LL},
-{(u8*)ex_c_str_880,37LL},
-{(u8*)ex_c_str_881,16LL},
-{(u8*)ex_c_str_882,55LL},
-{(u8*)ex_c_str_883,14LL},
-{(u8*)ex_c_str_884,58LL},
-{(u8*)ex_c_str_885,29LL},
-{(u8*)ex_c_str_886,37LL},
-{(u8*)ex_c_str_887,72LL},
-{(u8*)ex_c_str_888,32LL},
-{(u8*)ex_c_str_889,49LL},
-{(u8*)ex_c_str_890,25LL},
-{(u8*)ex_c_str_891,59LL},
-{(u8*)ex_c_str_892,39LL},
-{(u8*)ex_c_str_893,47LL},
-{(u8*)ex_c_str_894,51LL},
-{(u8*)ex_c_str_895,34LL},
-{(u8*)ex_c_str_896,36LL},
-{(u8*)ex_c_str_897,43LL},
-{(u8*)ex_c_str_898,46LL},
-{(u8*)ex_c_str_899,26LL},
-{(u8*)ex_c_str_900,58LL},
-{(u8*)ex_c_str_901,39LL},
-{(u8*)ex_c_str_902,35LL},
-{(u8*)ex_c_str_903,35LL},
-{(u8*)ex_c_str_904,34LL},
-{(u8*)ex_c_str_905,44LL},
-{(u8*)ex_c_str_906,29LL},
-{(u8*)ex_c_str_907,43LL},
-{(u8*)ex_c_str_908,39LL},
-{(u8*)ex_c_str_909,59LL},
-{(u8*)ex_c_str_910,59LL},
-{(u8*)ex_c_str_911,42LL},
-{(u8*)ex_c_str_912,37LL},
-{(u8*)ex_c_str_913,54LL},
-{(u8*)ex_c_str_914,43LL},
-{(u8*)ex_c_str_915,41LL},
-{(u8*)ex_c_str_916,34LL},
-{(u8*)ex_c_str_917,54LL},
-{(u8*)ex_c_str_918,53LL},
-{(u8*)ex_c_str_919,50LL},
-{(u8*)ex_c_str_920,39LL},
-{(u8*)ex_c_str_921,47LL},
+{(u8*)ex_c_str_867,17LL},
+{(u8*)ex_c_str_868,15LL},
+{(u8*)ex_c_str_869,50LL},
+{(u8*)ex_c_str_870,45LL},
+{(u8*)ex_c_str_871,20LL},
+{(u8*)ex_c_str_872,21LL},
+{(u8*)ex_c_str_873,36LL},
+{(u8*)ex_c_str_874,45LL},
+{(u8*)ex_c_str_875,34LL},
+{(u8*)ex_c_str_876,33LL},
+{(u8*)ex_c_str_877,15LL},
+{(u8*)ex_c_str_878,26LL},
+{(u8*)ex_c_str_879,63LL},
+{(u8*)ex_c_str_880,75LL},
+{(u8*)ex_c_str_881,38LL},
+{(u8*)ex_c_str_882,37LL},
+{(u8*)ex_c_str_883,16LL},
+{(u8*)ex_c_str_884,55LL},
+{(u8*)ex_c_str_885,14LL},
+{(u8*)ex_c_str_886,58LL},
+{(u8*)ex_c_str_887,29LL},
+{(u8*)ex_c_str_888,37LL},
+{(u8*)ex_c_str_889,72LL},
+{(u8*)ex_c_str_890,32LL},
+{(u8*)ex_c_str_891,49LL},
+{(u8*)ex_c_str_892,25LL},
+{(u8*)ex_c_str_893,59LL},
+{(u8*)ex_c_str_894,39LL},
+{(u8*)ex_c_str_895,47LL},
+{(u8*)ex_c_str_896,51LL},
+{(u8*)ex_c_str_897,34LL},
+{(u8*)ex_c_str_898,36LL},
+{(u8*)ex_c_str_899,43LL},
+{(u8*)ex_c_str_900,46LL},
+{(u8*)ex_c_str_901,26LL},
+{(u8*)ex_c_str_902,58LL},
+{(u8*)ex_c_str_903,39LL},
+{(u8*)ex_c_str_904,35LL},
+{(u8*)ex_c_str_905,35LL},
+{(u8*)ex_c_str_906,34LL},
+{(u8*)ex_c_str_907,44LL},
+{(u8*)ex_c_str_908,29LL},
+{(u8*)ex_c_str_909,43LL},
+{(u8*)ex_c_str_910,39LL},
+{(u8*)ex_c_str_911,59LL},
+{(u8*)ex_c_str_912,59LL},
+{(u8*)ex_c_str_913,42LL},
+{(u8*)ex_c_str_914,37LL},
+{(u8*)ex_c_str_915,54LL},
+{(u8*)ex_c_str_916,43LL},
+{(u8*)ex_c_str_917,41LL},
+{(u8*)ex_c_str_918,34LL},
+{(u8*)ex_c_str_919,54LL},
+{(u8*)ex_c_str_920,53LL},
+{(u8*)ex_c_str_921,50LL},
 {(u8*)ex_c_str_922,39LL},
-{(u8*)ex_c_str_923,49LL},
-{(u8*)ex_c_str_924,52LL},
-{(u8*)ex_c_str_925,29LL},
-{(u8*)ex_c_str_926,54LL},
-{(u8*)ex_c_str_927,51LL},
-{(u8*)ex_c_str_928,52LL},
-{(u8*)ex_c_str_929,20LL},
-{(u8*)ex_c_str_930,65LL},
-{(u8*)ex_c_str_931,54LL},
-{(u8*)ex_c_str_932,36LL},
-{(u8*)ex_c_str_933,5LL},
-{(u8*)ex_c_str_934,43LL},
-{(u8*)ex_c_str_935,32LL},
-{(u8*)ex_c_str_936,52LL},
-{(u8*)ex_c_str_937,47LL},
-{(u8*)ex_c_str_938,48LL},
-{(u8*)ex_c_str_939,14LL},
-{(u8*)ex_c_str_940,6LL},
-{(u8*)ex_c_str_941,27LL},
-{(u8*)ex_c_str_942,28LL},
-{(u8*)ex_c_str_943,21LL},
-{(u8*)ex_c_str_944,11LL},
-{(u8*)ex_c_str_945,37LL},
-{(u8*)ex_c_str_946,28LL},
-{(u8*)ex_c_str_947,15LL},
-{(u8*)ex_c_str_948,4LL},
-{(u8*)ex_c_str_949,14LL},
-{(u8*)ex_c_str_950,17LL},
-{(u8*)ex_c_str_951,36LL},
-{(u8*)ex_c_str_952,20LL},
-{(u8*)ex_c_str_953,24LL},
-{(u8*)ex_c_str_954,35LL},
-{(u8*)ex_c_str_955,34LL},
-{(u8*)ex_c_str_956,39LL},
-{(u8*)ex_c_str_957,6LL},
-{(u8*)ex_c_str_958,17LL},
-{(u8*)ex_c_str_959,28LL},
-{(u8*)ex_c_str_960,56LL},
-{(u8*)ex_c_str_961,48LL},
-{(u8*)ex_c_str_962,55LL},
-{(u8*)ex_c_str_963,38LL},
-{(u8*)ex_c_str_964,50LL},
-{(u8*)ex_c_str_965,22LL},
-{(u8*)ex_c_str_966,58LL},
-{(u8*)ex_c_str_967,47LL},
-{(u8*)ex_c_str_968,85LL},
-{(u8*)ex_c_str_969,48LL},
-{(u8*)ex_c_str_970,47LL},
-{(u8*)ex_c_str_971,55LL},
-{(u8*)ex_c_str_972,50LL},
-{(u8*)ex_c_str_973,47LL},
-{(u8*)ex_c_str_974,19LL},
-{(u8*)ex_c_str_975,6LL},
-{(u8*)ex_c_str_976,44LL},
-{(u8*)ex_c_str_977,41LL},
-{(u8*)ex_c_str_978,48LL},
-{(u8*)ex_c_str_979,48LL},
-{(u8*)ex_c_str_980,59LL},
-{(u8*)ex_c_str_981,56LL},
-{(u8*)ex_c_str_982,22LL},
-{(u8*)ex_c_str_983,6LL},
-{(u8*)ex_c_str_984,6LL},
-{(u8*)ex_c_str_985,7LL},
-{(u8*)ex_c_str_986,40LL},
-{(u8*)ex_c_str_987,57LL},
-{(u8*)ex_c_str_988,62LL},
-{(u8*)ex_c_str_989,46LL},
-{(u8*)ex_c_str_990,28LL},
-{(u8*)ex_c_str_991,61LL},
-{(u8*)ex_c_str_992,32LL},
-{(u8*)ex_c_str_993,14LL},
-{(u8*)ex_c_str_994,30LL},
-{(u8*)ex_c_str_995,33LL},
-{(u8*)ex_c_str_996,31LL},
-{(u8*)ex_c_str_997,30LL},
-{(u8*)ex_c_str_998,29LL},
-{(u8*)ex_c_str_999,58LL},
-{(u8*)ex_c_str_1000,31LL},
-{(u8*)ex_c_str_1001,32LL},
-{(u8*)ex_c_str_1002,48LL},
-{(u8*)ex_c_str_1003,48LL},
-{(u8*)ex_c_str_1004,28LL},
-{(u8*)ex_c_str_1005,29LL},
-{(u8*)ex_c_str_1006,29LL},
-{(u8*)ex_c_str_1007,16LL},
-{(u8*)ex_c_str_1008,45LL},
+{(u8*)ex_c_str_923,47LL},
+{(u8*)ex_c_str_924,39LL},
+{(u8*)ex_c_str_925,49LL},
+{(u8*)ex_c_str_926,52LL},
+{(u8*)ex_c_str_927,29LL},
+{(u8*)ex_c_str_928,54LL},
+{(u8*)ex_c_str_929,51LL},
+{(u8*)ex_c_str_930,52LL},
+{(u8*)ex_c_str_931,20LL},
+{(u8*)ex_c_str_932,65LL},
+{(u8*)ex_c_str_933,54LL},
+{(u8*)ex_c_str_934,36LL},
+{(u8*)ex_c_str_935,5LL},
+{(u8*)ex_c_str_936,43LL},
+{(u8*)ex_c_str_937,32LL},
+{(u8*)ex_c_str_938,52LL},
+{(u8*)ex_c_str_939,47LL},
+{(u8*)ex_c_str_940,48LL},
+{(u8*)ex_c_str_941,14LL},
+{(u8*)ex_c_str_942,6LL},
+{(u8*)ex_c_str_943,27LL},
+{(u8*)ex_c_str_944,28LL},
+{(u8*)ex_c_str_945,21LL},
+{(u8*)ex_c_str_946,11LL},
+{(u8*)ex_c_str_947,37LL},
+{(u8*)ex_c_str_948,28LL},
+{(u8*)ex_c_str_949,15LL},
+{(u8*)ex_c_str_950,4LL},
+{(u8*)ex_c_str_951,14LL},
+{(u8*)ex_c_str_952,17LL},
+{(u8*)ex_c_str_953,36LL},
+{(u8*)ex_c_str_954,20LL},
+{(u8*)ex_c_str_955,24LL},
+{(u8*)ex_c_str_956,35LL},
+{(u8*)ex_c_str_957,34LL},
+{(u8*)ex_c_str_958,39LL},
+{(u8*)ex_c_str_959,6LL},
+{(u8*)ex_c_str_960,17LL},
+{(u8*)ex_c_str_961,28LL},
+{(u8*)ex_c_str_962,56LL},
+{(u8*)ex_c_str_963,48LL},
+{(u8*)ex_c_str_964,55LL},
+{(u8*)ex_c_str_965,38LL},
+{(u8*)ex_c_str_966,50LL},
+{(u8*)ex_c_str_967,22LL},
+{(u8*)ex_c_str_968,58LL},
+{(u8*)ex_c_str_969,47LL},
+{(u8*)ex_c_str_970,85LL},
+{(u8*)ex_c_str_971,48LL},
+{(u8*)ex_c_str_972,47LL},
+{(u8*)ex_c_str_973,55LL},
+{(u8*)ex_c_str_974,50LL},
+{(u8*)ex_c_str_975,47LL},
+{(u8*)ex_c_str_976,19LL},
+{(u8*)ex_c_str_977,6LL},
+{(u8*)ex_c_str_978,44LL},
+{(u8*)ex_c_str_979,41LL},
+{(u8*)ex_c_str_980,48LL},
+{(u8*)ex_c_str_981,48LL},
+{(u8*)ex_c_str_982,59LL},
+{(u8*)ex_c_str_983,56LL},
+{(u8*)ex_c_str_984,22LL},
+{(u8*)ex_c_str_985,6LL},
+{(u8*)ex_c_str_986,6LL},
+{(u8*)ex_c_str_987,7LL},
+{(u8*)ex_c_str_988,40LL},
+{(u8*)ex_c_str_989,57LL},
+{(u8*)ex_c_str_990,62LL},
+{(u8*)ex_c_str_991,46LL},
+{(u8*)ex_c_str_992,28LL},
+{(u8*)ex_c_str_993,61LL},
+{(u8*)ex_c_str_994,32LL},
+{(u8*)ex_c_str_995,14LL},
+{(u8*)ex_c_str_996,30LL},
+{(u8*)ex_c_str_997,33LL},
+{(u8*)ex_c_str_998,31LL},
+{(u8*)ex_c_str_999,30LL},
+{(u8*)ex_c_str_1000,29LL},
+{(u8*)ex_c_str_1001,58LL},
+{(u8*)ex_c_str_1002,31LL},
+{(u8*)ex_c_str_1003,32LL},
+{(u8*)ex_c_str_1004,48LL},
+{(u8*)ex_c_str_1005,48LL},
+{(u8*)ex_c_str_1006,28LL},
+{(u8*)ex_c_str_1007,29LL},
+{(u8*)ex_c_str_1008,29LL},
 {(u8*)ex_c_str_1009,16LL},
-{(u8*)ex_c_str_1010,35LL},
-{(u8*)ex_c_str_1011,30LL},
-{(u8*)ex_c_str_1012,79LL},
-{(u8*)ex_c_str_1013,60LL},
-{(u8*)ex_c_str_1014,21LL},
-{(u8*)ex_c_str_1015,9LL},
-{(u8*)ex_c_str_1016,48LL},
-{(u8*)ex_c_str_1017,59LL},
-{(u8*)ex_c_str_1018,59LL},
-{(u8*)ex_c_str_1019,47LL},
-{(u8*)ex_c_str_1020,43LL},
-{(u8*)ex_c_str_1021,38LL},
-{(u8*)ex_c_str_1022,24LL},
-{(u8*)ex_c_str_1023,18LL},
-{(u8*)ex_c_str_1024,37LL},
-{(u8*)ex_c_str_1025,23LL},
-{(u8*)ex_c_str_1026,23LL},
-{(u8*)ex_c_str_1027,27LL},
-{(u8*)ex_c_str_1028,14LL},
-{(u8*)ex_c_str_1029,23LL},
-{(u8*)ex_c_str_1030,41LL},
-{(u8*)ex_c_str_1031,50LL},
-{(u8*)ex_c_str_1032,39LL},
-{(u8*)ex_c_str_1033,37LL},
-{(u8*)ex_c_str_1034,49LL},
-{(u8*)ex_c_str_1035,34LL},
-{(u8*)ex_c_str_1036,26LL},
-{(u8*)ex_c_str_1037,19LL},
-{(u8*)ex_c_str_1038,29LL},
-{(u8*)ex_c_str_1039,7LL},
-{(u8*)ex_c_str_1040,14LL},
-{(u8*)ex_c_str_1041,4LL},
-{(u8*)ex_c_str_1042,32LL},
-{(u8*)ex_c_str_1043,37LL},
-{(u8*)ex_c_str_1044,30LL},
-{(u8*)ex_c_str_1045,31LL},
-{(u8*)ex_c_str_1046,45LL},
-{(u8*)ex_c_str_1047,42LL},
-{(u8*)ex_c_str_1048,18LL},
-{(u8*)ex_c_str_1049,28LL},
-{(u8*)ex_c_str_1050,9LL},
-{(u8*)ex_c_str_1051,29LL},
-{(u8*)ex_c_str_1052,42LL},
-{(u8*)ex_c_str_1053,19LL},
-{(u8*)ex_c_str_1054,65LL},
-{(u8*)ex_c_str_1055,54LL},
-{(u8*)ex_c_str_1056,45LL},
-{(u8*)ex_c_str_1057,46LL},
-{(u8*)ex_c_str_1058,73LL},
-{(u8*)ex_c_str_1059,25LL},
-{(u8*)ex_c_str_1060,33LL},
-{(u8*)ex_c_str_1061,79LL},
-{(u8*)ex_c_str_1062,49LL},
-{(u8*)ex_c_str_1063,43LL},
-{(u8*)ex_c_str_1064,34LL},
-{(u8*)ex_c_str_1065,5LL},
-{(u8*)ex_c_str_1066,45LL},
-{(u8*)ex_c_str_1067,60LL},
-{(u8*)ex_c_str_1068,43LL},
-{(u8*)ex_c_str_1069,27LL},
-{(u8*)ex_c_str_1070,23LL},
-{(u8*)ex_c_str_1071,90LL},
-{(u8*)ex_c_str_1072,36LL},
-{(u8*)ex_c_str_1073,50LL},
-{(u8*)ex_c_str_1074,52LL},
-{(u8*)ex_c_str_1075,88LL},
-{(u8*)ex_c_str_1076,31LL},
-{(u8*)ex_c_str_1077,32LL},
-{(u8*)ex_c_str_1078,32LL},
-{(u8*)ex_c_str_1079,40LL},
-{(u8*)ex_c_str_1080,46LL},
-{(u8*)ex_c_str_1081,51LL},
-{(u8*)ex_c_str_1082,43LL},
-{(u8*)ex_c_str_1083,43LL},
-{(u8*)ex_c_str_1084,72LL},
-{(u8*)ex_c_str_1085,34LL},
-{(u8*)ex_c_str_1086,32LL},
-{(u8*)ex_c_str_1087,27LL},
+{(u8*)ex_c_str_1010,45LL},
+{(u8*)ex_c_str_1011,16LL},
+{(u8*)ex_c_str_1012,35LL},
+{(u8*)ex_c_str_1013,30LL},
+{(u8*)ex_c_str_1014,79LL},
+{(u8*)ex_c_str_1015,60LL},
+{(u8*)ex_c_str_1016,21LL},
+{(u8*)ex_c_str_1017,9LL},
+{(u8*)ex_c_str_1018,48LL},
+{(u8*)ex_c_str_1019,59LL},
+{(u8*)ex_c_str_1020,59LL},
+{(u8*)ex_c_str_1021,47LL},
+{(u8*)ex_c_str_1022,43LL},
+{(u8*)ex_c_str_1023,38LL},
+{(u8*)ex_c_str_1024,24LL},
+{(u8*)ex_c_str_1025,18LL},
+{(u8*)ex_c_str_1026,37LL},
+{(u8*)ex_c_str_1027,23LL},
+{(u8*)ex_c_str_1028,23LL},
+{(u8*)ex_c_str_1029,27LL},
+{(u8*)ex_c_str_1030,14LL},
+{(u8*)ex_c_str_1031,23LL},
+{(u8*)ex_c_str_1032,41LL},
+{(u8*)ex_c_str_1033,50LL},
+{(u8*)ex_c_str_1034,39LL},
+{(u8*)ex_c_str_1035,37LL},
+{(u8*)ex_c_str_1036,49LL},
+{(u8*)ex_c_str_1037,34LL},
+{(u8*)ex_c_str_1038,26LL},
+{(u8*)ex_c_str_1039,19LL},
+{(u8*)ex_c_str_1040,29LL},
+{(u8*)ex_c_str_1041,7LL},
+{(u8*)ex_c_str_1042,14LL},
+{(u8*)ex_c_str_1043,4LL},
+{(u8*)ex_c_str_1044,32LL},
+{(u8*)ex_c_str_1045,37LL},
+{(u8*)ex_c_str_1046,30LL},
+{(u8*)ex_c_str_1047,31LL},
+{(u8*)ex_c_str_1048,45LL},
+{(u8*)ex_c_str_1049,42LL},
+{(u8*)ex_c_str_1050,18LL},
+{(u8*)ex_c_str_1051,28LL},
+{(u8*)ex_c_str_1052,9LL},
+{(u8*)ex_c_str_1053,29LL},
+{(u8*)ex_c_str_1054,42LL},
+{(u8*)ex_c_str_1055,19LL},
+{(u8*)ex_c_str_1056,65LL},
+{(u8*)ex_c_str_1057,54LL},
+{(u8*)ex_c_str_1058,45LL},
+{(u8*)ex_c_str_1059,46LL},
+{(u8*)ex_c_str_1060,73LL},
+{(u8*)ex_c_str_1061,25LL},
+{(u8*)ex_c_str_1062,33LL},
+{(u8*)ex_c_str_1063,79LL},
+{(u8*)ex_c_str_1064,49LL},
+{(u8*)ex_c_str_1065,43LL},
+{(u8*)ex_c_str_1066,34LL},
+{(u8*)ex_c_str_1067,5LL},
+{(u8*)ex_c_str_1068,45LL},
+{(u8*)ex_c_str_1069,60LL},
+{(u8*)ex_c_str_1070,43LL},
+{(u8*)ex_c_str_1071,27LL},
+{(u8*)ex_c_str_1072,23LL},
+{(u8*)ex_c_str_1073,90LL},
+{(u8*)ex_c_str_1074,36LL},
+{(u8*)ex_c_str_1075,50LL},
+{(u8*)ex_c_str_1076,52LL},
+{(u8*)ex_c_str_1077,88LL},
+{(u8*)ex_c_str_1078,31LL},
+{(u8*)ex_c_str_1079,32LL},
+{(u8*)ex_c_str_1080,32LL},
+{(u8*)ex_c_str_1081,40LL},
+{(u8*)ex_c_str_1082,46LL},
+{(u8*)ex_c_str_1083,51LL},
+{(u8*)ex_c_str_1084,43LL},
+{(u8*)ex_c_str_1085,43LL},
+{(u8*)ex_c_str_1086,72LL},
+{(u8*)ex_c_str_1087,34LL},
 {(u8*)ex_c_str_1088,32LL},
 {(u8*)ex_c_str_1089,27LL},
-{(u8*)ex_c_str_1090,38LL},
-{(u8*)ex_c_str_1091,52LL},
-{(u8*)ex_c_str_1092,34LL},
-{(u8*)ex_c_str_1093,61LL},
-{(u8*)ex_c_str_1094,28LL},
-{(u8*)ex_c_str_1095,29LL},
-{(u8*)ex_c_str_1096,31LL},
-{(u8*)ex_c_str_1097,37LL},
-{(u8*)ex_c_str_1098,34LL},
-{(u8*)ex_c_str_1099,51LL},
-{(u8*)ex_c_str_1100,42LL},
-{(u8*)ex_c_str_1101,29LL},
-{(u8*)ex_c_str_1102,39LL},
-{(u8*)ex_c_str_1103,39LL},
-{(u8*)ex_c_str_1104,52LL},
-{(u8*)ex_c_str_1105,22LL},
-{(u8*)ex_c_str_1106,58LL},
-{(u8*)ex_c_str_1107,60LL},
-{(u8*)ex_c_str_1108,26LL},
-{(u8*)ex_c_str_1109,15LL},
-{(u8*)ex_c_str_1110,32LL},
-{(u8*)ex_c_str_1111,51LL},
-{(u8*)ex_c_str_1112,10LL},
-{(u8*)ex_c_str_1113,39LL},
-{(u8*)ex_c_str_1114,41LL},
-{(u8*)ex_c_str_1115,36LL},
-{(u8*)ex_c_str_1116,39LL},
-{(u8*)ex_c_str_1117,20LL},
-{(u8*)ex_c_str_1118,11LL},
-{(u8*)ex_c_str_1119,19LL},
-{(u8*)ex_c_str_1120,12LL},
-{(u8*)ex_c_str_1121,8LL},
-{(u8*)ex_c_str_1122,8LL},
-{(u8*)ex_c_str_1123,9LL},
-{(u8*)ex_c_str_1124,18LL},
-{(u8*)ex_c_str_1125,6LL},
-{(u8*)ex_c_str_1126,35LL},
-{(u8*)ex_c_str_1127,12LL},
-{(u8*)ex_c_str_1128,2LL},
-{(u8*)ex_c_str_1129,15LL},
-{(u8*)ex_c_str_1130,57LL},
-{(u8*)ex_c_str_1131,30LL},
-{(u8*)ex_c_str_1132,43LL},
-{(u8*)ex_c_str_1133,45LL},
-{(u8*)ex_c_str_1134,48LL},
-{(u8*)ex_c_str_1135,28LL},
-{(u8*)ex_c_str_1136,36LL},
-{(u8*)ex_c_str_1137,10LL},
-{(u8*)ex_c_str_1138,24LL},
-{(u8*)ex_c_str_1139,46LL},
-{(u8*)ex_c_str_1140,9LL},
-{(u8*)ex_c_str_1141,54LL},
-{(u8*)ex_c_str_1142,74LL},
-{(u8*)ex_c_str_1143,64LL},
-{(u8*)ex_c_str_1144,52LL},
-{(u8*)ex_c_str_1145,70LL},
-{(u8*)ex_c_str_1146,68LL},
-{(u8*)ex_c_str_1147,26LL},
-{(u8*)ex_c_str_1148,44LL},
-{(u8*)ex_c_str_1149,39LL},
-{(u8*)ex_c_str_1150,58LL},
-{(u8*)ex_c_str_1151,53LL},
+{(u8*)ex_c_str_1090,32LL},
+{(u8*)ex_c_str_1091,27LL},
+{(u8*)ex_c_str_1092,38LL},
+{(u8*)ex_c_str_1093,52LL},
+{(u8*)ex_c_str_1094,34LL},
+{(u8*)ex_c_str_1095,61LL},
+{(u8*)ex_c_str_1096,28LL},
+{(u8*)ex_c_str_1097,29LL},
+{(u8*)ex_c_str_1098,31LL},
+{(u8*)ex_c_str_1099,37LL},
+{(u8*)ex_c_str_1100,34LL},
+{(u8*)ex_c_str_1101,51LL},
+{(u8*)ex_c_str_1102,42LL},
+{(u8*)ex_c_str_1103,29LL},
+{(u8*)ex_c_str_1104,39LL},
+{(u8*)ex_c_str_1105,39LL},
+{(u8*)ex_c_str_1106,52LL},
+{(u8*)ex_c_str_1107,22LL},
+{(u8*)ex_c_str_1108,58LL},
+{(u8*)ex_c_str_1109,60LL},
+{(u8*)ex_c_str_1110,26LL},
+{(u8*)ex_c_str_1111,15LL},
+{(u8*)ex_c_str_1112,32LL},
+{(u8*)ex_c_str_1113,51LL},
+{(u8*)ex_c_str_1114,10LL},
+{(u8*)ex_c_str_1115,39LL},
+{(u8*)ex_c_str_1116,41LL},
+{(u8*)ex_c_str_1117,36LL},
+{(u8*)ex_c_str_1118,39LL},
+{(u8*)ex_c_str_1119,20LL},
+{(u8*)ex_c_str_1120,11LL},
+{(u8*)ex_c_str_1121,19LL},
+{(u8*)ex_c_str_1122,12LL},
+{(u8*)ex_c_str_1123,8LL},
+{(u8*)ex_c_str_1124,8LL},
+{(u8*)ex_c_str_1125,9LL},
+{(u8*)ex_c_str_1126,18LL},
+{(u8*)ex_c_str_1127,6LL},
+{(u8*)ex_c_str_1128,35LL},
+{(u8*)ex_c_str_1129,12LL},
+{(u8*)ex_c_str_1130,2LL},
+{(u8*)ex_c_str_1131,15LL},
+{(u8*)ex_c_str_1132,57LL},
+{(u8*)ex_c_str_1133,30LL},
+{(u8*)ex_c_str_1134,43LL},
+{(u8*)ex_c_str_1135,45LL},
+{(u8*)ex_c_str_1136,48LL},
+{(u8*)ex_c_str_1137,28LL},
+{(u8*)ex_c_str_1138,36LL},
+{(u8*)ex_c_str_1139,10LL},
+{(u8*)ex_c_str_1140,24LL},
+{(u8*)ex_c_str_1141,46LL},
+{(u8*)ex_c_str_1142,9LL},
+{(u8*)ex_c_str_1143,54LL},
+{(u8*)ex_c_str_1144,74LL},
+{(u8*)ex_c_str_1145,64LL},
+{(u8*)ex_c_str_1146,52LL},
+{(u8*)ex_c_str_1147,70LL},
+{(u8*)ex_c_str_1148,68LL},
+{(u8*)ex_c_str_1149,26LL},
+{(u8*)ex_c_str_1150,44LL},
+{(u8*)ex_c_str_1151,39LL},
 {(u8*)ex_c_str_1152,58LL},
-{(u8*)ex_c_str_1153,50LL},
-{(u8*)ex_c_str_1154,47LL},
-{(u8*)ex_c_str_1155,42LL},
-{(u8*)ex_c_str_1156,30LL},
-{(u8*)ex_c_str_1157,52LL},
-{(u8*)ex_c_str_1158,79LL},
-{(u8*)ex_c_str_1159,46LL},
-{(u8*)ex_c_str_1160,44LL},
-{(u8*)ex_c_str_1161,27LL},
-{(u8*)ex_c_str_1162,19LL},
-{(u8*)ex_c_str_1163,62LL},
-{(u8*)ex_c_str_1164,60LL},
-{(u8*)ex_c_str_1165,37LL},
-{(u8*)ex_c_str_1166,57LL},
-{(u8*)ex_c_str_1167,1LL},
-{(u8*)ex_c_str_1168,49LL},
-{(u8*)ex_c_str_1169,59LL},
-{(u8*)ex_c_str_1170,36LL},
-{(u8*)ex_c_str_1171,28LL},
-{(u8*)ex_c_str_1172,19LL},
-{(u8*)ex_c_str_1173,36LL},
-{(u8*)ex_c_str_1174,56LL},
-{(u8*)ex_c_str_1175,33LL},
-{(u8*)ex_c_str_1176,39LL},
+{(u8*)ex_c_str_1153,53LL},
+{(u8*)ex_c_str_1154,58LL},
+{(u8*)ex_c_str_1155,50LL},
+{(u8*)ex_c_str_1156,47LL},
+{(u8*)ex_c_str_1157,42LL},
+{(u8*)ex_c_str_1158,30LL},
+{(u8*)ex_c_str_1159,52LL},
+{(u8*)ex_c_str_1160,79LL},
+{(u8*)ex_c_str_1161,46LL},
+{(u8*)ex_c_str_1162,44LL},
+{(u8*)ex_c_str_1163,27LL},
+{(u8*)ex_c_str_1164,19LL},
+{(u8*)ex_c_str_1165,62LL},
+{(u8*)ex_c_str_1166,60LL},
+{(u8*)ex_c_str_1167,37LL},
+{(u8*)ex_c_str_1168,57LL},
+{(u8*)ex_c_str_1169,1LL},
+{(u8*)ex_c_str_1170,49LL},
+{(u8*)ex_c_str_1171,59LL},
+{(u8*)ex_c_str_1172,36LL},
+{(u8*)ex_c_str_1173,28LL},
+{(u8*)ex_c_str_1174,19LL},
+{(u8*)ex_c_str_1175,36LL},
+{(u8*)ex_c_str_1176,56LL},
 {(u8*)ex_c_str_1177,33LL},
-{(u8*)ex_c_str_1178,45LL},
-{(u8*)ex_c_str_1179,45LL},
-{(u8*)ex_c_str_1180,82LL},
-{(u8*)ex_c_str_1181,60LL},
-{(u8*)ex_c_str_1182,57LL},
-{(u8*)ex_c_str_1183,56LL},
-{(u8*)ex_c_str_1184,80LL},
-{(u8*)ex_c_str_1185,34LL},
-{(u8*)ex_c_str_1186,34LL},
-{(u8*)ex_c_str_1187,52LL},
-{(u8*)ex_c_str_1188,51LL},
-{(u8*)ex_c_str_1189,60LL},
-{(u8*)ex_c_str_1190,6LL},
-{(u8*)ex_c_str_1191,34LL},
-{(u8*)ex_c_str_1192,48LL},
-{(u8*)ex_c_str_1193,49LL},
-{(u8*)ex_c_str_1194,44LL},
-{(u8*)ex_c_str_1195,33LL},
-{(u8*)ex_c_str_1196,50LL},
-{(u8*)ex_c_str_1197,61LL},
-{(u8*)ex_c_str_1198,39LL},
-{(u8*)ex_c_str_1199,46LL},
-{(u8*)ex_c_str_1200,28LL},
-{(u8*)ex_c_str_1201,37LL},
-{(u8*)ex_c_str_1202,19LL},
-{(u8*)ex_c_str_1203,29LL},
-{(u8*)ex_c_str_1204,53LL},
-{(u8*)ex_c_str_1205,26LL},
-{(u8*)ex_c_str_1206,38LL},
-{(u8*)ex_c_str_1207,36LL},
-{(u8*)ex_c_str_1208,95LL},
-{(u8*)ex_c_str_1209,41LL},
-{(u8*)ex_c_str_1210,41LL},
-{(u8*)ex_c_str_1211,47LL},
-{(u8*)ex_c_str_1212,53LL},
-{(u8*)ex_c_str_1213,42LL},
-{(u8*)ex_c_str_1214,55LL},
-{(u8*)ex_c_str_1215,20LL},
-{(u8*)ex_c_str_1216,49LL},
-{(u8*)ex_c_str_1217,42LL},
-{(u8*)ex_c_str_1218,45LL},
-{(u8*)ex_c_str_1219,40LL},
-{(u8*)ex_c_str_1220,14LL},
-{(u8*)ex_c_str_1221,41LL},
-{(u8*)ex_c_str_1222,25LL},
-{(u8*)ex_c_str_1223,26LL},
-{(u8*)ex_c_str_1224,42LL},
-{(u8*)ex_c_str_1225,51LL},
-{(u8*)ex_c_str_1226,1LL},
-{(u8*)ex_c_str_1227,6LL},
-{(u8*)ex_c_str_1228,4LL},
-{(u8*)ex_c_str_1229,7LL},
-{(u8*)ex_c_str_1230,31LL},
-{(u8*)ex_c_str_1231,5LL},
-{(u8*)ex_c_str_1232,45LL},
-{(u8*)ex_c_str_1233,8LL},
-{(u8*)ex_c_str_1234,13LL},
-{(u8*)ex_c_str_1235,7LL},
+{(u8*)ex_c_str_1178,39LL},
+{(u8*)ex_c_str_1179,33LL},
+{(u8*)ex_c_str_1180,45LL},
+{(u8*)ex_c_str_1181,45LL},
+{(u8*)ex_c_str_1182,82LL},
+{(u8*)ex_c_str_1183,60LL},
+{(u8*)ex_c_str_1184,57LL},
+{(u8*)ex_c_str_1185,56LL},
+{(u8*)ex_c_str_1186,80LL},
+{(u8*)ex_c_str_1187,34LL},
+{(u8*)ex_c_str_1188,34LL},
+{(u8*)ex_c_str_1189,52LL},
+{(u8*)ex_c_str_1190,51LL},
+{(u8*)ex_c_str_1191,60LL},
+{(u8*)ex_c_str_1192,6LL},
+{(u8*)ex_c_str_1193,34LL},
+{(u8*)ex_c_str_1194,48LL},
+{(u8*)ex_c_str_1195,49LL},
+{(u8*)ex_c_str_1196,44LL},
+{(u8*)ex_c_str_1197,33LL},
+{(u8*)ex_c_str_1198,50LL},
+{(u8*)ex_c_str_1199,61LL},
+{(u8*)ex_c_str_1200,39LL},
+{(u8*)ex_c_str_1201,46LL},
+{(u8*)ex_c_str_1202,28LL},
+{(u8*)ex_c_str_1203,37LL},
+{(u8*)ex_c_str_1204,19LL},
+{(u8*)ex_c_str_1205,29LL},
+{(u8*)ex_c_str_1206,53LL},
+{(u8*)ex_c_str_1207,26LL},
+{(u8*)ex_c_str_1208,38LL},
+{(u8*)ex_c_str_1209,36LL},
+{(u8*)ex_c_str_1210,95LL},
+{(u8*)ex_c_str_1211,41LL},
+{(u8*)ex_c_str_1212,41LL},
+{(u8*)ex_c_str_1213,47LL},
+{(u8*)ex_c_str_1214,53LL},
+{(u8*)ex_c_str_1215,42LL},
+{(u8*)ex_c_str_1216,55LL},
+{(u8*)ex_c_str_1217,20LL},
+{(u8*)ex_c_str_1218,49LL},
+{(u8*)ex_c_str_1219,42LL},
+{(u8*)ex_c_str_1220,45LL},
+{(u8*)ex_c_str_1221,40LL},
+{(u8*)ex_c_str_1222,14LL},
+{(u8*)ex_c_str_1223,41LL},
+{(u8*)ex_c_str_1224,25LL},
+{(u8*)ex_c_str_1225,26LL},
+{(u8*)ex_c_str_1226,42LL},
+{(u8*)ex_c_str_1227,51LL},
+{(u8*)ex_c_str_1228,1LL},
+{(u8*)ex_c_str_1229,6LL},
+{(u8*)ex_c_str_1230,4LL},
+{(u8*)ex_c_str_1231,7LL},
+{(u8*)ex_c_str_1232,31LL},
+{(u8*)ex_c_str_1233,5LL},
+{(u8*)ex_c_str_1234,45LL},
+{(u8*)ex_c_str_1235,8LL},
 {(u8*)ex_c_str_1236,13LL},
-{(u8*)ex_c_str_1237,14LL},
-{(u8*)ex_c_str_1238,3LL},
-{(u8*)ex_c_str_1239,4LL},
-{(u8*)ex_c_str_1240,57LL},
-{(u8*)ex_c_str_1241,73LL},
-{(u8*)ex_c_str_1242,76LL},
-{(u8*)ex_c_str_1243,4LL},
-{(u8*)ex_c_str_1244,4LL},
+{(u8*)ex_c_str_1237,7LL},
+{(u8*)ex_c_str_1238,13LL},
+{(u8*)ex_c_str_1239,14LL},
+{(u8*)ex_c_str_1240,3LL},
+{(u8*)ex_c_str_1241,4LL},
+{(u8*)ex_c_str_1242,57LL},
+{(u8*)ex_c_str_1243,73LL},
+{(u8*)ex_c_str_1244,76LL},
 {(u8*)ex_c_str_1245,4LL},
-{(u8*)ex_c_str_1246,9LL},
-{(u8*)ex_c_str_1247,10LL},
-{(u8*)ex_c_str_1248,6LL},
-{(u8*)ex_c_str_1249,47LL},
-{(u8*)ex_c_str_1250,38LL},
-{(u8*)ex_c_str_1251,27LL},
-{(u8*)ex_c_str_1252,11LL},
-{(u8*)ex_c_str_1253,9LL},
-{(u8*)ex_c_str_1254,22LL},
-{(u8*)ex_c_str_1255,26LL},
-{(u8*)ex_c_str_1256,31LL},
-{(u8*)ex_c_str_1257,31LL},
-{(u8*)ex_c_str_1258,26LL},
-{(u8*)ex_c_str_1259,36LL},
-{(u8*)ex_c_str_1260,35LL},
-{(u8*)ex_c_str_1261,33LL},
-{(u8*)ex_c_str_1262,41LL},
-{(u8*)ex_c_str_1263,22LL},
-{(u8*)ex_c_str_1264,25LL},
-{(u8*)ex_c_str_1265,38LL},
-{(u8*)ex_c_str_1266,200LL},
-{(u8*)ex_c_str_1267,1LL},
-{(u8*)ex_c_str_1268,13LL},
-{(u8*)ex_c_str_1269,4LL},
-{(u8*)ex_c_str_1270,5LL},
-{(u8*)ex_c_str_1271,15LL},
-{(u8*)ex_c_str_1272,28LL},
-{(u8*)ex_c_str_1273,2LL},
-{(u8*)ex_c_str_1274,4LL},
-{(u8*)ex_c_str_1275,1LL},
-{(u8*)ex_c_str_1276,5LL},
-{(u8*)ex_c_str_1277,3LL},
-{(u8*)ex_c_str_1278,18LL},
-{(u8*)ex_c_str_1279,1LL},
-{(u8*)ex_c_str_1280,6LL},
-{(u8*)ex_c_str_1281,4LL},
-{(u8*)ex_c_str_1282,11LL},
-{(u8*)ex_c_str_1283,16LL},
-{(u8*)ex_c_str_1284,13LL},
-{(u8*)ex_c_str_1285,8LL},
-{(u8*)ex_c_str_1286,3LL},
-{(u8*)ex_c_str_1287,6LL},
-{(u8*)ex_c_str_1288,2LL},
-{(u8*)ex_c_str_1289,1LL},
-{(u8*)ex_c_str_1290,5LL},
-{(u8*)ex_c_str_1291,4LL},
-{(u8*)ex_c_str_1292,4LL},
-{(u8*)ex_c_str_1293,7LL},
-{(u8*)ex_c_str_1294,3LL},
-{(u8*)ex_c_str_1295,15LL},
-{(u8*)ex_c_str_1296,8LL},
-{(u8*)ex_c_str_1297,6LL},
-{(u8*)ex_c_str_1298,11LL},
-{(u8*)ex_c_str_1299,4LL},
-{(u8*)ex_c_str_1300,3LL},
-{(u8*)ex_c_str_1301,3LL},
+{(u8*)ex_c_str_1246,4LL},
+{(u8*)ex_c_str_1247,4LL},
+{(u8*)ex_c_str_1248,9LL},
+{(u8*)ex_c_str_1249,10LL},
+{(u8*)ex_c_str_1250,6LL},
+{(u8*)ex_c_str_1251,47LL},
+{(u8*)ex_c_str_1252,38LL},
+{(u8*)ex_c_str_1253,27LL},
+{(u8*)ex_c_str_1254,11LL},
+{(u8*)ex_c_str_1255,9LL},
+{(u8*)ex_c_str_1256,22LL},
+{(u8*)ex_c_str_1257,26LL},
+{(u8*)ex_c_str_1258,31LL},
+{(u8*)ex_c_str_1259,31LL},
+{(u8*)ex_c_str_1260,26LL},
+{(u8*)ex_c_str_1261,36LL},
+{(u8*)ex_c_str_1262,35LL},
+{(u8*)ex_c_str_1263,33LL},
+{(u8*)ex_c_str_1264,41LL},
+{(u8*)ex_c_str_1265,22LL},
+{(u8*)ex_c_str_1266,25LL},
+{(u8*)ex_c_str_1267,38LL},
+{(u8*)ex_c_str_1268,200LL},
+{(u8*)ex_c_str_1269,1LL},
+{(u8*)ex_c_str_1270,13LL},
+{(u8*)ex_c_str_1271,4LL},
+{(u8*)ex_c_str_1272,5LL},
+{(u8*)ex_c_str_1273,15LL},
+{(u8*)ex_c_str_1274,28LL},
+{(u8*)ex_c_str_1275,2LL},
+{(u8*)ex_c_str_1276,4LL},
+{(u8*)ex_c_str_1277,1LL},
+{(u8*)ex_c_str_1278,5LL},
+{(u8*)ex_c_str_1279,3LL},
+{(u8*)ex_c_str_1280,18LL},
+{(u8*)ex_c_str_1281,1LL},
+{(u8*)ex_c_str_1282,6LL},
+{(u8*)ex_c_str_1283,4LL},
+{(u8*)ex_c_str_1284,11LL},
+{(u8*)ex_c_str_1285,16LL},
+{(u8*)ex_c_str_1286,13LL},
+{(u8*)ex_c_str_1287,8LL},
+{(u8*)ex_c_str_1288,3LL},
+{(u8*)ex_c_str_1289,6LL},
+{(u8*)ex_c_str_1290,2LL},
+{(u8*)ex_c_str_1291,1LL},
+{(u8*)ex_c_str_1292,5LL},
+{(u8*)ex_c_str_1293,4LL},
+{(u8*)ex_c_str_1294,4LL},
+{(u8*)ex_c_str_1295,7LL},
+{(u8*)ex_c_str_1296,3LL},
+{(u8*)ex_c_str_1297,15LL},
+{(u8*)ex_c_str_1298,8LL},
+{(u8*)ex_c_str_1299,6LL},
+{(u8*)ex_c_str_1300,11LL},
+{(u8*)ex_c_str_1301,4LL},
 {(u8*)ex_c_str_1302,3LL},
 {(u8*)ex_c_str_1303,3LL},
-{(u8*)ex_c_str_1304,6LL},
-{(u8*)ex_c_str_1305,2LL},
-{(u8*)ex_c_str_1306,3LL},
-{(u8*)ex_c_str_1307,6LL},
-{(u8*)ex_c_str_1308,5LL},
-{(u8*)ex_c_str_1309,5LL},
-{(u8*)ex_c_str_1310,12LL},
-{(u8*)ex_c_str_1311,12LL},
-{(u8*)ex_c_str_1312,15LL},
-{(u8*)ex_c_str_1313,5LL},
-{(u8*)ex_c_str_1314,3LL},
-{(u8*)ex_c_str_1315,6LL},
-{(u8*)ex_c_str_1316,8LL},
-{(u8*)ex_c_str_1317,5LL},
-{(u8*)ex_c_str_1318,4LL},
-{(u8*)ex_c_str_1319,18LL},
-{(u8*)ex_c_str_1320,15LL},
-{(u8*)ex_c_str_1321,38LL},
-{(u8*)ex_c_str_1322,4LL},
-{(u8*)ex_c_str_1323,43LL},
-{(u8*)ex_c_str_1324,5LL},
-{(u8*)ex_c_str_1325,18LL},
-{(u8*)ex_c_str_1326,37LL},
-{(u8*)ex_c_str_1327,2LL},
-{(u8*)ex_c_str_1328,4LL},
-{(u8*)ex_c_str_1329,13LL},
-{(u8*)ex_c_str_1330,2LL},
-{(u8*)ex_c_str_1331,16LL},
-{(u8*)ex_c_str_1332,3LL},
-{(u8*)ex_c_str_1333,8LL},
-{(u8*)ex_c_str_1334,5LL},
+{(u8*)ex_c_str_1304,3LL},
+{(u8*)ex_c_str_1305,3LL},
+{(u8*)ex_c_str_1306,6LL},
+{(u8*)ex_c_str_1307,2LL},
+{(u8*)ex_c_str_1308,3LL},
+{(u8*)ex_c_str_1309,6LL},
+{(u8*)ex_c_str_1310,5LL},
+{(u8*)ex_c_str_1311,5LL},
+{(u8*)ex_c_str_1312,12LL},
+{(u8*)ex_c_str_1313,12LL},
+{(u8*)ex_c_str_1314,15LL},
+{(u8*)ex_c_str_1315,5LL},
+{(u8*)ex_c_str_1316,3LL},
+{(u8*)ex_c_str_1317,6LL},
+{(u8*)ex_c_str_1318,8LL},
+{(u8*)ex_c_str_1319,5LL},
+{(u8*)ex_c_str_1320,4LL},
+{(u8*)ex_c_str_1321,18LL},
+{(u8*)ex_c_str_1322,15LL},
+{(u8*)ex_c_str_1323,38LL},
+{(u8*)ex_c_str_1324,4LL},
+{(u8*)ex_c_str_1325,43LL},
+{(u8*)ex_c_str_1326,5LL},
+{(u8*)ex_c_str_1327,18LL},
+{(u8*)ex_c_str_1328,37LL},
+{(u8*)ex_c_str_1329,2LL},
+{(u8*)ex_c_str_1330,4LL},
+{(u8*)ex_c_str_1331,13LL},
+{(u8*)ex_c_str_1332,2LL},
+{(u8*)ex_c_str_1333,16LL},
+{(u8*)ex_c_str_1334,3LL},
 {(u8*)ex_c_str_1335,8LL},
-{(u8*)ex_c_str_1336,10LL},
-{(u8*)ex_c_str_1337,11LL},
+{(u8*)ex_c_str_1336,5LL},
+{(u8*)ex_c_str_1337,8LL},
 {(u8*)ex_c_str_1338,10LL},
-{(u8*)ex_c_str_1339,10LL},
-{(u8*)ex_c_str_1340,11LL},
-{(u8*)ex_c_str_1341,12LL},
-{(u8*)ex_c_str_1342,10LL},
-{(u8*)ex_c_str_1343,5LL},
-{(u8*)ex_c_str_1344,6LL},
-{(u8*)ex_c_str_1345,8LL},
-{(u8*)ex_c_str_1346,2LL},
+{(u8*)ex_c_str_1339,11LL},
+{(u8*)ex_c_str_1340,10LL},
+{(u8*)ex_c_str_1341,10LL},
+{(u8*)ex_c_str_1342,11LL},
+{(u8*)ex_c_str_1343,12LL},
+{(u8*)ex_c_str_1344,10LL},
+{(u8*)ex_c_str_1345,5LL},
+{(u8*)ex_c_str_1346,6LL},
 {(u8*)ex_c_str_1347,8LL},
-{(u8*)ex_c_str_1348,17LL},
-{(u8*)ex_c_str_1349,25LL},
-{(u8*)ex_c_str_1350,19LL},
-{(u8*)ex_c_str_1351,2LL},
-{(u8*)ex_c_str_1352,13LL},
-{(u8*)ex_c_str_1353,24LL},
-{(u8*)ex_c_str_1354,11LL},
-{(u8*)ex_c_str_1355,11LL},
-{(u8*)ex_c_str_1356,6LL},
-{(u8*)ex_c_str_1357,8LL},
-{(u8*)ex_c_str_1358,7LL},
-{(u8*)ex_c_str_1359,3LL},
-{(u8*)ex_c_str_1360,14LL},
-{(u8*)ex_c_str_1361,2LL},
-{(u8*)ex_c_str_1362,4LL},
-{(u8*)ex_c_str_1363,6LL},
-{(u8*)ex_c_str_1364,5LL},
-{(u8*)ex_c_str_1365,1LL},
-{(u8*)ex_c_str_1366,2LL},
-{(u8*)ex_c_str_1367,8LL},
-{(u8*)ex_c_str_1368,14LL},
-{(u8*)ex_c_str_1369,37LL},
-{(u8*)ex_c_str_1370,11LL},
-{(u8*)ex_c_str_1371,13LL},
-{(u8*)ex_c_str_1372,15LL},
-{(u8*)ex_c_str_1373,6LL},
-{(u8*)ex_c_str_1374,8LL},
-{(u8*)ex_c_str_1375,14LL},
-{(u8*)ex_c_str_1376,2LL},
-{(u8*)ex_c_str_1377,52LL},
-{(u8*)ex_c_str_1378,11LL},
-{(u8*)ex_c_str_1379,36LL},
-{(u8*)ex_c_str_1380,2LL},
-{(u8*)ex_c_str_1381,6LL},
-{(u8*)ex_c_str_1382,8LL},
-{(u8*)ex_c_str_1383,7LL},
-{(u8*)ex_c_str_1384,7LL},
-{(u8*)ex_c_str_1385,25LL},
-{(u8*)ex_c_str_1386,6LL},
-{(u8*)ex_c_str_1387,6LL},
-{(u8*)ex_c_str_1388,5LL},
-{(u8*)ex_c_str_1389,9LL},
-{(u8*)ex_c_str_1390,10LL},
-{(u8*)ex_c_str_1391,10LL},
-{(u8*)ex_c_str_1392,9LL},
-{(u8*)ex_c_str_1393,11LL},
-{(u8*)ex_c_str_1394,13LL},
-{(u8*)ex_c_str_1395,15LL},
-{(u8*)ex_c_str_1396,5LL},
-{(u8*)ex_c_str_1397,6LL},
+{(u8*)ex_c_str_1348,2LL},
+{(u8*)ex_c_str_1349,8LL},
+{(u8*)ex_c_str_1350,17LL},
+{(u8*)ex_c_str_1351,25LL},
+{(u8*)ex_c_str_1352,19LL},
+{(u8*)ex_c_str_1353,2LL},
+{(u8*)ex_c_str_1354,13LL},
+{(u8*)ex_c_str_1355,24LL},
+{(u8*)ex_c_str_1356,11LL},
+{(u8*)ex_c_str_1357,11LL},
+{(u8*)ex_c_str_1358,6LL},
+{(u8*)ex_c_str_1359,8LL},
+{(u8*)ex_c_str_1360,7LL},
+{(u8*)ex_c_str_1361,3LL},
+{(u8*)ex_c_str_1362,14LL},
+{(u8*)ex_c_str_1363,2LL},
+{(u8*)ex_c_str_1364,4LL},
+{(u8*)ex_c_str_1365,6LL},
+{(u8*)ex_c_str_1366,5LL},
+{(u8*)ex_c_str_1367,1LL},
+{(u8*)ex_c_str_1368,2LL},
+{(u8*)ex_c_str_1369,8LL},
+{(u8*)ex_c_str_1370,14LL},
+{(u8*)ex_c_str_1371,37LL},
+{(u8*)ex_c_str_1372,11LL},
+{(u8*)ex_c_str_1373,13LL},
+{(u8*)ex_c_str_1374,15LL},
+{(u8*)ex_c_str_1375,6LL},
+{(u8*)ex_c_str_1376,8LL},
+{(u8*)ex_c_str_1377,14LL},
+{(u8*)ex_c_str_1378,2LL},
+{(u8*)ex_c_str_1379,52LL},
+{(u8*)ex_c_str_1380,11LL},
+{(u8*)ex_c_str_1381,36LL},
+{(u8*)ex_c_str_1382,2LL},
+{(u8*)ex_c_str_1383,6LL},
+{(u8*)ex_c_str_1384,8LL},
+{(u8*)ex_c_str_1385,7LL},
+{(u8*)ex_c_str_1386,7LL},
+{(u8*)ex_c_str_1387,25LL},
+{(u8*)ex_c_str_1388,6LL},
+{(u8*)ex_c_str_1389,6LL},
+{(u8*)ex_c_str_1390,5LL},
+{(u8*)ex_c_str_1391,9LL},
+{(u8*)ex_c_str_1392,10LL},
+{(u8*)ex_c_str_1393,10LL},
+{(u8*)ex_c_str_1394,9LL},
+{(u8*)ex_c_str_1395,11LL},
+{(u8*)ex_c_str_1396,13LL},
+{(u8*)ex_c_str_1397,15LL},
 {(u8*)ex_c_str_1398,5LL},
-{(u8*)ex_c_str_1399,4LL},
-{(u8*)ex_c_str_1400,8LL},
-{(u8*)ex_c_str_1401,8LL},
+{(u8*)ex_c_str_1399,6LL},
+{(u8*)ex_c_str_1400,5LL},
+{(u8*)ex_c_str_1401,4LL},
 {(u8*)ex_c_str_1402,8LL},
-{(u8*)ex_c_str_1403,32LL},
-{(u8*)ex_c_str_1404,7LL},
-{(u8*)ex_c_str_1405,6LL},
-{(u8*)ex_c_str_1406,4LL},
-{(u8*)ex_c_str_1407,4LL},
-{(u8*)ex_c_str_1408,5LL},
-{(u8*)ex_c_str_1409,5LL},
+{(u8*)ex_c_str_1403,8LL},
+{(u8*)ex_c_str_1404,8LL},
+{(u8*)ex_c_str_1405,32LL},
+{(u8*)ex_c_str_1406,7LL},
+{(u8*)ex_c_str_1407,6LL},
+{(u8*)ex_c_str_1408,4LL},
+{(u8*)ex_c_str_1409,4LL},
 {(u8*)ex_c_str_1410,5LL},
-{(u8*)ex_c_str_1411,6LL},
-{(u8*)ex_c_str_1412,6LL},
-{(u8*)ex_c_str_1413,7LL},
+{(u8*)ex_c_str_1411,5LL},
+{(u8*)ex_c_str_1412,5LL},
+{(u8*)ex_c_str_1413,6LL},
 {(u8*)ex_c_str_1414,6LL},
-{(u8*)ex_c_str_1415,15LL},
-{(u8*)ex_c_str_1416,13LL},
-{(u8*)ex_c_str_1417,5LL},
-{(u8*)ex_c_str_1418,6LL},
-{(u8*)ex_c_str_1419,6LL},
-{(u8*)ex_c_str_1420,11LL},
-{(u8*)ex_c_str_1421,24LL},
-{(u8*)ex_c_str_1422,23LL},
-{(u8*)ex_c_str_1423,25LL},
+{(u8*)ex_c_str_1415,7LL},
+{(u8*)ex_c_str_1416,6LL},
+{(u8*)ex_c_str_1417,15LL},
+{(u8*)ex_c_str_1418,13LL},
+{(u8*)ex_c_str_1419,5LL},
+{(u8*)ex_c_str_1420,6LL},
+{(u8*)ex_c_str_1421,6LL},
+{(u8*)ex_c_str_1422,11LL},
+{(u8*)ex_c_str_1423,24LL},
+{(u8*)ex_c_str_1424,23LL},
+{(u8*)ex_c_str_1425,25LL},
 };
 
 static void f1(ex_s,ex_s,i32);
@@ -60556,7 +60560,8 @@ return v537;
 
 static ex_s f1701(i32 p0,ex_s p1){
 ex_s a4;
-bool v8,v31,v37,v43,v49,v55,v61,v67,v73,v79,v85,v91,v97,v103,v109,v115;
+bool v8,v31,v37,v43,v49,v55,v61,v67,v73,v79,v85,r86_0,v93,v99,v105,v111;
+bool v117,v123,v129;
 v8=ex_c_slice_eq(p1,ex_c_strings[249],1U,4U);
 if(v8){
 switch (p0) {
@@ -60612,27 +60617,37 @@ return ex_c_strings[270];
 }
 v85=ex_c_slice_eq(p1,ex_c_strings[271],1U,4U);
 if(v85){
+r86_0=(p0==0);
+}else{
+r86_0=false;
+}
+v93=r86_0;
+if(v93){
 return ex_c_strings[272];
 }
-v91=ex_c_slice_eq(p1,ex_c_strings[273],1U,4U);
-if(v91){
+v99=ex_c_slice_eq(p1,ex_c_strings[273],1U,4U);
+if(v99){
 return ex_c_strings[274];
 }
-v97=ex_c_slice_eq(p1,ex_c_strings[275],1U,4U);
-if(v97){
+v105=ex_c_slice_eq(p1,ex_c_strings[275],1U,4U);
+if(v105){
 return ex_c_strings[276];
 }
-v103=ex_c_slice_eq(p1,ex_c_strings[277],1U,4U);
-if(v103){
+v111=ex_c_slice_eq(p1,ex_c_strings[277],1U,4U);
+if(v111){
 return ex_c_strings[278];
 }
-v109=ex_c_slice_eq(p1,ex_c_strings[279],1U,4U);
-if(v109){
+v117=ex_c_slice_eq(p1,ex_c_strings[279],1U,4U);
+if(v117){
 return ex_c_strings[280];
 }
-v115=ex_c_slice_eq(p1,ex_c_strings[281],1U,4U);
-if(v115){
+v123=ex_c_slice_eq(p1,ex_c_strings[281],1U,4U);
+if(v123){
 return ex_c_strings[282];
+}
+v129=ex_c_slice_eq(p1,ex_c_strings[283],1U,4U);
+if(v129){
+return ex_c_strings[284];
 }
 return ex_c_strings[63];
 }
@@ -60690,7 +60705,7 @@ EX_ST(&a10,16,v14);
 v17=4294967295U;
 EX_ST(&a10,20,v17);
 EX_LD(v19,&a10,0);
-v24=ex_c_strings[283];
+v24=ex_c_strings[285];
 EX_ST(&a25,0,v14);
 EX_ST(&a25,4,v24);
 EX_LD(v29,&a25,0);
@@ -60699,7 +60714,7 @@ EX_ST(&a32,0,v14);
 EX_ST(&a32,4,p1);
 EX_LD(v36,&a32,0);
 EX_ST(&a23,20,v36);
-v38=ex_c_strings[284];
+v38=ex_c_strings[286];
 EX_ST(&a39,0,v14);
 EX_ST(&a39,4,v38);
 EX_LD(v43,&a39,0);
@@ -60738,7 +60753,7 @@ v29=ex_c_slice_sub(p0.data,p0.length,(i64)0LL,(i64)v15,1U);
 v31=ex_c_slice_eq(v29,p1,1U,4U);
 if(v31){
 v37=ex_c_slice_sub(p0.data,p0.length,(i64)v15,(i64)v13,1U);
-v39=ex_c_slice_eq(v37,ex_c_strings[285],1U,4U);
+v39=ex_c_slice_eq(v37,ex_c_strings[287],1U,4U);
 r32_0=v39;
 }else{
 r32_0=false;
@@ -60904,14 +60919,14 @@ r123_0=false;
 }
 v134=r123_0;
 if(v134){
-v141=f1702(p0,ex_c_strings[286],v119);
+v141=f1702(p0,ex_c_strings[288],v119);
 return v141;
 }
 EX_LD(v144,v90,0);
 EX_LD(v146,v115,0);
 v147=ex_c_slice_eq(v144,v146,1U,4U);
 if(v147){
-v153=f1702(p0,ex_c_strings[287],v144);
+v153=f1702(p0,ex_c_strings[289],v144);
 return v153;
 }
 }
@@ -60990,7 +61005,7 @@ v249=v246.length;
 if((v249==0LL)){
 if((p2==(void*)(uintptr_t)0ULL)){
 EX_LD(v261,v185,0);
-v262=f1702(p0,ex_c_strings[288],v261);
+v262=f1702(p0,ex_c_strings[290],v261);
 return v262;
 }
 v268=f499(ex_c_strings[63]);
@@ -61237,10 +61252,10 @@ goto L_end_35;
 v46=f2900(v32,v273);
 if((p1==(void*)(uintptr_t)0ULL)){
 EX_LD(v57,v46,48);
-v58=f1702(p0,ex_c_strings[288],v57);
+v58=f1702(p0,ex_c_strings[290],v57);
 return v58;
 }
-v63=ex_c_strings[289];
+v63=ex_c_strings[291];
 EX_ST(&a62,0,v63);
 EX_LD(v70,v46,48);
 EX_LD(v71,v46,56);
@@ -61315,7 +61330,7 @@ if(v172){
 EX_LD(v177,v46,48);
 EX_LD(v182,v26,32);
 EX_LD(v187,v46,24);
-v189=ex_c_strings[290];
+v189=ex_c_strings[292];
 EX_ST(&a190,0,v29);
 EX_ST(&a190,4,v189);
 EX_LD(v194,&a190,0);
@@ -61324,7 +61339,7 @@ EX_ST(&a197,0,v29);
 EX_ST(&a197,4,v177);
 EX_LD(v201,&a197,0);
 EX_ST(&a188,20,v201);
-v203=ex_c_strings[291];
+v203=ex_c_strings[293];
 EX_ST(&a204,0,v29);
 EX_ST(&a204,4,v203);
 EX_LD(v208,&a204,0);
@@ -61442,7 +61457,7 @@ v67=v64.length;
 if((v67==0LL)){
 EX_LD(v74,p0,392);
 if((v74==(void*)(uintptr_t)0ULL)){
-f1607(p0,p3,ex_c_strings[288],v22);
+f1607(p0,p3,ex_c_strings[290],v22);
 memset(&v83,0,sizeof(v83));
 return v83;
 }
@@ -61456,7 +61471,7 @@ if(!v92)ex_c_trap("null C function pointer call");
 v100=((bool(*)(void*,ex_t17,ex_t17,void*))(uintptr_t)v92)(v95,v97,v99,&a87);
 v101=!v100;
 if(v101){
-v106=ex_c_strings[283];
+v106=ex_c_strings[285];
 EX_ST(&a107,0,v108);
 EX_ST(&a107,4,v106);
 EX_LD(v111,&a107,0);
@@ -61465,7 +61480,7 @@ EX_ST(&a114,0,v108);
 EX_ST(&a114,4,v22);
 EX_LD(v118,&a114,0);
 EX_ST(&a105,20,v118);
-v120=ex_c_strings[284];
+v120=ex_c_strings[286];
 EX_ST(&a121,0,v108);
 EX_ST(&a121,4,v120);
 EX_LD(v125,&a121,0);
@@ -61757,14 +61772,14 @@ r257_0=false;
 }
 v268=r257_0;
 if(v268){
-v275=f1702(p0,ex_c_strings[286],v253);
+v275=f1702(p0,ex_c_strings[288],v253);
 return v275;
 }
 EX_LD(v278,v224,0);
 EX_LD(v280,v249,0);
 v281=ex_c_slice_eq(v278,v280,1U,4U);
 if(v281){
-v287=f1702(p0,ex_c_strings[287],v278);
+v287=f1702(p0,ex_c_strings[289],v278);
 return v287;
 }
 }
@@ -61910,7 +61925,7 @@ v493=f1112(v437,v757);
 EX_LD(v497,v493,9);
 if(v497){
 EX_LD(v502,v488,0);
-v503=f1702(p0,ex_c_strings[288],v502);
+v503=f1702(p0,ex_c_strings[290],v502);
 return v503;
 }
 EX_LD(v507,v493,8);
@@ -66079,7 +66094,7 @@ return v367;
 v377=f1777(p0,p1);
 return v377;
 }
-ex_c_panic(ex_c_strings[292]);
+ex_c_panic(ex_c_strings[294]);
 ex_c_trap("unreachable");
 }
 ex_c_trap("unreachable");
@@ -67620,7 +67635,7 @@ return v49;
 }
 v54=f1830(p0,p1);
 if((v54==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[293]);
+ex_c_panic(ex_c_strings[295]);
 ex_c_trap("unreachable");
 }
 v67=f3463(p0,p1,true);
@@ -67652,7 +67667,7 @@ return v134;
 }
 v139=f1826(p0,p1);
 if((v139==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[294]);
+ex_c_panic(ex_c_strings[296]);
 ex_c_trap("unreachable");
 }
 v152=f3463(p0,p1,true);
@@ -67743,7 +67758,7 @@ EX_LD(v332,v331,0);
 if((v332==26)){
 v339=f1826(p0,p1);
 if((v339==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[295]);
+ex_c_panic(ex_c_strings[297]);
 ex_c_trap("unreachable");
 }
 v352=f3463(p0,p1,true);
@@ -68095,7 +68110,7 @@ goto L_cont_21;
 L_end_21:;
 v214=r21_0;
 if((v214<0)){
-ex_c_panic(ex_c_strings[296]);
+ex_c_panic(ex_c_strings[298]);
 ex_c_trap("unreachable");
 }
 v83=f2781(v15,v214);
@@ -69753,12 +69768,12 @@ v115=f858(v14);
 EX_LD(v120,v115,8);
 EX_LD(v122,v120,104);
 if((v122==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[297]);
+ex_c_panic(ex_c_strings[299]);
 ex_c_trap("unreachable");
 }
 EX_LD(v136,v120,112);
 if((v136==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[298]);
+ex_c_panic(ex_c_strings[300]);
 ex_c_trap("unreachable");
 }
 EX_LD(v148,v122,8);
@@ -69811,7 +69826,7 @@ v24=(v22==25);
 EX_ST(&a16,72,v24);
 v28=f1673(v14);
 if((v28==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[299]);
+ex_c_panic(ex_c_strings[301]);
 ex_c_trap("unreachable");
 }
 v40=f1781(p0,v28);
@@ -70040,7 +70055,7 @@ goto L_end_33;
 }
 }
 }
-ex_c_panic(ex_c_strings[300]);
+ex_c_panic(ex_c_strings[302]);
 ex_c_trap("unreachable");
 }
 L_end_33:;
@@ -78939,7 +78954,7 @@ goto L_cont_423;
 L_end_423:;
 v596=r423_0;
 if((v596<0)){
-ex_c_panic(ex_c_strings[301]);
+ex_c_panic(ex_c_strings[303]);
 ex_c_trap("unreachable");
 }
 if(v290){
@@ -85358,7 +85373,7 @@ u32 v12;
 v4=f2037(p0);
 v5=!v4;
 if(v5){
-ex_c_panic(ex_c_strings[302]);
+ex_c_panic(ex_c_strings[304]);
 ex_c_trap("unreachable");
 }
 v12=(u32)(p0>>3U);
@@ -85385,7 +85400,7 @@ EXI u32 f2041(void* p0,u32 p1){
 u32 v8;
 EX_LD(v8,p0,344);
 if((v8==4294967295U)){
-ex_c_panic(ex_c_strings[303]);
+ex_c_panic(ex_c_strings[305]);
 ex_c_trap("unreachable");
 }
 return (u32)(v8+p1);
@@ -86509,7 +86524,7 @@ v107=f2514(&a79,v106);
 v112=f2726(v30,v250);
 EX_LD(v113,v112,0);
 if((v113==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[304]);
+ex_c_panic(ex_c_strings[306]);
 ex_c_trap("unreachable");
 }
 f2059(v73,v113,v103);
@@ -86966,61 +86981,61 @@ static ex_s f2073(u8 p0){
 if((p0<(u8)7U)){
 if((p0<(u8)3U)){
 if((p0==(u8)0U)){
-return ex_c_strings[305];
+return ex_c_strings[307];
 }
 if((p0==(u8)1U)){
-return ex_c_strings[306];
+return ex_c_strings[308];
 }
 if((p0==(u8)2U)){
-return ex_c_strings[307];
+return ex_c_strings[309];
 }
 }else{
 if((p0<(u8)5U)){
 if((p0==(u8)3U)){
-return ex_c_strings[308];
+return ex_c_strings[310];
 }
 if((p0==(u8)4U)){
-return ex_c_strings[309];
+return ex_c_strings[311];
 }
 }else{
 if((p0==(u8)5U)){
-return ex_c_strings[310];
+return ex_c_strings[312];
 }
 if((p0==(u8)6U)){
-return ex_c_strings[311];
+return ex_c_strings[313];
 }
 }
 }
 }else{
 if((p0<(u8)10U)){
 if((p0==(u8)7U)){
-return ex_c_strings[312];
+return ex_c_strings[314];
 }
 if((p0==(u8)8U)){
-return ex_c_strings[313];
+return ex_c_strings[315];
 }
 if((p0==(u8)9U)){
-return ex_c_strings[314];
+return ex_c_strings[316];
 }
 }else{
 if((p0<(u8)12U)){
 if((p0==(u8)10U)){
-return ex_c_strings[315];
+return ex_c_strings[317];
 }
 if((p0==(u8)11U)){
-return ex_c_strings[316];
+return ex_c_strings[318];
 }
 }else{
 if((p0==(u8)12U)){
-return ex_c_strings[317];
+return ex_c_strings[319];
 }
 if((p0==(u8)13U)){
-return ex_c_strings[318];
+return ex_c_strings[320];
 }
 }
 }
 }
-return ex_c_strings[305];
+return ex_c_strings[307];
 }
 ex_c_trap("unreachable");
 }
@@ -87031,20 +87046,20 @@ switch (p0) {
 case (u8)2U:
 case (u8)6U:
 {
-return ex_c_strings[311];
+return ex_c_strings[313];
 } break;
 case (u8)3U:
 case (u8)7U:
 {
-return ex_c_strings[312];
+return ex_c_strings[314];
 } break;
 case (u8)4U:
 case (u8)8U:
 {
-return ex_c_strings[313];
+return ex_c_strings[315];
 } break;
 default: {
-return ex_c_strings[314];
+return ex_c_strings[316];
 } break;
 }
 ex_c_trap("unreachable");
@@ -87095,7 +87110,7 @@ goto L_end_19;
 {
 v29=(v103==77LL);
 if((v103!=77LL)){
-v36=ex_c_slice_ptr(ex_c_strings[319],(i64)v103,1U);
+v36=ex_c_slice_ptr(ex_c_strings[321],(i64)v103,1U);
 EX_LD(v37,v36,0);
 v39=(v37==(u8)32U);
 r33_0=v39;
@@ -87108,7 +87123,7 @@ if(v43){
 r25_0=v102;
 goto L_end_25;
 }
-v50=ex_c_slice_sub(ex_c_strings[319].data,ex_c_strings[319].length,(i64)v102,(i64)v103,1U);
+v50=ex_c_slice_sub(ex_c_strings[321].data,ex_c_strings[321].length,(i64)v102,(i64)v103,1U);
 EX_ST(&a46,0,v50);
 v54=(i64)((u64)v103+(u64)1LL);
 v58=ex_c_slice_eq(p0,v50,1U,4U);
@@ -87146,11 +87161,11 @@ goto L_cont_19;
 L_end_19:;
 v90=ex_c_slice_eq(p0,ex_c_strings[13],1U,4U);
 if(v90){
-return ex_c_strings[320];
+return ex_c_strings[322];
 }
 v96=ex_c_slice_eq(p0,ex_c_strings[25],1U,4U);
 if(v96){
-return ex_c_strings[321];
+return ex_c_strings[323];
 }
 return ex_c_strings[63];
 }
@@ -87168,7 +87183,7 @@ v12=ex_c_slice_eq(v10,p1,1U,4U);
 if(v12){
 v18=p0.length;
 v19=ex_c_slice_sub(p0.data,p0.length,(i64)v9,(i64)v18,1U);
-v21=ex_c_slice_eq(v19,ex_c_strings[322],1U,4U);
+v21=ex_c_slice_eq(v19,ex_c_strings[324],1U,4U);
 r13_0=v21;
 }else{
 r13_0=false;
@@ -87182,67 +87197,67 @@ ex_s a1;
 bool v8,v14,v20,v26,v32,v38,v44,v50,v56,v62,v68,v74,v80,v86,v92,v98;
 v8=ex_c_slice_eq(p0,ex_c_strings[2],1U,4U);
 if(v8){
-return ex_c_strings[323];
+return ex_c_strings[325];
 }
 v14=ex_c_slice_eq(p0,ex_c_strings[3],1U,4U);
 if(v14){
-return ex_c_strings[324];
+return ex_c_strings[326];
 }
 v20=ex_c_slice_eq(p0,ex_c_strings[4],1U,4U);
 if(v20){
-return ex_c_strings[325];
+return ex_c_strings[327];
 }
 v26=ex_c_slice_eq(p0,ex_c_strings[5],1U,4U);
 if(v26){
-return ex_c_strings[326];
+return ex_c_strings[328];
 }
 v32=ex_c_slice_eq(p0,ex_c_strings[6],1U,4U);
 if(v32){
-return ex_c_strings[327];
+return ex_c_strings[329];
 }
 v38=ex_c_slice_eq(p0,ex_c_strings[7],1U,4U);
 if(v38){
-return ex_c_strings[328];
+return ex_c_strings[330];
 }
 v44=ex_c_slice_eq(p0,ex_c_strings[45],1U,4U);
 if(v44){
-return ex_c_strings[329];
+return ex_c_strings[331];
 }
 v50=ex_c_slice_eq(p0,ex_c_strings[39],1U,4U);
 if(v50){
-return ex_c_strings[330];
+return ex_c_strings[332];
 }
 v56=ex_c_slice_eq(p0,ex_c_strings[43],1U,4U);
 if(v56){
-return ex_c_strings[331];
+return ex_c_strings[333];
 }
 v62=ex_c_slice_eq(p0,ex_c_strings[8],1U,4U);
 if(v62){
-return ex_c_strings[332];
+return ex_c_strings[334];
 }
 v68=ex_c_slice_eq(p0,ex_c_strings[9],1U,4U);
 if(v68){
-return ex_c_strings[333];
+return ex_c_strings[335];
 }
 v74=ex_c_slice_eq(p0,ex_c_strings[47],1U,4U);
 if(v74){
-return ex_c_strings[334];
+return ex_c_strings[336];
 }
 v80=ex_c_slice_eq(p0,ex_c_strings[49],1U,4U);
 if(v80){
-return ex_c_strings[335];
+return ex_c_strings[337];
 }
 v86=ex_c_slice_eq(p0,ex_c_strings[10],1U,4U);
 if(v86){
-return ex_c_strings[336];
+return ex_c_strings[338];
 }
 v92=ex_c_slice_eq(p0,ex_c_strings[11],1U,4U);
 if(v92){
-return ex_c_strings[337];
+return ex_c_strings[339];
 }
 v98=ex_c_slice_eq(p0,ex_c_strings[12],1U,4U);
 if(v98){
-return ex_c_strings[338];
+return ex_c_strings[340];
 }
 return ex_c_strings[63];
 }
@@ -87252,39 +87267,39 @@ ex_s a1;
 bool v5,v11,v17,v23,v29,v35,v41,v47,v53;
 v5=ex_c_slice_eq(p0,ex_c_strings[52],1U,4U);
 if(v5){
-return ex_c_strings[339];
+return ex_c_strings[341];
 }
 v11=ex_c_slice_eq(p0,ex_c_strings[53],1U,4U);
 if(v11){
-return ex_c_strings[340];
+return ex_c_strings[342];
 }
 v17=ex_c_slice_eq(p0,ex_c_strings[54],1U,4U);
 if(v17){
-return ex_c_strings[341];
+return ex_c_strings[343];
 }
 v23=ex_c_slice_eq(p0,ex_c_strings[55],1U,4U);
 if(v23){
-return ex_c_strings[342];
+return ex_c_strings[344];
 }
 v29=ex_c_slice_eq(p0,ex_c_strings[56],1U,4U);
 if(v29){
-return ex_c_strings[343];
+return ex_c_strings[345];
 }
 v35=ex_c_slice_eq(p0,ex_c_strings[57],1U,4U);
 if(v35){
-return ex_c_strings[344];
+return ex_c_strings[346];
 }
 v41=ex_c_slice_eq(p0,ex_c_strings[58],1U,4U);
 if(v41){
-return ex_c_strings[345];
+return ex_c_strings[347];
 }
 v47=ex_c_slice_eq(p0,ex_c_strings[59],1U,4U);
 if(v47){
-return ex_c_strings[346];
+return ex_c_strings[348];
 }
 v53=ex_c_slice_eq(p0,ex_c_strings[60],1U,4U);
 if(v53){
-return ex_c_strings[347];
+return ex_c_strings[349];
 }
 return ex_c_strings[63];
 }
@@ -87295,51 +87310,51 @@ bool v6,v11,v16,v21,v26,v31,v36,v41,v46,v51,v56,v61;
 {
 v6=ex_c_slice_eq(p0,ex_c_strings[27],1U,4U);
 if(v6){
-return ex_c_strings[348];
+return ex_c_strings[350];
 }
 v11=ex_c_slice_eq(p0,ex_c_strings[28],1U,4U);
 if(v11){
-return ex_c_strings[349];
+return ex_c_strings[351];
 }
 v16=ex_c_slice_eq(p0,ex_c_strings[29],1U,4U);
 if(v16){
-return ex_c_strings[350];
+return ex_c_strings[352];
 }
 v21=ex_c_slice_eq(p0,ex_c_strings[30],1U,4U);
 if(v21){
-return ex_c_strings[351];
+return ex_c_strings[353];
 }
 v26=ex_c_slice_eq(p0,ex_c_strings[31],1U,4U);
 if(v26){
-return ex_c_strings[352];
+return ex_c_strings[354];
 }
 v31=ex_c_slice_eq(p0,ex_c_strings[32],1U,4U);
 if(v31){
-return ex_c_strings[353];
+return ex_c_strings[355];
 }
 v36=ex_c_slice_eq(p0,ex_c_strings[33],1U,4U);
 if(v36){
-return ex_c_strings[354];
+return ex_c_strings[356];
 }
 v41=ex_c_slice_eq(p0,ex_c_strings[34],1U,4U);
 if(v41){
-return ex_c_strings[355];
+return ex_c_strings[357];
 }
 v46=ex_c_slice_eq(p0,ex_c_strings[35],1U,4U);
 if(v46){
-return ex_c_strings[356];
+return ex_c_strings[358];
 }
 v51=ex_c_slice_eq(p0,ex_c_strings[36],1U,4U);
 if(v51){
-return ex_c_strings[357];
+return ex_c_strings[359];
 }
 v56=ex_c_slice_eq(p0,ex_c_strings[37],1U,4U);
 if(v56){
-return ex_c_strings[358];
+return ex_c_strings[360];
 }
 v61=ex_c_slice_eq(p0,ex_c_strings[38],1U,4U);
 if(v61){
-return ex_c_strings[359];
+return ex_c_strings[361];
 }
 return ex_c_strings[63];
 }
@@ -87620,7 +87635,7 @@ v9=f2081(p0,p1);
 EX_LD(v12,v9,0);
 if((v12==(u8)14U)){
 v17=((u8*)p0+40);
-f3555(v17,ex_c_strings[360]);
+f3555(v17,ex_c_strings[362]);
 f3560(v17,p1);
 }else{
 v26=((u8*)p0+40);
@@ -87733,7 +87748,7 @@ f3554(v29,v31);
 return;
 }
 v35=((u8*)p0+40);
-f3555(v35,ex_c_strings[361]);
+f3555(v35,ex_c_strings[363]);
 EX_LD(v42,p1,48);
 f3560(v35,v42);
 return;
@@ -87744,7 +87759,7 @@ bool r18_0,v29,r40_0,v51,r62_0,v73;
 u32 v15,v21,v43,v65,v87;
 void *v8;
 v8=((u8*)p0+40);
-f3557(v8,ex_c_strings[362]);
+f3557(v8,ex_c_strings[364]);
 EX_LD(v15,p1,8);
 if((v15>=8U)){
 EX_LD(v21,p1,4);
@@ -87754,7 +87769,7 @@ r18_0=false;
 }
 v29=r18_0;
 if(v29){
-f3557(v8,ex_c_strings[363]);
+f3557(v8,ex_c_strings[365]);
 }else{
 if((v15>=4U)){
 EX_LD(v43,p1,4);
@@ -87764,7 +87779,7 @@ r40_0=false;
 }
 v51=r40_0;
 if(v51){
-f3557(v8,ex_c_strings[364]);
+f3557(v8,ex_c_strings[366]);
 }else{
 if((v15>=2U)){
 EX_LD(v65,p1,4);
@@ -87774,26 +87789,26 @@ r62_0=false;
 }
 v73=r62_0;
 if(v73){
-f3557(v8,ex_c_strings[365]);
+f3557(v8,ex_c_strings[367]);
 }
 }
 }
-f3555(v8,ex_c_strings[366]);
+f3555(v8,ex_c_strings[368]);
 EX_LD(v87,p1,4);
 f3560(v8,v87);
-f3557(v8,ex_c_strings[367]);
-f3557(v8,ex_c_strings[368]);
+f3557(v8,ex_c_strings[369]);
+f3557(v8,ex_c_strings[370]);
 return;
 }
 
 static void f2090(void* p0,u32 p1,u32 p2){
 void *v11;
 v11=((u8*)p0+40);
-f3555(v11,ex_c_strings[369]);
+f3555(v11,ex_c_strings[371]);
 f3560(v11,p1);
 f3555(v11,ex_c_strings[96]);
 f3560(v11,p2);
-f3557(v11,ex_c_strings[367]);
+f3557(v11,ex_c_strings[369]);
 return;
 }
 
@@ -87894,10 +87909,10 @@ r116_0=v195;
 v202=r116_0;
 if((v110>0U)){
 v134=((u8*)p0+40);
-f3555(v134,ex_c_strings[370]);
+f3555(v134,ex_c_strings[372]);
 EX_LD(v140,v101,4);
 f2086(p0,v140);
-f3555(v134,ex_c_strings[371]);
+f3555(v134,ex_c_strings[373]);
 f3560(v134,v196);
 f3557(v134,ex_c_strings[98]);
 }
@@ -87986,12 +88001,12 @@ f2093(p0,v92);
 }
 EX_ST(v16,0,v33);
 v101=((u8*)p0+40);
-f3555(v101,ex_c_strings[372]);
+f3555(v101,ex_c_strings[374]);
 f3560(v101,p1);
-f3557(v101,ex_c_strings[373]);
+f3557(v101,ex_c_strings[375]);
 EX_LD(v114,v25,4);
 if((v114==0U)){
-f3557(v101,ex_c_strings[374]);
+f3557(v101,ex_c_strings[376]);
 }else{
 EX_LD(v124,v25,24);
 if((v124>0U)){
@@ -88000,7 +88015,7 @@ f2092(p0,v25);
 f2089(p0,v25);
 }
 }
-f3555(v101,ex_c_strings[375]);
+f3555(v101,ex_c_strings[377]);
 f3560(v101,p1);
 f3557(v101,ex_c_strings[98]);
 return;
@@ -88009,25 +88024,25 @@ return;
 static void f2094(void* p0,i32 p1,ex_s p2,ex_s p3){
 ex_s a7;
 ex_s a10;
-f3555(p0,ex_c_strings[376]);
+f3555(p0,ex_c_strings[378]);
 f3559(p0,((i64)p1));
-f3557(p0,ex_c_strings[377]);
-f3557(p0,ex_c_strings[378]);
-f3555(p0,ex_c_strings[379]);
-f3555(p0,p2);
-f3555(p0,ex_c_strings[380]);
-f3555(p0,p3);
-f3555(p0,ex_c_strings[198]);
-f3555(p0,p3);
+f3557(p0,ex_c_strings[379]);
+f3557(p0,ex_c_strings[380]);
 f3555(p0,ex_c_strings[381]);
+f3555(p0,p2);
+f3555(p0,ex_c_strings[382]);
 f3555(p0,p3);
 f3555(p0,ex_c_strings[198]);
 f3555(p0,p3);
-f3557(p0,ex_c_strings[382]);
-f3557(p0,ex_c_strings[383]);
+f3555(p0,ex_c_strings[383]);
+f3555(p0,p3);
+f3555(p0,ex_c_strings[198]);
+f3555(p0,p3);
 f3557(p0,ex_c_strings[384]);
 f3557(p0,ex_c_strings[385]);
 f3557(p0,ex_c_strings[386]);
+f3557(p0,ex_c_strings[387]);
+f3557(p0,ex_c_strings[388]);
 return;
 }
 
@@ -88038,77 +88053,75 @@ void *v5;
 v5=((u8*)p0+40);
 EX_LD(v13,p0,129);
 if(v13){
-f3557(v5,ex_c_strings[387]);
-f3557(v5,ex_c_strings[388]);
 f3557(v5,ex_c_strings[389]);
+f3557(v5,ex_c_strings[390]);
+f3557(v5,ex_c_strings[391]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v32,p0,130);
 if(v32){
-f3557(v5,ex_c_strings[390]);
-f3557(v5,ex_c_strings[391]);
-f3557(v5,ex_c_strings[389]);
-f3557(v5,ex_c_strings[95]);
-f3556(v5);
 f3557(v5,ex_c_strings[392]);
 f3557(v5,ex_c_strings[393]);
+f3557(v5,ex_c_strings[391]);
+f3557(v5,ex_c_strings[95]);
+f3556(v5);
 f3557(v5,ex_c_strings[394]);
 f3557(v5,ex_c_strings[395]);
-f3557(v5,ex_c_strings[386]);
 f3557(v5,ex_c_strings[396]);
-f3557(v5,ex_c_strings[389]);
+f3557(v5,ex_c_strings[397]);
+f3557(v5,ex_c_strings[388]);
+f3557(v5,ex_c_strings[398]);
+f3557(v5,ex_c_strings[391]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v77,p0,131);
 if(v77){
-f3557(v5,ex_c_strings[397]);
-f3557(v5,ex_c_strings[398]);
 f3557(v5,ex_c_strings[399]);
 f3557(v5,ex_c_strings[400]);
 f3557(v5,ex_c_strings[401]);
 f3557(v5,ex_c_strings[402]);
+f3557(v5,ex_c_strings[403]);
+f3557(v5,ex_c_strings[404]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v105,p0,132);
 if(v105){
-f3557(v5,ex_c_strings[403]);
-f3557(v5,ex_c_strings[404]);
 f3557(v5,ex_c_strings[405]);
+f3557(v5,ex_c_strings[406]);
+f3557(v5,ex_c_strings[407]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v124,p0,133);
 if(v124){
-f3557(v5,ex_c_strings[406]);
-f3557(v5,ex_c_strings[407]);
 f3557(v5,ex_c_strings[408]);
 f3557(v5,ex_c_strings[409]);
 f3557(v5,ex_c_strings[410]);
-f2094(v5,11,ex_c_strings[315],ex_c_strings[411]);
-f2094(v5,12,ex_c_strings[316],ex_c_strings[412]);
-f3557(v5,ex_c_strings[413]);
+f3557(v5,ex_c_strings[411]);
+f3557(v5,ex_c_strings[412]);
+f2094(v5,11,ex_c_strings[317],ex_c_strings[413]);
+f2094(v5,12,ex_c_strings[318],ex_c_strings[414]);
+f3557(v5,ex_c_strings[415]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v162,p0,135);
 if(v162){
-f3557(v5,ex_c_strings[414]);
-f3557(v5,ex_c_strings[415]);
-f3557(v5,ex_c_strings[95]);
-}
-EX_LD(v176,p0,136);
-if(v176){
 f3557(v5,ex_c_strings[416]);
 f3557(v5,ex_c_strings[417]);
 f3557(v5,ex_c_strings[95]);
 }
-EX_LD(v190,p0,134);
-if(v190){
+EX_LD(v176,p0,136);
+if(v176){
 f3557(v5,ex_c_strings[418]);
 f3557(v5,ex_c_strings[419]);
+f3557(v5,ex_c_strings[95]);
+}
+EX_LD(v190,p0,134);
+if(v190){
 f3557(v5,ex_c_strings[420]);
 f3557(v5,ex_c_strings[421]);
 f3557(v5,ex_c_strings[422]);
@@ -88118,82 +88131,82 @@ f3557(v5,ex_c_strings[425]);
 f3557(v5,ex_c_strings[426]);
 f3557(v5,ex_c_strings[427]);
 f3557(v5,ex_c_strings[428]);
-f3557(v5,ex_c_strings[402]);
+f3557(v5,ex_c_strings[429]);
+f3557(v5,ex_c_strings[430]);
+f3557(v5,ex_c_strings[404]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v236,p0,137);
 if(v236){
-f3557(v5,ex_c_strings[429]);
-f3557(v5,ex_c_strings[430]);
-f3557(v5,ex_c_strings[422]);
 f3557(v5,ex_c_strings[431]);
-f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[432]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[433]);
+f3557(v5,ex_c_strings[426]);
+f3557(v5,ex_c_strings[434]);
+f3557(v5,ex_c_strings[429]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v267,p0,138);
 if(v267){
-f3557(v5,ex_c_strings[433]);
-f3557(v5,ex_c_strings[434]);
 f3557(v5,ex_c_strings[435]);
-f3557(v5,ex_c_strings[402]);
+f3557(v5,ex_c_strings[436]);
+f3557(v5,ex_c_strings[437]);
+f3557(v5,ex_c_strings[404]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v289,p0,139);
 if(v289){
-f3557(v5,ex_c_strings[436]);
-f3557(v5,ex_c_strings[437]);
 f3557(v5,ex_c_strings[438]);
+f3557(v5,ex_c_strings[439]);
+f3557(v5,ex_c_strings[440]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v308,p0,140);
 if(v308){
-f3557(v5,ex_c_strings[439]);
-f3557(v5,ex_c_strings[440]);
 f3557(v5,ex_c_strings[441]);
+f3557(v5,ex_c_strings[442]);
+f3557(v5,ex_c_strings[443]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v327,p0,146);
 if(v327){
-f3557(v5,ex_c_strings[442]);
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[443]);
 f3557(v5,ex_c_strings[444]);
 f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[445]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[446]);
+f3557(v5,ex_c_strings[426]);
+f3557(v5,ex_c_strings[447]);
+f3557(v5,ex_c_strings[429]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v358,p0,147);
 if(v358){
-f3557(v5,ex_c_strings[446]);
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[447]);
-f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[448]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[449]);
+f3557(v5,ex_c_strings[426]);
+f3557(v5,ex_c_strings[450]);
+f3557(v5,ex_c_strings[429]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v386,p0,141);
 if(v386){
-f3557(v5,ex_c_strings[449]);
-f3557(v5,ex_c_strings[450]);
+f3557(v5,ex_c_strings[451]);
+f3557(v5,ex_c_strings[452]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
 EX_LD(v402,p0,148);
 if(v402){
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[451]);
-f3557(v5,ex_c_strings[452]);
+f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[453]);
 f3557(v5,ex_c_strings[454]);
 f3557(v5,ex_c_strings[455]);
@@ -88204,9 +88217,9 @@ f3557(v5,ex_c_strings[459]);
 f3557(v5,ex_c_strings[460]);
 f3557(v5,ex_c_strings[461]);
 f3557(v5,ex_c_strings[462]);
-f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[463]);
 f3557(v5,ex_c_strings[464]);
+f3557(v5,ex_c_strings[426]);
 f3557(v5,ex_c_strings[465]);
 f3557(v5,ex_c_strings[466]);
 f3557(v5,ex_c_strings[467]);
@@ -88217,14 +88230,16 @@ f3557(v5,ex_c_strings[471]);
 f3557(v5,ex_c_strings[472]);
 f3557(v5,ex_c_strings[473]);
 f3557(v5,ex_c_strings[474]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[475]);
+f3557(v5,ex_c_strings[476]);
+f3557(v5,ex_c_strings[429]);
 f3556(v5);
 }
 EX_LD(v490,p0,142);
 if(v490){
-f3557(v5,ex_c_strings[475]);
-f3557(v5,ex_c_strings[476]);
-f3557(v5,ex_c_strings[402]);
+f3557(v5,ex_c_strings[477]);
+f3557(v5,ex_c_strings[478]);
+f3557(v5,ex_c_strings[404]);
 f3557(v5,ex_c_strings[95]);
 f3556(v5);
 }
@@ -88239,16 +88254,16 @@ bool v91,r92_0,v97,v99,v107,v115,r116_0,v121,v123,v137,v151,r152_0,v157,v159,v22
 i64 v173;
 void *v5;
 v5=((u8*)p0+40);
-f3557(v5,ex_c_strings[477]);
-f3557(v5,ex_c_strings[478]);
 f3557(v5,ex_c_strings[479]);
 f3557(v5,ex_c_strings[480]);
-f3557(v5,ex_c_strings[427]);
-f3557(v5,ex_c_strings[427]);
 f3557(v5,ex_c_strings[481]);
 f3557(v5,ex_c_strings[482]);
+f3557(v5,ex_c_strings[429]);
+f3557(v5,ex_c_strings[429]);
 f3557(v5,ex_c_strings[483]);
 f3557(v5,ex_c_strings[484]);
+f3557(v5,ex_c_strings[485]);
+f3557(v5,ex_c_strings[486]);
 EX_LD(v43,p0,129);
 if(v43){
 r44_0=true;
@@ -88272,7 +88287,7 @@ r60_0=v65;
 }
 v67=r60_0;
 if(v67){
-f3557(v5,ex_c_strings[485]);
+f3557(v5,ex_c_strings[487]);
 }
 EX_LD(v75,p0,129);
 if(v75){
@@ -88297,11 +88312,11 @@ r92_0=v97;
 }
 v99=r92_0;
 if(v99){
-f3557(v5,ex_c_strings[486]);
+f3557(v5,ex_c_strings[488]);
 }
 EX_LD(v107,p0,145);
 if(v107){
-f3557(v5,ex_c_strings[487]);
+f3557(v5,ex_c_strings[489]);
 }
 EX_LD(v115,p0,146);
 if(v115){
@@ -88312,15 +88327,15 @@ r116_0=v121;
 }
 v123=r116_0;
 if(v123){
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[488]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[490]);
+f3557(v5,ex_c_strings[429]);
 }
 EX_LD(v137,p0,148);
 if(v137){
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[488]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[490]);
+f3557(v5,ex_c_strings[429]);
 }
 EX_LD(v151,p0,134);
 if(v151){
@@ -88331,36 +88346,36 @@ r152_0=v157;
 }
 v159=r152_0;
 if(v159){
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[489]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[491]);
+f3557(v5,ex_c_strings[429]);
 }
 EX_LD(v172,p0,0);
 EX_LD(v173,p0,8);
 if((v173>0LL)){
-f3555(v5,ex_c_strings[490]);
+f3555(v5,ex_c_strings[492]);
 EX_LD(v182,p0,0);
 f3557(v5,v182);
 }else{
-f3557(v5,ex_c_strings[491]);
-}
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[492]);
 f3557(v5,ex_c_strings[493]);
+}
 f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[494]);
 f3557(v5,ex_c_strings[495]);
-f3557(v5,ex_c_strings[427]);
+f3557(v5,ex_c_strings[426]);
 f3557(v5,ex_c_strings[496]);
 f3557(v5,ex_c_strings[497]);
+f3557(v5,ex_c_strings[429]);
 f3557(v5,ex_c_strings[498]);
 f3557(v5,ex_c_strings[499]);
 f3557(v5,ex_c_strings[500]);
+f3557(v5,ex_c_strings[501]);
+f3557(v5,ex_c_strings[502]);
 f3556(v5);
 EX_LD(v228,p0,128);
 if(v228){
-f3557(v5,ex_c_strings[501]);
-f3557(v5,ex_c_strings[502]);
+f3557(v5,ex_c_strings[503]);
+f3557(v5,ex_c_strings[504]);
 f3556(v5);
 }
 f2095(p0);
@@ -88539,11 +88554,11 @@ v570=_ct0;
 goto L_cont_89;
 }
 L_end_89:;
-f3555(v5,ex_c_strings[503]);
+f3555(v5,ex_c_strings[505]);
 f3559(v5,v62);
-f3555(v5,ex_c_strings[504]);
+f3555(v5,ex_c_strings[506]);
 f3559(v5,(i64)((u64)v62*(u64)8LL));
-f3557(v5,ex_c_strings[505]);
+f3557(v5,ex_c_strings[507]);
 v572=0LL;
 for(;;){
 L_cont_135:;
@@ -88591,13 +88606,13 @@ EX_LD(v190,&a74,0);
 v192=ex_c_slice_ptr(v190,(i64)v572,4U);
 EX_LD(v193,v192,0);
 if((v193!=0)){
-f3555(v5,ex_c_strings[506]);
-f3559(v5,((i64)v586));
-f3557(v5,ex_c_strings[507]);
-}else{
 f3555(v5,ex_c_strings[508]);
-f3561(v5,v586,16);
+f3559(v5,((i64)v586));
 f3557(v5,ex_c_strings[509]);
+}else{
+f3555(v5,ex_c_strings[510]);
+f3561(v5,v586,16);
+f3557(v5,ex_c_strings[511]);
 }
 }
 v222=(i64)((u64)v572+(u64)1LL);
@@ -88608,8 +88623,8 @@ v572=_ct0;
 goto L_cont_135;
 }
 L_end_135:;
-f3557(v5,ex_c_strings[510]);
-f3557(v5,ex_c_strings[511]);
+f3557(v5,ex_c_strings[512]);
+f3557(v5,ex_c_strings[513]);
 f3556(v5);
 EX_LD(v233,&a64,0);
 ex_c_mem_free(v233);
@@ -88651,11 +88666,11 @@ v596=_ct0;
 goto L_cont_257;
 }
 L_end_257:;
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[512]);
-f3557(v5,ex_c_strings[427]);
-f3557(v5,ex_c_strings[513]);
+f3557(v5,ex_c_strings[424]);
 f3557(v5,ex_c_strings[514]);
+f3557(v5,ex_c_strings[429]);
+f3557(v5,ex_c_strings[515]);
+f3557(v5,ex_c_strings[516]);
 v602=0LL;
 v603=0LL;
 for(;;){
@@ -88666,7 +88681,7 @@ goto L_end_319;
 v328=ex_c_slice_ptr(v248,(i64)v602,1U);
 EX_LD(v329,v328,0);
 if((v329!=(u8)0U)){
-f3555(v5,ex_c_strings[515]);
+f3555(v5,ex_c_strings[517]);
 f3559(v5,v603);
 f3557(v5,ex_c_strings[98]);
 v344=(i64)((u64)v602+(u64)8LL);
@@ -88698,11 +88713,11 @@ goto L_cont_350;
 }
 L_end_350:;
 v607=r350_0;
-f3555(v5,ex_c_strings[516]);
+f3555(v5,ex_c_strings[518]);
 f3559(v5,v603);
 f3555(v5,ex_c_strings[96]);
 f3559(v5,v607);
-f3557(v5,ex_c_strings[367]);
+f3557(v5,ex_c_strings[369]);
 v394=(i64)((u64)v602+(u64)v607);
 r332_0=v394;
 }
@@ -88717,15 +88732,15 @@ v603=_ct1;
 goto L_cont_319;
 }
 L_end_319:;
-f3557(v5,ex_c_strings[478]);
-f3557(v5,ex_c_strings[517]);
-f3557(v5,ex_c_strings[424]);
-f3557(v5,ex_c_strings[518]);
-f3557(v5,ex_c_strings[427]);
-f3555(v5,ex_c_strings[519]);
-f3559(v5,v17);
-f3557(v5,ex_c_strings[367]);
+f3557(v5,ex_c_strings[480]);
+f3557(v5,ex_c_strings[519]);
+f3557(v5,ex_c_strings[426]);
 f3557(v5,ex_c_strings[520]);
+f3557(v5,ex_c_strings[429]);
+f3555(v5,ex_c_strings[521]);
+f3559(v5,v17);
+f3557(v5,ex_c_strings[369]);
+f3557(v5,ex_c_strings[522]);
 v613=0LL;
 for(;;){
 L_cont_431:;
@@ -88759,13 +88774,13 @@ goto L_cont_452;
 }
 L_end_452:;
 v620=r452_0;
-f3555(v5,ex_c_strings[506]);
+f3555(v5,ex_c_strings[508]);
 f3559(v5,((i64)v620));
-f3557(v5,ex_c_strings[507]);
+f3557(v5,ex_c_strings[509]);
 v495=(i64)((u64)v613+(u64)8LL);
 r444_0=v495;
 }else{
-f3555(v5,ex_c_strings[521]);
+f3555(v5,ex_c_strings[523]);
 v622=v613;
 for(;;){
 L_cont_501:;
@@ -88782,7 +88797,7 @@ if(v516){
 r501_0=v622;
 goto L_end_501;
 }
-f3555(v5,ex_c_strings[522]);
+f3555(v5,ex_c_strings[524]);
 v527=f2472(v14,((i32)v622));
 EX_LD(v528,v527,0);
 f3561(v5,((u64)v528),2);
@@ -88796,7 +88811,7 @@ goto L_cont_501;
 }
 L_end_501:;
 v623=r501_0;
-f3557(v5,ex_c_strings[523]);
+f3557(v5,ex_c_strings[525]);
 r444_0=v623;
 }
 v624=r444_0;
@@ -88807,11 +88822,11 @@ v613=_ct0;
 goto L_cont_431;
 }
 L_end_431:;
-f3557(v5,ex_c_strings[510]);
-f3557(v5,ex_c_strings[422]);
-f3557(v5,ex_c_strings[524]);
-f3557(v5,ex_c_strings[427]);
-f3557(v5,ex_c_strings[511]);
+f3557(v5,ex_c_strings[512]);
+f3557(v5,ex_c_strings[424]);
+f3557(v5,ex_c_strings[526]);
+f3557(v5,ex_c_strings[429]);
+f3557(v5,ex_c_strings[513]);
 f3556(v5);
 ex_c_mem_free(v239);
 return;
@@ -88832,10 +88847,10 @@ v5=((u8*)p0+40);
 EX_LD(v10,p0,16);
 EX_LD(v14,v10,472);
 if((v14>0U)){
-f3555(v5,ex_c_strings[525]);
+f3555(v5,ex_c_strings[527]);
 EX_LD(v24,v10,472);
 f3560(v5,v24);
-f3557(v5,ex_c_strings[367]);
+f3557(v5,ex_c_strings[369]);
 f3556(v5);
 }
 v33=((u8*)v10+120);
@@ -88845,10 +88860,10 @@ EX_LD(v42,v10,176);
 if((v42>0)){
 f2098(p0);
 }else{
-f3555(v5,ex_c_strings[526]);
+f3555(v5,ex_c_strings[528]);
 EX_LD(v56,v10,144);
 f3559(v5,((i64)v56));
-f3555(v5,ex_c_strings[527]);
+f3555(v5,ex_c_strings[529]);
 EX_LD(v68,v10,144);
 v294=0;
 for(;;){
@@ -88860,9 +88875,9 @@ goto L_end_69;
 if(16==0)ex_c_trap("modulo by zero");
 v78=(16==(i32)-1&&(u32)v294==((u32)1<<31))?(i32)0:(i32)(v294%16);
 if((v78==0)){
-f3555(v5,ex_c_strings[528]);
+f3555(v5,ex_c_strings[530]);
 }
-f3555(v5,ex_c_strings[522]);
+f3555(v5,ex_c_strings[524]);
 v93=f2472(v33,v294);
 EX_LD(v94,v93,0);
 f3561(v5,((u64)v94),2);
@@ -88877,7 +88892,7 @@ goto L_cont_69;
 }
 L_end_69:;
 f3556(v5);
-f3557(v5,ex_c_strings[529]);
+f3557(v5,ex_c_strings[531]);
 f3556(v5);
 }
 }
@@ -88899,9 +88914,9 @@ if((v302>=v138)){
 goto L_end_139;
 }
 {
-f3555(v5,ex_c_strings[530]);
+f3555(v5,ex_c_strings[532]);
 f3559(v5,((i64)v302));
-f3555(v5,ex_c_strings[531]);
+f3555(v5,ex_c_strings[533]);
 v160=f2455(v136,v302);
 EX_LD(v161,v160,0);
 v162=f498(v161);
@@ -88919,9 +88934,9 @@ goto L_end_177;
 if(16LL==0)ex_c_trap("modulo by zero");
 v186=(16LL==(i64)-1&&(u64)v304==((u64)1<<63))?(i64)0:(i64)(v304%16LL);
 if((v186==0LL)){
-f3555(v5,ex_c_strings[528]);
+f3555(v5,ex_c_strings[530]);
 }
-f3555(v5,ex_c_strings[522]);
+f3555(v5,ex_c_strings[524]);
 EX_LD(v198,&a156,0);
 v200=ex_c_slice_ptr(v198,(i64)v304,1U);
 EX_LD(v201,v200,0);
@@ -88936,7 +88951,7 @@ v304=_ct0;
 goto L_cont_177;
 }
 L_end_177:;
-f3555(v5,ex_c_strings[532]);
+f3555(v5,ex_c_strings[534]);
 }else{
 f2097(p0,v162);
 }
@@ -88950,10 +88965,10 @@ v302=_ct0;
 goto L_cont_139;
 }
 L_end_139:;
-f3555(v5,ex_c_strings[533]);
+f3555(v5,ex_c_strings[535]);
 EX_LD(v238,v10,112);
 f3559(v5,((i64)v238));
-f3557(v5,ex_c_strings[534]);
+f3557(v5,ex_c_strings[536]);
 EX_LD(v250,v10,112);
 v310=0;
 for(;;){
@@ -88961,13 +88976,13 @@ L_cont_251:;
 if((v310>=v250)){
 goto L_end_251;
 }
-f3555(v5,ex_c_strings[535]);
+f3555(v5,ex_c_strings[537]);
 f3559(v5,((i64)v310));
 f3555(v5,ex_c_strings[99]);
 v272=f2455(v136,v310);
 EX_LD(v274,v272,8);
 f3559(v5,v274);
-f3557(v5,ex_c_strings[536]);
+f3557(v5,ex_c_strings[538]);
 v282=(i32)((u32)v310+(u32)1);
 {
 i32 _ct0=v282;
@@ -88976,7 +88991,7 @@ v310=_ct0;
 goto L_cont_251;
 }
 L_end_251:;
-f3557(v5,ex_c_strings[529]);
+f3557(v5,ex_c_strings[531]);
 f3556(v5);
 }
 return;
@@ -89038,7 +89053,7 @@ EXI bool f2101(ex_s p0){
 ex_s a1;
 ex_s a3;
 bool v8;
-v8=f2100(ex_c_strings[537],p0);
+v8=f2100(ex_c_strings[539],p0);
 return v8;
 }
 
@@ -89134,7 +89149,7 @@ return v37;
 static void f2104(void* p0,void* p1,u32 p2){
 void *v10;
 v10=((u8*)p0+40);
-f3555(v10,ex_c_strings[538]);
+f3555(v10,ex_c_strings[540]);
 f3560(v10,p2);
 return;
 }
@@ -89142,7 +89157,7 @@ return;
 static void f2105(void* p0,void* p1,u32 p2){
 void *v10;
 v10=((u8*)p0+40);
-f3555(v10,ex_c_strings[539]);
+f3555(v10,ex_c_strings[541]);
 f3560(v10,p2);
 return;
 }
@@ -89422,30 +89437,30 @@ void *v11,*v31,*v60,*v96;
 v11=((u8*)p0+40);
 EX_LD(v15,p1,52);
 if(v15){
-f3555(v11,ex_c_strings[540]);
+f3555(v11,ex_c_strings[542]);
 }else{
 EX_LD(v23,p1,53);
 if(v23){
-f3555(v11,ex_c_strings[541]);
+f3555(v11,ex_c_strings[543]);
 }else{
 EX_LD(v31,p0,16);
 v33=f2108(v31,p1);
 if(v33){
-f3555(v11,ex_c_strings[542]);
+f3555(v11,ex_c_strings[544]);
 }else{
-f3555(v11,ex_c_strings[543]);
+f3555(v11,ex_c_strings[545]);
 }
 }
 }
 EX_LD(v48,p1,56);
 f2086(p0,v48);
-f3555(v11,ex_c_strings[544]);
+f3555(v11,ex_c_strings[546]);
 f2088(p0,p1);
 f3555(v11,ex_c_strings[92]);
 v60=((u8*)p1+192);
 EX_LD(v62,p1,216);
 if((v62==0)){
-f3555(v11,ex_c_strings[305]);
+f3555(v11,ex_c_strings[307]);
 }else{
 v129=0;
 for(;;){
@@ -89462,7 +89477,7 @@ EX_LD(v97,v96,0);
 f2086(p0,v97);
 v100=!p2;
 if(v100){
-f3555(v11,ex_c_strings[544]);
+f3555(v11,ex_c_strings[546]);
 f2104(p0,p1,((u32)v129));
 }
 }
@@ -89486,7 +89501,7 @@ EXI bool f2110(ex_s p0){
 ex_s a1;
 ex_s a3;
 bool v8;
-v8=f2100(ex_c_strings[545],p0);
+v8=f2100(ex_c_strings[547],p0);
 return v8;
 }
 
@@ -89599,12 +89614,12 @@ r76_0=false;
 }
 v88=r76_0;
 if(v88){
-f3555(v5,ex_c_strings[546]);
+f3555(v5,ex_c_strings[548]);
 EX_LD(v96,p0,16);
 EX_LD(v99,v96,80);
 f3559(v5,((i64)v99));
-f3557(v5,ex_c_strings[547]);
-f3557(v5,ex_c_strings[548]);
+f3557(v5,ex_c_strings[549]);
+f3557(v5,ex_c_strings[550]);
 EX_LD(v113,p0,16);
 EX_LD(v116,v113,80);
 v195=1;
@@ -89631,10 +89646,10 @@ r132_0=v125;
 }
 v202=r132_0;
 if((v202==(void*)(uintptr_t)0ULL)){
-f3557(v5,ex_c_strings[548]);
+f3557(v5,ex_c_strings[550]);
 }else{
 if((v202!=(void*)(uintptr_t)0ULL)){
-f3555(v5,ex_c_strings[549]);
+f3555(v5,ex_c_strings[551]);
 f2088(p0,v202);
 f3557(v5,ex_c_strings[99]);
 }
@@ -89648,7 +89663,7 @@ v195=_ct0;
 goto L_cont_117;
 }
 L_end_117:;
-f3557(v5,ex_c_strings[529]);
+f3557(v5,ex_c_strings[531]);
 f3556(v5);
 }
 return;
@@ -90270,7 +90285,7 @@ EX_LD(v20,v18,32);
 memset(&v21,0,sizeof(v21));
 if((v20!=v21)){
 EX_LD(v33,v18,24);
-v35=f499(ex_c_strings[550]);
+v35=f499(ex_c_strings[552]);
 if(!v20)ex_c_trap("null C function pointer call");
 ((void(*)(void*,ex_t17))(uintptr_t)v20)(v33,v35);
 EX_LD(v39,p0,8);
@@ -90641,24 +90656,24 @@ bool v10,v12,v13,v15,v16,v18,v19,v21,v22,v24,v25,v27,v28,v30,v31,v33;
 bool v34,v36;
 v5=f2076(p0);
 {
-v10=ex_c_slice_eq(v5,ex_c_strings[330],1U,4U);
+v10=ex_c_slice_eq(v5,ex_c_strings[332],1U,4U);
 v12=ex_c_slice_eq(v5,ex_c_strings[39],1U,4U);
 v13=(bool)(v10|v12);
-v15=ex_c_slice_eq(v5,ex_c_strings[336],1U,4U);
+v15=ex_c_slice_eq(v5,ex_c_strings[338],1U,4U);
 v16=(bool)(v13|v15);
 v18=ex_c_slice_eq(v5,ex_c_strings[10],1U,4U);
 v19=(bool)(v16|v18);
-v21=ex_c_slice_eq(v5,ex_c_strings[337],1U,4U);
+v21=ex_c_slice_eq(v5,ex_c_strings[339],1U,4U);
 v22=(bool)(v19|v21);
 v24=ex_c_slice_eq(v5,ex_c_strings[11],1U,4U);
 v25=(bool)(v22|v24);
-v27=ex_c_slice_eq(v5,ex_c_strings[338],1U,4U);
+v27=ex_c_slice_eq(v5,ex_c_strings[340],1U,4U);
 v28=(bool)(v25|v27);
 v30=ex_c_slice_eq(v5,ex_c_strings[12],1U,4U);
 v31=(bool)(v28|v30);
-v33=ex_c_slice_eq(v5,ex_c_strings[320],1U,4U);
+v33=ex_c_slice_eq(v5,ex_c_strings[322],1U,4U);
 v34=(bool)(v31|v33);
-v36=ex_c_slice_eq(v5,ex_c_strings[321],1U,4U);
+v36=ex_c_slice_eq(v5,ex_c_strings[323],1U,4U);
 if((bool)(v34|v36)){
 return ex_c_strings[63];
 }
@@ -90712,9 +90727,9 @@ goto L_cont_25;
 }
 L_end_25:;
 v50=f2125(p0,&a15,(u8)64U);
-v51=f2127(p0,ex_c_strings[551],ex_c_strings[552],v50);
+v51=f2127(p0,ex_c_strings[553],ex_c_strings[554],v50);
 EX_ST(p0,148,v51);
-v60=f2127(p0,ex_c_strings[551],ex_c_strings[553],v13);
+v60=f2127(p0,ex_c_strings[553],ex_c_strings[555],v13);
 EX_ST(p0,152,v60);
 EX_LD(v66,p0,0);
 EX_LD(v69,v66,80);
@@ -90806,7 +90821,7 @@ v200=f2129(v199);
 v203=v200.length;
 if((v203>0LL)){
 v213=f2126(p0,v182,false);
-v214=f2127(p0,ex_c_strings[554],v200,v213);
+v214=f2127(p0,ex_c_strings[556],v200,v213);
 v215=((i32)v214);
 r206_0=v215;
 }else{
@@ -90833,7 +90848,7 @@ goto L_cont_237;
 }
 L_end_237:;
 v259=f2125(p0,&a224,(u8)64U);
-v260=f2127(p0,ex_c_strings[551],ex_c_strings[60],v259);
+v260=f2127(p0,ex_c_strings[553],ex_c_strings[60],v259);
 v261=((i32)v260);
 r220_0=v261;
 goto L_end_220;
@@ -90841,7 +90856,7 @@ goto L_end_220;
 v265=ex_c_slice_eq(v219,ex_c_strings[51],1U,4U);
 if(v265){
 v273=f2125(p0,&a3,(u8)127U);
-v274=f2127(p0,ex_c_strings[551],ex_c_strings[555],v273);
+v274=f2127(p0,ex_c_strings[553],ex_c_strings[557],v273);
 v275=((i32)v274);
 r220_0=v275;
 goto L_end_220;
@@ -90888,7 +90903,7 @@ EX_LD(v323,v182,40);
 if((v323>0LL)){
 r326_0=v322;
 }else{
-r326_0=ex_c_strings[556];
+r326_0=ex_c_strings[558];
 }
 v333=r326_0;
 EX_LD(v338,v182,0);
@@ -90987,7 +91002,7 @@ EX_LD(v41,v31,16);
 EX_LD(v42,v31,24);
 if((v42>=4LL)){
 v51=ex_c_slice_sub(v41.data,v41.length,(i64)0LL,(i64)4LL,1U);
-v53=ex_c_slice_eq(v51,ex_c_strings[557],1U,4U);
+v53=ex_c_slice_eq(v51,ex_c_strings[559],1U,4U);
 r45_0=v53;
 }else{
 r45_0=false;
@@ -91067,7 +91082,7 @@ if(v76){
 r77_0=true;
 }else{
 EX_LD(v81,v41,0);
-v83=ex_c_slice_eq(v81,ex_c_strings[558],1U,4U);
+v83=ex_c_slice_eq(v81,ex_c_strings[560],1U,4U);
 r77_0=v83;
 }
 v85=r77_0;
@@ -91174,10 +91189,10 @@ void *v12;
 EX_LD(v12,p0,16);
 f3549(&a9,v12,128LL);
 f3555(&a9,p1);
-f3555(&a9,ex_c_strings[559]);
+f3555(&a9,ex_c_strings[561]);
 v20=p2.length;
 if((v20>0LL)){
-f3555(&a9,ex_c_strings[560]);
+f3555(&a9,ex_c_strings[562]);
 f3555(&a9,p2);
 }
 v30=f3548(&a9);
@@ -91426,14 +91441,14 @@ f3554(v21,v95);
 f3555(v21,ex_c_strings[61]);
 EX_LD(v102,&a61,4);
 f3560(v21,v102);
-f3555(v21,ex_c_strings[561]);
+f3555(v21,ex_c_strings[563]);
 }
 }
 }
 }
-f3555(v21,ex_c_strings[562]);
+f3555(v21,ex_c_strings[564]);
 f3555(v21,p3);
-f3555(v21,ex_c_strings[561]);
+f3555(v21,ex_c_strings[563]);
 v121=p4.length;
 if((v121>0LL)){
 f3555(v21,p4);
@@ -91464,7 +91479,7 @@ ex_t213 a12;
 ex_t213 v18;
 u32 v22,v28,v36;
 void *v21;
-v18=f2140(p0,p1,p2,ex_c_strings[563],p3);
+v18=f2140(p0,p1,p2,ex_c_strings[565],p3);
 EX_ST(&a12,0,v18);
 v21=((u8*)p0+336);
 EX_LD(v22,&a12,0);
@@ -91993,7 +92008,7 @@ v179=r169_0;
 f2150(p0,v15,v179);
 goto L_end_19;
 }
-f2116(p0,ex_c_strings[564]);
+f2116(p0,ex_c_strings[566]);
 }
 L_end_19:;
 return;
@@ -92040,7 +92055,7 @@ goto L_end_17;
 } break;
 case (u8)0U:
 {
-f2116(p0,ex_c_strings[565]);
+f2116(p0,ex_c_strings[567]);
 goto L_end_17;
 } break;
 }
@@ -92557,9 +92572,9 @@ v17=((u8*)p0+336);
 EX_LD(v21,p2,0);
 v23=(v21==(u8)23U);
 if(v23){
-r27_0=ex_c_strings[566];
+r27_0=ex_c_strings[568];
 }else{
-r27_0=ex_c_strings[567];
+r27_0=ex_c_strings[569];
 }
 v32=r27_0;
 v36=f2121(p4);
@@ -92569,7 +92584,7 @@ f2152(p0,p1,v48);
 v51=f1747(p4);
 if(v51){
 if((v21!=(u8)23U)){
-f2116(p0,ex_c_strings[568]);
+f2116(p0,ex_c_strings[570]);
 return;
 }
 f2149(p0,p4);
@@ -93022,7 +93037,7 @@ f3619(v14,v43);
 f3619(v14,v52);
 f3553(v14,(u8)86U);
 f3553(v14,(u8)114U);
-f2141(p0,p1,p3,ex_c_strings[569]);
+f2141(p0,p1,p3,ex_c_strings[571]);
 f2148(p0,v63);
 f3619(v14,v34);
 f3619(v14,v43);
@@ -93079,7 +93094,7 @@ v61=f2153(p0,p1,v59,0U);
 f3623(v14,(u8)41U,(u32)(v61+8U));
 f3553(v14,(u8)90U);
 f3553(v14,(u8)114U);
-f2141(p0,p1,p3,ex_c_strings[570]);
+f2141(p0,p1,p3,ex_c_strings[572]);
 EX_LD(v87,p2,16);
 v89=f2153(p0,p1,v87,0U);
 f3623(v14,(u8)41U,v89);
@@ -93268,7 +93283,7 @@ EX_LD(v17,p2,28);
 EX_LD(v19,p0,0);
 EX_LD(v22,v19,80);
 if((v17>=((u32)v22))){
-f2116(p0,ex_c_strings[571]);
+f2116(p0,ex_c_strings[573]);
 return;
 }
 EX_LD(v32,p0,0);
@@ -93277,7 +93292,7 @@ EX_LD(v36,p2,28);
 v38=f2726(v33,((i32)v36));
 EX_LD(v39,v38,0);
 if((v39==(void*)(uintptr_t)0ULL)){
-f2116(p0,ex_c_strings[571]);
+f2116(p0,ex_c_strings[573]);
 return;
 }
 EX_LD(v53,v39,56);
@@ -93412,7 +93427,7 @@ r132_0=(u8)69U;
 v139=r132_0;
 f3553(v17,v139);
 if((v121==(u8)12U)){
-r147_0=ex_c_strings[572];
+r147_0=ex_c_strings[574];
 }else{
 r147_0=ex_c_strings[0];
 }
@@ -93577,7 +93592,7 @@ v84=(u8)2U;
 EX_LD(v13,p2,28);
 v15=f2180(p0,v13,true);
 if((v15==(void*)(uintptr_t)0ULL)){
-f2116(p0,ex_c_strings[573]);
+f2116(p0,ex_c_strings[575]);
 return;
 }
 EX_LD(v29,v15,8);
@@ -94065,7 +94080,7 @@ f2155(p0,p1,v447);
 EX_LD(v452,v16,40);
 f3617(v11,((i64)v452));
 f3553(v11,(u8)90U);
-f2141(p0,p1,p2,ex_c_strings[570]);
+f2141(p0,p1,p2,ex_c_strings[572]);
 goto L_end_34;
 }
 if((v33==(u8)43U)){
@@ -94149,7 +94164,7 @@ goto L_end_34;
 }
 }else{
 if((v33==(u8)50U)){
-f2116(p0,ex_c_strings[574]);
+f2116(p0,ex_c_strings[576]);
 goto L_end_34;
 }
 if((v33==(u8)51U)){
@@ -94305,7 +94320,7 @@ if((v33==(u8)56U)){
 v965=((u8*)p0+512);
 EX_LD(v967,p0,528);
 if((v967==0)){
-f2116(p0,ex_c_strings[575]);
+f2116(p0,ex_c_strings[577]);
 return;
 }
 v980=f2889(v965);
@@ -94316,7 +94331,7 @@ if((v33==(u8)57U)){
 EX_LD(v991,v16,28);
 v993=f2180(p0,v991,false);
 if((v993==(void*)(uintptr_t)0ULL)){
-f2116(p0,ex_c_strings[576]);
+f2116(p0,ex_c_strings[578]);
 return;
 }
 f2181(p0,p1,v16,v993,true);
@@ -94332,7 +94347,7 @@ f2185(p0,p1,v16);
 goto L_end_34;
 }
 if((v33==(u8)60U)){
-f2142(p0,p1,p2,ex_c_strings[577]);
+f2142(p0,p1,p2,ex_c_strings[579]);
 goto L_end_34;
 }
 }
@@ -94572,11 +94587,11 @@ EX_LD(v95,p0,400);
 EX_LD(v99,p0,392);
 v101=(u32)(v95+((u32)v99));
 if((v101>50000U)){
-f2116(p0,ex_c_strings[578]);
+f2116(p0,ex_c_strings[580]);
 }
 EX_LD(v112,p0,480);
 if((v112>=1048576U)){
-f2116(p0,ex_c_strings[579]);
+f2116(p0,ex_c_strings[581]);
 }
 EX_LD(v123,p0,480);
 if((v123>0U)){
@@ -94592,7 +94607,7 @@ f3619(v37,v157);
 f3616(v37,1024);
 f3553(v37,(u8)72U);
 memset(&v168,0,sizeof(v168));
-f2141(p0,v168,0U,ex_c_strings[580]);
+f2141(p0,v168,0U,ex_c_strings[582]);
 }
 EX_LD(v175,p1,68);
 if((v175!=v76)){
@@ -94683,7 +94698,7 @@ EX_LD(v68,p1,216);
 f2191(p0,((u32)v68));
 v74=(v14==(u8)10U);
 {
-v79=ex_c_slice_eq(v57,ex_c_strings[330],1U,4U);
+v79=ex_c_slice_eq(v57,ex_c_strings[332],1U,4U);
 v81=ex_c_slice_eq(v57,ex_c_strings[39],1U,4U);
 if((bool)(v79|v81)){
 if(v74){
@@ -94695,7 +94710,7 @@ v93=r86_0;
 f3553(v43,v93);
 goto L_end_77;
 }
-v97=ex_c_slice_eq(v57,ex_c_strings[336],1U,4U);
+v97=ex_c_slice_eq(v57,ex_c_strings[338],1U,4U);
 v99=ex_c_slice_eq(v57,ex_c_strings[10],1U,4U);
 if((bool)(v97|v99)){
 if(v74){
@@ -94707,7 +94722,7 @@ v111=r104_0;
 f3553(v43,v111);
 goto L_end_77;
 }
-v115=ex_c_slice_eq(v57,ex_c_strings[337],1U,4U);
+v115=ex_c_slice_eq(v57,ex_c_strings[339],1U,4U);
 v117=ex_c_slice_eq(v57,ex_c_strings[11],1U,4U);
 if((bool)(v115|v117)){
 if(v74){
@@ -94719,8 +94734,8 @@ v129=r122_0;
 f3553(v43,v129);
 goto L_end_77;
 }
-v133=ex_c_slice_eq(v57,ex_c_strings[320],1U,4U);
-v135=ex_c_slice_eq(v57,ex_c_strings[321],1U,4U);
+v133=ex_c_slice_eq(v57,ex_c_strings[322],1U,4U);
+v135=ex_c_slice_eq(v57,ex_c_strings[323],1U,4U);
 if((bool)(v133|v135)){
 if(v74){
 r140_0=(u8)139U;
@@ -94731,7 +94746,7 @@ v147=r140_0;
 f3553(v43,v147);
 goto L_end_77;
 }
-v151=ex_c_slice_eq(v57,ex_c_strings[338],1U,4U);
+v151=ex_c_slice_eq(v57,ex_c_strings[340],1U,4U);
 v153=ex_c_slice_eq(v57,ex_c_strings[12],1U,4U);
 if((bool)(v151|v153)){
 if(v74){
@@ -94845,7 +94860,7 @@ f3553(v43,(u8)85U);
 f3553(v43,(u8)113U);
 f3553(v43,(u8)114U);
 memset(&v360,0,sizeof(v360));
-f2141(p0,v360,0U,ex_c_strings[581]);
+f2141(p0,v360,0U,ex_c_strings[583]);
 f3619(v43,0U);
 f3619(v43,1U);
 f3623(v43,(u8)55U,0U);
@@ -94865,9 +94880,9 @@ f3553(v43,(u8)86U);
 memset(&v414,0,sizeof(v414));
 v418=ex_c_slice_eq(v53,ex_c_strings[55],1U,4U);
 if(v418){
-r419_0=ex_c_strings[582];
+r419_0=ex_c_strings[584];
 }else{
-r419_0=ex_c_strings[583];
+r419_0=ex_c_strings[585];
 }
 v424=r419_0;
 f2141(p0,v414,0U,v424);
@@ -95038,7 +95053,7 @@ v803=ex_c_slice_eq(v53,ex_c_strings[38],1U,4U);
 if((bool)(v801|v803)){
 goto L_end_227;
 }
-f2116(p0,ex_c_strings[584]);
+f2116(p0,ex_c_strings[586]);
 }
 L_end_227:;
 f2189(p0,v30,v53);
@@ -95053,7 +95068,7 @@ i64 v5,v7;
 v5=p0.length;
 v7=(i64)((u64)v5-(u64)3LL);
 v10=ex_c_slice_sub(p0.data,p0.length,(i64)v7,(i64)v5,1U);
-v12=ex_c_slice_eq(v10,ex_c_strings[310],1U,4U);
+v12=ex_c_slice_eq(v10,ex_c_strings[312],1U,4U);
 return v12;
 }
 
@@ -95158,7 +95173,7 @@ v13=f2125(p0,&a3,(u8)64U);
 f2188(p0,0U);
 v19=((u8*)p0+336);
 f3553(v19,(u8)0U);
-f2189(p0,v13,ex_c_strings[585]);
+f2189(p0,v13,ex_c_strings[587]);
 return;
 }
 
@@ -95262,7 +95277,7 @@ r31_0=v26;
 }
 v206=r31_0;
 if(v206){
-f2116(p0,ex_c_strings[586]);
+f2116(p0,ex_c_strings[588]);
 return;
 }
 EX_LD(v65,p1,56);
@@ -95282,7 +95297,7 @@ r79_0=false;
 }
 v86=r79_0;
 if(v86){
-f2116(p0,ex_c_strings[587]);
+f2116(p0,ex_c_strings[589]);
 return;
 }
 EX_LD(v95,p0,16);
@@ -95333,7 +95348,7 @@ if(v192){
 f3553(v130,(u8)167U);
 }
 }
-f2189(p0,v122,ex_c_strings[588]);
+f2189(p0,v122,ex_c_strings[590]);
 return;
 }
 
@@ -95355,7 +95370,7 @@ goto L_end_22;
 v32=f2519(v19,v67);
 v34=ex_c_slice_eq(v32,p2,1U,4U);
 if(v34){
-f2116(p0,ex_c_strings[589]);
+f2116(p0,ex_c_strings[591]);
 return;
 }
 }
@@ -95421,7 +95436,7 @@ u64 v169;
 void *v12,*v26,*v65,*v79,*v119,*v154,*v230,*v344,*v352,*v378;
 EX_LD(v12,p0,16);
 f3549(&a9,v12,4096LL);
-f3555(p2,ex_c_strings[590]);
+f3555(p2,ex_c_strings[592]);
 f3613(p2,1ULL,4);
 v26=((u8*)p0+32);
 EX_LD(v28,p0,56);
@@ -95767,7 +95782,7 @@ EX_LD(v206,v180,55);
 if(v206){
 f2190(&a15,v180);
 EX_LD(v211,v180,0);
-v213=ex_c_slice_eq(v211,ex_c_strings[558],1U,4U);
+v213=ex_c_slice_eq(v211,ex_c_strings[560],1U,4U);
 if(v213){
 r214_0=v437;
 }else{
@@ -95810,10 +95825,10 @@ f3549(&a235,p2,256LL);
 v239=((u8*)&a235+32);
 f2347(v239,p2);
 EX_ST(&a235,64,v134);
-f2200(&a15,&a235,ex_c_strings[591],(u8)2U,v134);
-f2200(&a15,&a235,ex_c_strings[592],(u8)1U,v134);
+f2200(&a15,&a235,ex_c_strings[593],(u8)2U,v134);
+f2200(&a15,&a235,ex_c_strings[594],(u8)1U,v134);
 v260=f2131(&a15,6U);
-f2200(&a15,&a235,ex_c_strings[593],(u8)0U,v260);
+f2200(&a15,&a235,ex_c_strings[595],(u8)0U,v260);
 if((v448>=0)){
 v270=f2726(v68,v448);
 EX_LD(v271,v270,0);
@@ -95823,14 +95838,14 @@ return false;
 EX_LD(v284,&a15,88);
 v285=((u32)v284);
 EX_LD(v288,&a15,264);
-f2200(&a15,&a235,ex_c_strings[588],(u8)0U,(u32)(v285+((u32)v288)));
+f2200(&a15,&a235,ex_c_strings[590],(u8)0U,(u32)(v285+((u32)v288)));
 f2199(&a15,v271,((u32)v448));
 }
 EX_LD(v299,p0,476);
 if(v299){
 EX_LD(v307,p0,80);
 v311=f2132(&a15,((u32)(i32)((u32)v307-(u32)1)));
-f2200(&a15,&a235,ex_c_strings[594],(u8)0U,v311);
+f2200(&a15,&a235,ex_c_strings[596],(u8)0U,v311);
 }
 EX_LD(v320,p0,80);
 v455=1;
@@ -95973,13 +95988,13 @@ goto L_cont_37;
 }
 L_end_37:;
 v101=r37_0;
-f2204(v16,ex_c_strings[595]);
+f2204(v16,ex_c_strings[597]);
 EX_LD(v73,p0,8);
 EX_LD(v74,v73,0);
 f2204(v16,v74);
-f2204(v16,ex_c_strings[561]);
+f2204(v16,ex_c_strings[563]);
 f2204(v16,p1);
-f2204(v16,ex_c_strings[596]);
+f2204(v16,ex_c_strings[598]);
 v88=ex_c_slice_sub((u8*)&a30,11LL,(i64)v101,(i64)11LL,1U);
 f2204(v16,v88);
 f2204(v16,ex_c_strings[93]);
@@ -95992,7 +96007,7 @@ void *v11;
 EX_LD(v11,p0,0);
 EX_LD(v14,v11,32);
 if((p1>=((u32)v14))){
-f2205(p0,ex_c_strings[597],p2);
+f2205(p0,ex_c_strings[599],p2);
 return false;
 }
 return true;
@@ -96020,7 +96035,7 @@ r12_0=(p1>=((u32)v21));
 }
 v25=r12_0;
 if(v25){
-f2205(p0,ex_c_strings[598],p2);
+f2205(p0,ex_c_strings[600],p2);
 return false;
 }
 v34=((u8*)p0+32);
@@ -96028,14 +96043,14 @@ v37=f2446(v34,((i32)p1));
 EX_LD(v38,v37,0);
 v39=!v38;
 if(v39){
-f2205(p0,ex_c_strings[599],p2);
+f2205(p0,ex_c_strings[601],p2);
 return false;
 }
 EX_LD(v49,p0,8);
 v51=f1759(v49,p1);
 EX_LD(v52,v51,0);
 if((v52==(u8)0U)){
-f2205(p0,ex_c_strings[600],p2);
+f2205(p0,ex_c_strings[602],p2);
 return false;
 }
 return true;
@@ -96294,14 +96309,14 @@ r12_0=(p1>=((u32)v21));
 }
 v25=r12_0;
 if(v25){
-f2205(p0,ex_c_strings[601],p1);
+f2205(p0,ex_c_strings[603],p1);
 return;
 }
 EX_LD(v35,p0,8);
 v37=f1760(v35,p1);
 EX_LD(v41,v37,4);
 if((v41!=p2)){
-f2205(p0,ex_c_strings[602],p1);
+f2205(p0,ex_c_strings[604],p1);
 }
 EX_LD(v52,p0,0);
 EX_LD(v53,v52,0);
@@ -96321,7 +96336,7 @@ goto L_end_71;
 v82=f2786(v68,v265);
 EX_LD(v83,v82,0);
 if((v83>=v62)){
-f2205(p0,ex_c_strings[603],v83);
+f2205(p0,ex_c_strings[605],v83);
 goto L_end_77;
 }
 EX_LD(v97,p0,8);
@@ -96335,7 +96350,7 @@ r105_0=(v110!=p1);
 }
 v114=r105_0;
 if(v114){
-f2205(p0,ex_c_strings[604],v83);
+f2205(p0,ex_c_strings[606],v83);
 }
 EX_LD(v124,v99,8);
 v126=f2206(p0,v124,v83);
@@ -96365,7 +96380,7 @@ goto L_end_149;
 v160=f2786(v146,v276);
 EX_LD(v161,v160,0);
 if((v161>=v62)){
-f2205(p0,ex_c_strings[605],v161);
+f2205(p0,ex_c_strings[607],v161);
 r155_0=v275;
 goto L_end_155;
 }
@@ -96377,13 +96392,13 @@ r155_0=v275;
 goto L_end_155;
 }
 if(v275){
-f2205(p0,ex_c_strings[606],v161);
+f2205(p0,ex_c_strings[608],v161);
 r149_0=v275;
 goto L_end_149;
 }
 EX_LD(v194,v177,12);
 if((v194!=p1)){
-f2205(p0,ex_c_strings[607],v161);
+f2205(p0,ex_c_strings[609],v161);
 }
 EX_LD(v206,v177,8);
 v208=f2206(p0,v206,v161);
@@ -96415,7 +96430,7 @@ L_end_149:;
 v286=r149_0;
 v233=!v286;
 if(v233){
-f2205(p0,ex_c_strings[608],p1);
+f2205(p0,ex_c_strings[610],p1);
 }
 EX_LD(v244,&a50,24);
 v290=0;
@@ -96562,22 +96577,22 @@ EX_LD(v27,p2,28);
 v29=f2206(p0,v27,p1);
 EX_LD(v32,p2,8);
 if((v32!=12U)){
-f2205(p0,ex_c_strings[609],p1);
+f2205(p0,ex_c_strings[611],p1);
 }
 goto L_end_11;
 }
 if((v10==(u8)12U)){
 EX_LD(v48,p2,16);
-f2213(p0,v48,12U,ex_c_strings[610],p1);
+f2213(p0,v48,12U,ex_c_strings[612],p1);
 EX_LD(v55,p2,8);
 if((v55!=12U)){
-f2205(p0,ex_c_strings[611],p1);
+f2205(p0,ex_c_strings[613],p1);
 }
 goto L_end_11;
 }
 if((v10==(u8)13U)){
 EX_LD(v71,p2,16);
-f2213(p0,v71,12U,ex_c_strings[612],p1);
+f2213(p0,v71,12U,ex_c_strings[614],p1);
 EX_LD(v79,p2,20);
 v81=f2208(p0,v79,p1);
 if(v81){
@@ -96591,11 +96606,11 @@ r82_0=false;
 }
 v93=r82_0;
 if(v93){
-f2205(p0,ex_c_strings[613],p1);
+f2205(p0,ex_c_strings[615],p1);
 }
 EX_LD(v102,p2,8);
 if((v102!=12U)){
-f2205(p0,ex_c_strings[614],p1);
+f2205(p0,ex_c_strings[616],p1);
 }
 goto L_end_11;
 }
@@ -96603,12 +96618,12 @@ goto L_end_11;
 if((v10<(u8)16U)){
 if((v10==(u8)14U)){
 EX_LD(v122,p2,16);
-f2213(p0,v122,12U,ex_c_strings[615],p1);
+f2213(p0,v122,12U,ex_c_strings[617],p1);
 goto L_end_11;
 }
 if((v10==(u8)15U)){
 EX_LD(v134,p2,16);
-f2213(p0,v134,12U,ex_c_strings[616],p1);
+f2213(p0,v134,12U,ex_c_strings[618],p1);
 EX_LD(v142,p2,20);
 v144=f2208(p0,v142,p1);
 goto L_end_11;
@@ -96616,14 +96631,14 @@ goto L_end_11;
 }else{
 if((v10==(u8)16U)){
 EX_LD(v153,p2,16);
-f2213(p0,v153,12U,ex_c_strings[617],p1);
+f2213(p0,v153,12U,ex_c_strings[619],p1);
 EX_LD(v161,p2,20);
-f2213(p0,v161,12U,ex_c_strings[618],p1);
+f2213(p0,v161,12U,ex_c_strings[620],p1);
 goto L_end_11;
 }
 if((v10==(u8)17U)){
 EX_LD(v173,p2,16);
-f2213(p0,v173,12U,ex_c_strings[619],p1);
+f2213(p0,v173,12U,ex_c_strings[621],p1);
 goto L_end_11;
 }
 }
@@ -96651,7 +96666,7 @@ goto L_end_11;
 if((v10<(u8)43U)){
 if((v10==(u8)41U)){
 EX_LD(v231,p2,16);
-f2213(p0,v231,1U,ex_c_strings[620],p1);
+f2213(p0,v231,1U,ex_c_strings[622],p1);
 EX_LD(v239,p2,20);
 v241=f2208(p0,v239,p1);
 if(v241){
@@ -96667,11 +96682,11 @@ EX_LD(v258,p2,20);
 v259=f2211(p0,v258);
 EX_LD(v263,p2,24);
 v264=f2211(p0,v263);
-f2210(p0,v259,v264,ex_c_strings[621],p1);
+f2210(p0,v259,v264,ex_c_strings[623],p1);
 EX_LD(v271,p2,8);
 EX_LD(v275,p2,20);
 v276=f2211(p0,v275);
-f2210(p0,v271,v276,ex_c_strings[622],p1);
+f2210(p0,v271,v276,ex_c_strings[624],p1);
 }
 goto L_end_11;
 }
@@ -96689,16 +96704,16 @@ r291_0=false;
 }
 v302=r291_0;
 if(v302){
-f2205(p0,ex_c_strings[623],p1);
+f2205(p0,ex_c_strings[625],p1);
 }
 goto L_end_11;
 }
 }else{
 if((v10==(u8)43U)){
 EX_LD(v317,p2,16);
-f2213(p0,v317,12U,ex_c_strings[624],p1);
+f2213(p0,v317,12U,ex_c_strings[626],p1);
 EX_LD(v325,p2,20);
-f2213(p0,v325,5U,ex_c_strings[625],p1);
+f2213(p0,v325,5U,ex_c_strings[627],p1);
 goto L_end_11;
 }
 if((v10==(u8)44U)){
@@ -96732,7 +96747,7 @@ r386_0=false;
 }
 v397=r386_0;
 if(v397){
-f2205(p0,ex_c_strings[626],p1);
+f2205(p0,ex_c_strings[628],p1);
 }
 EX_LD(v407,p2,20);
 v409=f2208(p0,v407,p1);
@@ -96747,11 +96762,11 @@ r410_0=false;
 }
 v421=r410_0;
 if(v421){
-f2205(p0,ex_c_strings[627],p1);
+f2205(p0,ex_c_strings[629],p1);
 }
 EX_LD(v430,p2,8);
 if((v430!=12U)){
-f2205(p0,ex_c_strings[628],p1);
+f2205(p0,ex_c_strings[630],p1);
 }
 goto L_end_11;
 }
@@ -96767,11 +96782,11 @@ r449_0=false;
 }
 v460=r449_0;
 if(v460){
-f2205(p0,ex_c_strings[629],p1);
+f2205(p0,ex_c_strings[631],p1);
 }
 EX_LD(v469,p2,8);
 if((v469!=5U)){
-f2205(p0,ex_c_strings[630],p1);
+f2205(p0,ex_c_strings[632],p1);
 }
 goto L_end_11;
 }
@@ -96782,7 +96797,7 @@ EX_LD(v491,p2,20);
 v493=f2208(p0,v491,p1);
 EX_LD(v496,p2,8);
 if((v496!=1U)){
-f2205(p0,ex_c_strings[631],p1);
+f2205(p0,ex_c_strings[633],p1);
 }
 goto L_end_11;
 }
@@ -96803,7 +96818,7 @@ r526_0=v514;
 }
 v1480=r526_0;
 if((v1480==(void*)(uintptr_t)0ULL)){
-f2205(p0,ex_c_strings[632],p1);
+f2205(p0,ex_c_strings[634],p1);
 }else{
 if((v1480!=(void*)(uintptr_t)0ULL)){
 EX_LD(v556,p2,2);
@@ -96811,7 +96826,7 @@ v557=((u32)v556);
 v559=((u8*)v1480+192);
 EX_LD(v561,v1480,216);
 if((v557!=((u32)v561))){
-f2205(p0,ex_c_strings[633],p1);
+f2205(p0,ex_c_strings[635],p1);
 }else{
 v1482=0U;
 for(;;){
@@ -96826,7 +96841,7 @@ if(v593){
 v598=f2211(p0,v588);
 v603=f2471(v559,((i32)v1482));
 EX_LD(v604,v603,0);
-f2210(p0,v598,v604,ex_c_strings[634],p1);
+f2210(p0,v598,v604,ex_c_strings[636],p1);
 }
 }
 v612=(u32)(v1482+1U);
@@ -96840,7 +96855,7 @@ L_end_577:;
 }
 EX_LD(v619,p2,8);
 EX_LD(v622,v1480,56);
-f2210(p0,v619,v622,ex_c_strings[635],p1);
+f2210(p0,v619,v622,ex_c_strings[637],p1);
 }
 }
 goto L_end_11;
@@ -96876,7 +96891,7 @@ goto L_end_11;
 }
 if((v10==(u8)52U)){
 EX_LD(v683,p2,16);
-f2213(p0,v683,1U,ex_c_strings[636],p1);
+f2213(p0,v683,1U,ex_c_strings[638],p1);
 EX_LD(v690,p2,4);
 if((v690>(u16)0U)){
 EX_LD(v696,p2,52);
@@ -96886,9 +96901,9 @@ r693_0=false;
 }
 v702=r693_0;
 if(v702){
-f2205(p0,ex_c_strings[637],p1);
+f2205(p0,ex_c_strings[639],p1);
 }
-f2216(p0,p2,ex_c_strings[638],p1);
+f2216(p0,p2,ex_c_strings[640],p1);
 f2217(p0,(u8)52U,p1,4294967295U);
 EX_LD(v722,p2,48);
 f2219(p0,v722,p1);
@@ -96914,9 +96929,9 @@ r758_0=(v753>=((u32)v767));
 }
 v771=r758_0;
 if(v771){
-f2205(p0,ex_c_strings[639],p1);
+f2205(p0,ex_c_strings[641],p1);
 }else{
-f2216(p0,p2,ex_c_strings[640],p1);
+f2216(p0,p2,ex_c_strings[642],p1);
 EX_LD(v786,p0,8);
 v788=f1760(v786,v753);
 v791=((u8*)v788+8);
@@ -96925,7 +96940,7 @@ v794=((u32)v793);
 EX_LD(v797,p2,2);
 v798=((u32)v797);
 if((v794!=v798)){
-f2205(p0,ex_c_strings[641],p1);
+f2205(p0,ex_c_strings[643],p1);
 }else{
 v1507=0U;
 for(;;){
@@ -96941,7 +96956,7 @@ v834=f2211(p0,v824);
 v840=f2786(v791,((i32)v1507));
 EX_LD(v841,v840,0);
 v842=f2211(p0,v841);
-f2210(p0,v834,v842,ex_c_strings[642],p1);
+f2210(p0,v834,v842,ex_c_strings[644],p1);
 }
 }
 v850=(u32)(v1507+1U);
@@ -96960,7 +96975,7 @@ f2218(p0);
 goto L_end_11;
 }
 if((v10==(u8)54U)){
-f2216(p0,p2,ex_c_strings[643],p1);
+f2216(p0,p2,ex_c_strings[645],p1);
 EX_LD(v880,p2,48);
 f2217(p0,(u8)54U,p1,v880);
 EX_LD(v885,p2,48);
@@ -96979,16 +96994,16 @@ EX_LD(v911,v908,0);
 v912=f1750(v911);
 v913=!v912;
 if(v913){
-f2205(p0,ex_c_strings[644],p1);
+f2205(p0,ex_c_strings[646],p1);
 }else{
 EX_LD(v922,p2,28);
 EX_LD(v925,v908,4);
 if((v922>=((u32)v925))){
-f2205(p0,ex_c_strings[645],p1);
+f2205(p0,ex_c_strings[647],p1);
 }else{
 EX_LD(v937,p2,8);
 v943=f2215(p0,v908,v922);
-f2210(p0,v937,v943,ex_c_strings[646],p1);
+f2210(p0,v937,v943,ex_c_strings[648],p1);
 }
 }
 }
@@ -97000,17 +97015,17 @@ if((v10==(u8)56U)){
 v959=((u8*)p0+64);
 EX_LD(v961,p0,88);
 if((v961==0)){
-f2205(p0,ex_c_strings[575],p1);
+f2205(p0,ex_c_strings[577],p1);
 }else{
 v979=f2470(v959,(i32)((u32)v961-(u32)1));
 EX_LD(v982,v979,0);
 if((v982==(u8)53U)){
-f2205(p0,ex_c_strings[647],p1);
+f2205(p0,ex_c_strings[649],p1);
 }else{
 EX_LD(v995,p0,8);
 EX_LD(v998,v979,4);
 v999=f1759(v995,v998);
-f2221(p0,p2,v999,ex_c_strings[648],ex_c_strings[649],p1);
+f2221(p0,p2,v999,ex_c_strings[650],ex_c_strings[651],p1);
 }
 }
 goto L_end_11;
@@ -97019,14 +97034,14 @@ if((v10==(u8)57U)){
 EX_LD(v1014,p2,28);
 v1016=f2220(p0,v1014,false);
 if((v1016<0)){
-f2205(p0,ex_c_strings[650],p1);
+f2205(p0,ex_c_strings[652],p1);
 }else{
 EX_LD(v1030,p0,8);
 v1032=((u8*)p0+64);
 v1034=f2470(v1032,v1016);
 EX_LD(v1036,v1034,4);
 v1037=f1759(v1030,v1036);
-f2221(p0,p2,v1037,ex_c_strings[651],ex_c_strings[652],p1);
+f2221(p0,p2,v1037,ex_c_strings[653],ex_c_strings[654],p1);
 }
 goto L_end_11;
 }
@@ -97035,7 +97050,7 @@ if((v10==(u8)58U)){
 EX_LD(v1056,p2,28);
 v1058=f2220(p0,v1056,true);
 if((v1058<0)){
-f2205(p0,ex_c_strings[653],p1);
+f2205(p0,ex_c_strings[655],p1);
 }else{
 EX_LD(v1072,p0,8);
 v1074=((u8*)p0+64);
@@ -97047,7 +97062,7 @@ v1084=((u32)v1083);
 v1086=((u8*)v1079+8);
 EX_LD(v1088,v1079,24);
 if((v1084!=((u32)v1088))){
-f2205(p0,ex_c_strings[654],p1);
+f2205(p0,ex_c_strings[656],p1);
 }else{
 v1521=0U;
 for(;;){
@@ -97063,7 +97078,7 @@ v1125=f2211(p0,v1115);
 v1131=f2786(v1086,((i32)v1521));
 EX_LD(v1132,v1131,0);
 v1133=f2211(p0,v1132);
-f2210(p0,v1125,v1133,ex_c_strings[655],p1);
+f2210(p0,v1125,v1133,ex_c_strings[657],p1);
 }
 }
 v1141=(u32)(v1521+1U);
@@ -97084,7 +97099,7 @@ EX_LD(v1154,v1152,56);
 if((v1154==0U)){
 EX_LD(v1160,p2,16);
 if((v1160!=4294967295U)){
-f2205(p0,ex_c_strings[656],p1);
+f2205(p0,ex_c_strings[658],p1);
 }
 }else{
 EX_LD(v1173,p2,16);
@@ -97094,7 +97109,7 @@ EX_LD(v1181,p2,16);
 v1182=f2211(p0,v1181);
 EX_LD(v1185,p0,8);
 EX_LD(v1187,v1185,56);
-f2210(p0,v1182,v1187,ex_c_strings[657],p1);
+f2210(p0,v1182,v1187,ex_c_strings[659],p1);
 }
 }
 goto L_end_11;
@@ -97105,7 +97120,7 @@ goto L_end_11;
 }
 v1199=(v10==(u8)0U);
 if((bool)(v1199|(v10==(u8)1U))){
-f2205(p0,ex_c_strings[658],p1);
+f2205(p0,ex_c_strings[660],p1);
 goto L_end_11;
 }
 v1210=(v10==(u8)2U);
@@ -97144,11 +97159,11 @@ EX_LD(v1289,p2,16);
 v1290=f2211(p0,v1289);
 EX_LD(v1294,p2,20);
 v1295=f2211(p0,v1294);
-f2210(p0,v1290,v1295,ex_c_strings[659],p1);
+f2210(p0,v1290,v1295,ex_c_strings[661],p1);
 EX_LD(v1302,p2,8);
 EX_LD(v1306,p2,16);
 v1307=f2211(p0,v1306);
-f2210(p0,v1302,v1307,ex_c_strings[660],p1);
+f2210(p0,v1302,v1307,ex_c_strings[662],p1);
 }
 goto L_end_11;
 }
@@ -97168,13 +97183,13 @@ if(v1335){
 EX_LD(v1340,p2,8);
 EX_LD(v1344,p2,16);
 v1345=f2211(p0,v1344);
-f2210(p0,v1340,v1345,ex_c_strings[661],p1);
+f2210(p0,v1340,v1345,ex_c_strings[663],p1);
 EX_LD(v1352,p2,20);
 v1353=f2212(p0,v1352);
 v1354=f1744(v1353);
 v1355=!v1354;
 if(v1355){
-f2205(p0,ex_c_strings[662],p1);
+f2205(p0,ex_c_strings[664],p1);
 }
 }
 goto L_end_11;
@@ -97189,7 +97204,7 @@ if(v1381){
 EX_LD(v1386,p2,8);
 EX_LD(v1390,p2,16);
 v1391=f2211(p0,v1390);
-f2210(p0,v1386,v1391,ex_c_strings[663],p1);
+f2210(p0,v1386,v1391,ex_c_strings[665],p1);
 }
 goto L_end_11;
 }
@@ -97214,11 +97229,11 @@ EX_LD(v1437,p2,16);
 v1438=f2211(p0,v1437);
 EX_LD(v1442,p2,20);
 v1443=f2211(p0,v1442);
-f2210(p0,v1438,v1443,ex_c_strings[664],p1);
+f2210(p0,v1438,v1443,ex_c_strings[666],p1);
 }
 EX_LD(v1450,p2,8);
 if((v1450!=1U)){
-f2205(p0,ex_c_strings[665],p1);
+f2205(p0,ex_c_strings[667],p1);
 }
 goto L_end_11;
 }
@@ -97327,28 +97342,28 @@ if((p0<(u8)15U)){
 if((p0<(u8)7U)){
 if((p0<(u8)3U)){
 if((p0==(u8)0U)){
-return ex_c_strings[666];
+return ex_c_strings[668];
 }
 if((p0==(u8)1U)){
-return ex_c_strings[667];
+return ex_c_strings[669];
 }
 if((p0==(u8)2U)){
-return ex_c_strings[668];
+return ex_c_strings[670];
 }
 }else{
 if((p0<(u8)5U)){
 if((p0==(u8)3U)){
-return ex_c_strings[669];
+return ex_c_strings[671];
 }
 if((p0==(u8)4U)){
-return ex_c_strings[670];
+return ex_c_strings[672];
 }
 }else{
 if((p0==(u8)5U)){
-return ex_c_strings[671];
+return ex_c_strings[673];
 }
 if((p0==(u8)6U)){
-return ex_c_strings[672];
+return ex_c_strings[674];
 }
 }
 }
@@ -97356,33 +97371,33 @@ return ex_c_strings[672];
 if((p0<(u8)11U)){
 if((p0<(u8)9U)){
 if((p0==(u8)7U)){
-return ex_c_strings[673];
+return ex_c_strings[675];
 }
 if((p0==(u8)8U)){
-return ex_c_strings[674];
+return ex_c_strings[676];
 }
 }else{
 if((p0==(u8)9U)){
-return ex_c_strings[675];
+return ex_c_strings[677];
 }
 if((p0==(u8)10U)){
-return ex_c_strings[676];
+return ex_c_strings[678];
 }
 }
 }else{
 if((p0<(u8)13U)){
 if((p0==(u8)11U)){
-return ex_c_strings[677];
+return ex_c_strings[679];
 }
 if((p0==(u8)12U)){
-return ex_c_strings[678];
+return ex_c_strings[680];
 }
 }else{
 if((p0==(u8)13U)){
-return ex_c_strings[679];
+return ex_c_strings[681];
 }
 if((p0==(u8)14U)){
-return ex_c_strings[680];
+return ex_c_strings[682];
 }
 }
 }
@@ -97391,28 +97406,28 @@ return ex_c_strings[680];
 if((p0<(u8)22U)){
 if((p0<(u8)18U)){
 if((p0==(u8)15U)){
-return ex_c_strings[681];
+return ex_c_strings[683];
 }
 if((p0==(u8)16U)){
 return ex_c_strings[55];
 }
 if((p0==(u8)17U)){
-return ex_c_strings[682];
+return ex_c_strings[684];
 }
 }else{
 if((p0<(u8)20U)){
 if((p0==(u8)18U)){
-return ex_c_strings[683];
+return ex_c_strings[685];
 }
 if((p0==(u8)19U)){
-return ex_c_strings[684];
+return ex_c_strings[686];
 }
 }else{
 if((p0==(u8)20U)){
-return ex_c_strings[685];
+return ex_c_strings[687];
 }
 if((p0==(u8)21U)){
-return ex_c_strings[686];
+return ex_c_strings[688];
 }
 }
 }
@@ -97420,17 +97435,17 @@ return ex_c_strings[686];
 if((p0<(u8)26U)){
 if((p0<(u8)24U)){
 if((p0==(u8)22U)){
-return ex_c_strings[687];
+return ex_c_strings[689];
 }
 if((p0==(u8)23U)){
-return ex_c_strings[688];
+return ex_c_strings[690];
 }
 }else{
 if((p0==(u8)24U)){
-return ex_c_strings[689];
+return ex_c_strings[691];
 }
 if((p0==(u8)25U)){
-return ex_c_strings[690];
+return ex_c_strings[692];
 }
 }
 }else{
@@ -97439,14 +97454,14 @@ if((p0==(u8)26U)){
 return ex_c_strings[39];
 }
 if((p0==(u8)27U)){
-return ex_c_strings[691];
+return ex_c_strings[693];
 }
 }else{
 if((p0==(u8)28U)){
-return ex_c_strings[692];
+return ex_c_strings[694];
 }
 if((p0==(u8)29U)){
-return ex_c_strings[693];
+return ex_c_strings[695];
 }
 }
 }
@@ -97457,28 +97472,28 @@ if((p0<(u8)45U)){
 if((p0<(u8)37U)){
 if((p0<(u8)33U)){
 if((p0==(u8)30U)){
-return ex_c_strings[694];
+return ex_c_strings[696];
 }
 if((p0==(u8)31U)){
-return ex_c_strings[695];
+return ex_c_strings[697];
 }
 if((p0==(u8)32U)){
-return ex_c_strings[696];
+return ex_c_strings[698];
 }
 }else{
 if((p0<(u8)35U)){
 if((p0==(u8)33U)){
-return ex_c_strings[697];
+return ex_c_strings[699];
 }
 if((p0==(u8)34U)){
-return ex_c_strings[698];
+return ex_c_strings[700];
 }
 }else{
 if((p0==(u8)35U)){
-return ex_c_strings[699];
+return ex_c_strings[701];
 }
 if((p0==(u8)36U)){
-return ex_c_strings[700];
+return ex_c_strings[702];
 }
 }
 }
@@ -97486,33 +97501,33 @@ return ex_c_strings[700];
 if((p0<(u8)41U)){
 if((p0<(u8)39U)){
 if((p0==(u8)37U)){
-return ex_c_strings[701];
+return ex_c_strings[703];
 }
 if((p0==(u8)38U)){
-return ex_c_strings[702];
+return ex_c_strings[704];
 }
 }else{
 if((p0==(u8)39U)){
-return ex_c_strings[703];
+return ex_c_strings[705];
 }
 if((p0==(u8)40U)){
-return ex_c_strings[704];
+return ex_c_strings[706];
 }
 }
 }else{
 if((p0<(u8)43U)){
 if((p0==(u8)41U)){
-return ex_c_strings[705];
+return ex_c_strings[707];
 }
 if((p0==(u8)42U)){
-return ex_c_strings[706];
+return ex_c_strings[708];
 }
 }else{
 if((p0==(u8)43U)){
-return ex_c_strings[707];
+return ex_c_strings[709];
 }
 if((p0==(u8)44U)){
-return ex_c_strings[708];
+return ex_c_strings[710];
 }
 }
 }
@@ -97522,33 +97537,33 @@ if((p0<(u8)53U)){
 if((p0<(u8)49U)){
 if((p0<(u8)47U)){
 if((p0==(u8)45U)){
-return ex_c_strings[709];
+return ex_c_strings[711];
 }
 if((p0==(u8)46U)){
-return ex_c_strings[710];
+return ex_c_strings[712];
 }
 }else{
 if((p0==(u8)47U)){
-return ex_c_strings[711];
+return ex_c_strings[713];
 }
 if((p0==(u8)48U)){
-return ex_c_strings[712];
+return ex_c_strings[714];
 }
 }
 }else{
 if((p0<(u8)51U)){
 if((p0==(u8)49U)){
-return ex_c_strings[713];
+return ex_c_strings[715];
 }
 if((p0==(u8)50U)){
-return ex_c_strings[714];
+return ex_c_strings[716];
 }
 }else{
 if((p0==(u8)51U)){
 return ex_c_strings[131];
 }
 if((p0==(u8)52U)){
-return ex_c_strings[715];
+return ex_c_strings[717];
 }
 }
 }
@@ -97556,33 +97571,33 @@ return ex_c_strings[715];
 if((p0<(u8)57U)){
 if((p0<(u8)55U)){
 if((p0==(u8)53U)){
-return ex_c_strings[716];
+return ex_c_strings[718];
 }
 if((p0==(u8)54U)){
-return ex_c_strings[717];
+return ex_c_strings[719];
 }
 }else{
 if((p0==(u8)55U)){
-return ex_c_strings[718];
+return ex_c_strings[720];
 }
 if((p0==(u8)56U)){
-return ex_c_strings[719];
+return ex_c_strings[721];
 }
 }
 }else{
 if((p0<(u8)59U)){
 if((p0==(u8)57U)){
-return ex_c_strings[720];
+return ex_c_strings[722];
 }
 if((p0==(u8)58U)){
-return ex_c_strings[721];
+return ex_c_strings[723];
 }
 }else{
 if((p0==(u8)59U)){
-return ex_c_strings[722];
+return ex_c_strings[724];
 }
 if((p0==(u8)60U)){
-return ex_c_strings[577];
+return ex_c_strings[579];
 }
 }
 }
@@ -97673,7 +97688,7 @@ L_cont_10:;
 if((v27>=p1)){
 goto L_end_10;
 }
-f2228(p0,ex_c_strings[723]);
+f2228(p0,ex_c_strings[725]);
 v23=(i32)((u32)v27+(u32)1);
 {
 i32 _ct0=v23;
@@ -97713,11 +97728,11 @@ EX_LD(v34,v33,0);
 EX_LD(v38,p0,0);
 v40=f1759(v38,v34);
 f2231(p0,p2);
-f2230(p0,ex_c_strings[724],v34);
-f2228(p0,ex_c_strings[725]);
+f2230(p0,ex_c_strings[726],v34);
+f2228(p0,ex_c_strings[727]);
 EX_LD(v55,v40,28);
 f2229(p0,((u64)v55));
-f2228(p0,ex_c_strings[726]);
+f2228(p0,ex_c_strings[728]);
 EX_LD(v64,v40,8);
 f2229(p0,((u64)v64));
 f2228(p0,ex_c_strings[93]);
@@ -97751,24 +97766,24 @@ goto L_end_92;
 f2231(p0,p2);
 EX_LD(v117,v104,8);
 if((v117!=0U)){
-f2230(p0,ex_c_strings[724],v98);
-f2228(p0,ex_c_strings[727]);
+f2230(p0,ex_c_strings[726],v98);
+f2228(p0,ex_c_strings[729]);
 EX_LD(v131,v104,8);
 f2229(p0,((u64)v131));
-f2228(p0,ex_c_strings[728]);
+f2228(p0,ex_c_strings[730]);
 }
 EX_LD(v140,v104,0);
 v141=f2225(v140);
 f2228(p0,v141);
 EX_LD(v147,v104,16);
-f2230(p0,ex_c_strings[729],v147);
+f2230(p0,ex_c_strings[731],v147);
 EX_LD(v153,v104,20);
-f2230(p0,ex_c_strings[730],v153);
+f2230(p0,ex_c_strings[732],v153);
 EX_LD(v159,v104,24);
-f2230(p0,ex_c_strings[730],v159);
+f2230(p0,ex_c_strings[732],v159);
 EX_LD(v162,v104,0);
 if((v162==(u8)2U)){
-f2228(p0,ex_c_strings[544]);
+f2228(p0,ex_c_strings[546]);
 EX_LD(v172,v104,40);
 f2229(p0,v172);
 }
@@ -97776,7 +97791,7 @@ EX_LD(v176,v104,0);
 switch (v176) {
 case (u8)52U:
 {
-f2228(p0,ex_c_strings[373]);
+f2228(p0,ex_c_strings[375]);
 v185=f2226();
 f2227(p0,v185);
 EX_LD(v190,v104,48);
@@ -97785,7 +97800,7 @@ f2232(p0,v190,v193);
 EX_LD(v197,v104,52);
 if((v197!=4294967295U)){
 f2231(p0,p2);
-f2228(p0,ex_c_strings[731]);
+f2228(p0,ex_c_strings[733]);
 v208=f2226();
 f2227(p0,v208);
 EX_LD(v213,v104,52);
@@ -97798,7 +97813,7 @@ goto L_end_177;
 case (u8)53U:
 case (u8)54U:
 {
-f2228(p0,ex_c_strings[373]);
+f2228(p0,ex_c_strings[375]);
 v236=f2226();
 f2227(p0,v236);
 EX_LD(v241,v104,48);
@@ -97847,13 +97862,13 @@ return;
 EX_ST(&a23,0,p0);
 EX_ST(&a23,8,p1);
 EX_ST(&a23,16,p2);
-f2228(&a23,ex_c_strings[732]);
+f2228(&a23,ex_c_strings[734]);
 EX_LD(v35,p0,0);
 f2227(&a23,v35);
-f2228(&a23,ex_c_strings[733]);
+f2228(&a23,ex_c_strings[735]);
 EX_LD(v41,p0,56);
 f2229(&a23,((u64)v41));
-f2228(&a23,ex_c_strings[373]);
+f2228(&a23,ex_c_strings[375]);
 v46=f2226();
 f2227(&a23,v46);
 EX_LD(v50,p0,68);
@@ -99121,37 +99136,37 @@ static ex_s f2246(u32 p0){
 if((p0<4U)){
 if((p0<2U)){
 if((p0==0U)){
-return ex_c_strings[734];
+return ex_c_strings[736];
 }
 if((p0==1U)){
-return ex_c_strings[735];
+return ex_c_strings[737];
 }
 }else{
 if((p0==2U)){
-return ex_c_strings[736];
+return ex_c_strings[738];
 }
 if((p0==3U)){
-return ex_c_strings[737];
+return ex_c_strings[739];
 }
 }
 }else{
 if((p0<6U)){
 if((p0==4U)){
-return ex_c_strings[738];
+return ex_c_strings[740];
 }
 if((p0==5U)){
-return ex_c_strings[739];
+return ex_c_strings[741];
 }
 }else{
 if((p0==6U)){
-return ex_c_strings[740];
+return ex_c_strings[742];
 }
 if((p0==7U)){
-return ex_c_strings[741];
+return ex_c_strings[743];
 }
 }
 }
-return ex_c_strings[742];
+return ex_c_strings[744];
 }
 ex_c_trap("unreachable");
 }
@@ -99175,7 +99190,7 @@ EX_LD(v14,v12,32);
 memset(&v15,0,sizeof(v15));
 if((v14!=v15)){
 EX_LD(v27,v12,24);
-v29=f499(ex_c_strings[743]);
+v29=f499(ex_c_strings[745]);
 if(!v14)ex_c_trap("null C function pointer call");
 ((void(*)(void*,ex_t17))(uintptr_t)v14)(v27,v29);
 EX_LD(v33,p0,8);
@@ -99541,7 +99556,7 @@ v194=f498(v193);
 f3660(v180,v194);
 f138(v180,(u8)58U);
 f2255(v180,v54);
-f3660(v180,ex_c_strings[561]);
+f3660(v180,ex_c_strings[563]);
 EX_LD(v208,v180,8);
 v210=(u32)(v208-v185);
 f138(v180,(u8)0U);
@@ -99784,13 +99799,13 @@ return;
 EX_ST(&a40,0,v28);
 v45=((u8*)p0+24);
 v52=((u16)(u32)(p1+1U));
-v53=f3657(v45,ex_c_strings[744],1076891712U,(u8)5U,v52,&a40);
+v53=f3657(v45,ex_c_strings[746],1076891712U,(u8)5U,v52,&a40);
 v58=((u8*)v45+8);
 v61=f2750(v58,((i32)v53));
 v64=((u8*)v61+24);
 f2259(v64,p5,p6,p7,p8);
 EX_ST(&a70,0,v28);
-v83=f3657(v45,ex_c_strings[745],1076891712U,(u8)5U,v52,&a70);
+v83=f3657(v45,ex_c_strings[747],1076891712U,(u8)5U,v52,&a70);
 v91=f2750(v58,((i32)v83));
 v95=((u8*)v91+24);
 EX_LD(v102,v91,32);
@@ -99816,7 +99831,7 @@ EX_LD(v15,p0,88);
 EX_LD(v20,v15,8);
 if((p1>=4096U)){
 f151(v15,0,p1);
-f2253(p0,ex_c_strings[746]);
+f2253(p0,ex_c_strings[748]);
 f166(v15,true,(u8)41U,4,0);
 }else{
 f164(v15,true,5,4,((i32)p1));
@@ -99940,7 +99955,7 @@ EX_LD(v177,p0,0);
 v179=f3776(v177,p1,&a173,&a73);
 v180=!v179;
 if(v180){
-f2247(p0,ex_c_strings[747]);
+f2247(p0,ex_c_strings[749]);
 return;
 }
 f3784(&a173);
@@ -100324,7 +100339,7 @@ EX_LD(v18,p0,88);
 f151(v18,1,2U);
 EX_LD(v25,p0,88);
 f151(v25,8,p2);
-f2253(p0,ex_c_strings[748]);
+f2253(p0,ex_c_strings[750]);
 return;
 }
 
@@ -100366,7 +100381,7 @@ v527=_ct0;
 goto L_cont_13;
 }
 L_end_13:;
-v41=f2266(p0,ex_c_strings[749]);
+v41=f2266(p0,ex_c_strings[751]);
 v46=((u8*)p0+24);
 v48=f3650(v46,1U);
 EX_LD(v50,v48,8);
@@ -100378,7 +100393,7 @@ f138(v61,(u8)0U);
 f3662(v6,16U,(u8)204U);
 EX_LD(v71,v6,8);
 v78=f3652(0U);
-v82=f3656(v46,ex_c_strings[750],v78,v71,true,false);
+v82=f3656(v46,ex_c_strings[752],v78,v71,true,false);
 v87=f2262(p0,40U);
 f150(v6,true,2,1);
 f166(v6,false,(u8)49U,8,8);
@@ -100394,7 +100409,7 @@ f2249(v6,v129);
 f167(v6,true,8,8);
 v157=f173(v6,4);
 f151(v6,1,2U);
-f2253(p0,ex_c_strings[748]);
+f2253(p0,ex_c_strings[750]);
 f2249(v6,v157);
 f164(v6,true,0,4,40);
 f149(v6);
@@ -100404,7 +100419,7 @@ f2260(p0,v71,v183,40U,v87,v186,0);
 f3662(v6,16U,(u8)204U);
 EX_LD(v196,v6,8);
 v204=f3652(0U);
-v208=f3656(v46,ex_c_strings[751],v204,v196,true,false);
+v208=f3656(v46,ex_c_strings[753],v204,v196,true,false);
 EX_ST(p0,336,v208);
 v212=f2262(p0,56U);
 f154(v6,true,4,32,1);
@@ -100414,7 +100429,7 @@ f153(v6,true,1,4,32);
 f2252(p0,v82);
 EX_LD(v246,p0,328);
 f2265(p0,v246,1U);
-f2253(p0,ex_c_strings[553]);
+f2253(p0,ex_c_strings[555]);
 f138(v6,(u8)204U);
 EX_LD(v259,v6,8);
 memset(&v262,0,sizeof(v262));
@@ -100422,13 +100437,13 @@ f2260(p0,v196,v259,56U,v212,v262,0);
 f3662(v6,16U,(u8)204U);
 EX_LD(v272,v6,8);
 v280=f3652(0U);
-v284=f3656(v46,ex_c_strings[752],v280,v272,true,false);
+v284=f3656(v46,ex_c_strings[754],v280,v272,true,false);
 EX_ST(p0,340,v284);
 v288=f2262(p0,56U);
 f154(v6,true,4,32,1);
 f154(v6,true,4,40,9);
 f151(v6,1,2U);
-f2253(p0,ex_c_strings[748]);
+f2253(p0,ex_c_strings[750]);
 f2265(p0,v41,12U);
 EX_LD(v321,v6,8);
 f153(v6,true,0,4,32);
@@ -100437,7 +100452,7 @@ f153(v6,true,2,0,0);
 f167(v6,true,8,8);
 v358=f173(v6,4);
 f151(v6,1,2U);
-f2253(p0,ex_c_strings[748]);
+f2253(p0,ex_c_strings[750]);
 f2249(v6,v358);
 f153(v6,true,0,4,32);
 f164(v6,true,0,0,16);
@@ -100449,7 +100464,7 @@ v421=f173(v6,5);
 f176(v6,v421,v321);
 EX_LD(v427,p0,328);
 f2265(p0,v427,1U);
-f2253(p0,ex_c_strings[553]);
+f2253(p0,ex_c_strings[555]);
 f138(v6,(u8)204U);
 EX_LD(v440,v6,8);
 memset(&v443,0,sizeof(v443));
@@ -100457,7 +100472,7 @@ f2260(p0,v272,v440,56U,v288,v443,0);
 f3662(v6,16U,(u8)204U);
 EX_LD(v453,v6,8);
 v461=f3652(0U);
-v465=f3656(v46,ex_c_strings[753],v461,v453,true,false);
+v465=f3656(v46,ex_c_strings[755],v461,v453,true,false);
 EX_ST(p0,344,v465);
 v469=f2262(p0,56U);
 f154(v6,true,4,32,1);
@@ -100468,7 +100483,7 @@ f153(v6,true,1,4,32);
 f2252(p0,v82);
 EX_LD(v507,p0,328);
 f2265(p0,v507,1U);
-f2253(p0,ex_c_strings[553]);
+f2253(p0,ex_c_strings[555]);
 f138(v6,(u8)204U);
 EX_LD(v520,v6,8);
 memset(&v523,0,sizeof(v523));
@@ -100515,7 +100530,7 @@ v414=r18_1;
 if(v413){
 v34=((u8*)p0+24);
 v37=f3652(0U);
-v41=f3656(v34,ex_c_strings[754],v37,0U,false,false);
+v41=f3656(v34,ex_c_strings[756],v37,0U,false,false);
 EX_ST(p0,460,v41);
 }
 v48=((u8*)v5+64);
@@ -100598,7 +100613,7 @@ r156_0=v179;
 }
 v437=r156_0;
 v183=((u8*)p0+24);
-v187=f2269(p0,ex_c_strings[755],v416);
+v187=f2269(p0,ex_c_strings[757],v416);
 v192=f3656(v183,v187,v151,0U,true,false);
 r148_0=v437;
 r148_1=v192;
@@ -100607,7 +100622,7 @@ r148_2=0U;
 v197=f3652(0U);
 EX_LD(v201,p0,352);
 if(v201){
-v209=f3657(((u8*)p0+24),ex_c_strings[756],1615859744U,(u8)1U,(u16)0U,&a67);
+v209=f3657(((u8*)p0+24),ex_c_strings[758],1615859744U,(u8)1U,(u16)0U,&a67);
 v213=(u32)(v209+1U);
 r202_0=v209;
 r202_1=v213;
@@ -101152,7 +101167,7 @@ return;
 f3662(v300,8U,(u8)0U);
 EX_LD(v381,v300,8);
 v389=f3652(2U);
-v393=f3656(v9,ex_c_strings[757],v389,v381,false,false);
+v393=f3656(v9,ex_c_strings[759],v389,v381,false,false);
 EX_ST(p0,456,v393);
 v397=((u8*)p0+128);
 v399=f2915(v397,0);
@@ -101193,7 +101208,7 @@ L_end_407:;
 f3662(v300,8U,(u8)0U);
 EX_LD(v466,v300,8);
 v472=f3652(2U);
-v476=f3656(v9,ex_c_strings[758],v472,v466,false,true);
+v476=f3656(v9,ex_c_strings[760],v472,v466,false,true);
 f139(v300,1213225029U);
 f139(v300,1U);
 EX_LD(v488,v300,8);
@@ -101345,7 +101360,7 @@ f3662(v9,16U,(u8)204U);
 EX_LD(v18,v9,8);
 v21=((u8*)p0+24);
 v24=f3652(0U);
-v28=f3656(v21,ex_c_strings[759],v24,v18,true,true);
+v28=f3656(v21,ex_c_strings[761],v24,v18,true,true);
 v32=f2262(p0,40U);
 f167(v9,true,1,1);
 v45=f173(v9,4);
@@ -101508,7 +101523,7 @@ r40_0=false;
 v48=r40_0;
 if(v48){
 EX_LD(v51,v30,0);
-v53=ex_c_slice_eq(v51,ex_c_strings[558],1U,4U);
+v53=ex_c_slice_eq(v51,ex_c_strings[560],1U,4U);
 r49_0=v53;
 }else{
 r49_0=false;
@@ -101536,7 +101551,7 @@ goto L_cont_18;
 L_end_18:;
 v332=r18_0;
 if((v332<0)){
-f2247(p0,ex_c_strings[760]);
+f2247(p0,ex_c_strings[762]);
 return;
 }
 v80=f2726(v15,v332);
@@ -101553,7 +101568,7 @@ r97_0=false;
 }
 v104=r97_0;
 if(v104){
-f2247(p0,ex_c_strings[761]);
+f2247(p0,ex_c_strings[763]);
 return;
 }
 v112=(v92==2);
@@ -101575,7 +101590,7 @@ r136_0=(v140!=(u8)12U);
 }
 v144=r136_0;
 if(v144){
-f2247(p0,ex_c_strings[761]);
+f2247(p0,ex_c_strings[763]);
 return;
 }
 }
@@ -101592,7 +101607,7 @@ r168_0=false;
 }
 v175=r168_0;
 if(v175){
-f2247(p0,ex_c_strings[762]);
+f2247(p0,ex_c_strings[764]);
 return;
 }
 }
@@ -101601,7 +101616,7 @@ f3662(v185,16U,(u8)204U);
 EX_LD(v194,v185,8);
 v197=((u8*)p0+24);
 v200=f3652(0U);
-v204=f3656(v197,ex_c_strings[763],v200,v194,true,true);
+v204=f3656(v197,ex_c_strings[765],v200,v194,true,true);
 v208=f2262(p0,40U);
 EX_LD(v212,v5,476);
 if(v212){
@@ -101612,12 +101627,12 @@ f2252(p0,v223);
 }
 if(v112){
 f151(v185,1,1U);
-f2253(p0,ex_c_strings[764]);
-f2253(p0,ex_c_strings[765]);
 f2253(p0,ex_c_strings[766]);
+f2253(p0,ex_c_strings[767]);
+f2253(p0,ex_c_strings[768]);
 f153(v185,false,0,0,0);
 f154(v185,false,4,32,0);
-f2253(p0,ex_c_strings[767]);
+f2253(p0,ex_c_strings[769]);
 f153(v185,true,2,0,0);
 f153(v185,false,1,4,32);
 }
@@ -101630,7 +101645,7 @@ f151(v185,1,0U);
 }else{
 f150(v185,false,1,0);
 }
-f2253(p0,ex_c_strings[768]);
+f2253(p0,ex_c_strings[770]);
 f138(v185,(u8)204U);
 EX_LD(v316,v185,8);
 memset(&v319,0,sizeof(v319));
@@ -101870,7 +101885,7 @@ v4=p0.length;
 if((v4>4LL)){
 v12=(i64)((u64)v4-(u64)4LL);
 v15=ex_c_slice_sub(p0.data,p0.length,(i64)v12,(i64)v4,1U);
-v17=ex_c_slice_eq(v15,ex_c_strings[769],1U,4U);
+v17=ex_c_slice_eq(v15,ex_c_strings[771],1U,4U);
 r7_0=v17;
 }else{
 r7_0=false;
@@ -102015,7 +102030,7 @@ EX_LD(v56,v36,0);
 v57=f2275(&a12,v56);
 EX_LD(v61,v57,48);
 if(v61){
-f2247(p0,ex_c_strings[770]);
+f2247(p0,ex_c_strings[772]);
 EX_LD(v68,v36,0);
 f2247(p0,v68);
 }
@@ -102036,7 +102051,7 @@ EX_LD(v97,v36,0);
 v98=f3667(v94,v87,v97);
 v99=!v98;
 if(v99){
-f2247(p0,ex_c_strings[771]);
+f2247(p0,ex_c_strings[773]);
 f2247(p0,v87);
 EX_LD(v109,v36,0);
 f2247(p0,v109);
@@ -102049,7 +102064,7 @@ v119=f3668(v115,p1,v118);
 EX_ST(&a71,0,v119);
 v122=v119.length;
 if((v122==0LL)){
-f2247(p0,ex_c_strings[772]);
+f2247(p0,ex_c_strings[774]);
 EX_LD(v131,v36,0);
 f2247(p0,v131);
 goto L_end_30;
@@ -102885,7 +102900,7 @@ v43=_ct0;
 goto L_cont_20;
 }
 L_end_20:;
-f2288(p0,ex_c_strings[551]);
+f2288(p0,ex_c_strings[553]);
 f2287(p0,v7);
 return;
 }
@@ -103105,7 +103120,7 @@ ex_s v27;
 u32 v35,v85;
 void *v32,*v39,*v45,*v54,*v59,*v64,*v69,*v75,*v80;
 v26=f2292(p0,p1);
-v27=f2291(p0,ex_c_strings[773],v26);
+v27=f2291(p0,ex_c_strings[775],v26);
 EX_LD(v32,p0,16);
 v35=f2286(v32,(u16)5381U);
 EX_LD(v39,p0,16);
@@ -103318,33 +103333,33 @@ if((v41<10)){
 if((v41<6)){
 if((v41<4)){
 if((v41==2)){
-return ex_c_strings[306];
+return ex_c_strings[308];
 }
 if((v41==3)){
-return ex_c_strings[307];
+return ex_c_strings[309];
 }
 }else{
 if((v41==4)){
-return ex_c_strings[311];
+return ex_c_strings[313];
 }
 if((v41==5)){
-return ex_c_strings[308];
+return ex_c_strings[310];
 }
 }
 }else{
 if((v41<8)){
 if((v41==6)){
-return ex_c_strings[312];
+return ex_c_strings[314];
 }
 if((v41==7)){
-return ex_c_strings[309];
+return ex_c_strings[311];
 }
 }else{
 if((v41==8)){
-return ex_c_strings[313];
+return ex_c_strings[315];
 }
 if((v41==9)){
-return ex_c_strings[310];
+return ex_c_strings[312];
 }
 }
 }
@@ -103352,17 +103367,17 @@ return ex_c_strings[310];
 if((v41<20)){
 if((v41<12)){
 if((v41==10)){
-return ex_c_strings[314];
+return ex_c_strings[316];
 }
 if((v41==11)){
-return ex_c_strings[774];
+return ex_c_strings[776];
 }
 }else{
 if((v41==12)){
-return ex_c_strings[775];
+return ex_c_strings[777];
 }
 if((v41==17)){
-return ex_c_strings[776];
+return ex_c_strings[778];
 }
 }
 }else{
@@ -103370,7 +103385,7 @@ if((v41<22)){
 if((v41==20)){
 EX_LD(v142,v23,56);
 v143=f2303(p0,v142);
-v144=f2291(p0,ex_c_strings[777],v143);
+v144=f2291(p0,ex_c_strings[779],v143);
 return v144;
 }
 if((v41==21)){
@@ -103389,7 +103404,7 @@ return v169;
 if((v41==23)){
 EX_LD(v176,v23,56);
 if((v176==4294967295U)){
-return ex_c_strings[778];
+return ex_c_strings[780];
 }
 v189=f2303(p0,v176);
 v190=f2291(p0,ex_c_strings[72],v189);
@@ -103648,7 +103663,7 @@ r103_0=v114;
 v116=r103_0;
 v117=f2872(&a14,v116);
 v119=f2872(&a15,0U);
-v121=f2809(&a16,ex_c_strings[779]);
+v121=f2809(&a16,ex_c_strings[781]);
 v124=f2872(&a14,118U);
 v126=f2872(&a15,8U);
 v128=f2809(&a16,ex_c_strings[124]);
@@ -103658,18 +103673,18 @@ case 22:
 {
 v135=f2872(&a14,48U);
 v137=f2872(&a15,0U);
-v139=f2809(&a16,ex_c_strings[780]);
+v139=f2809(&a16,ex_c_strings[782]);
 EX_LD(v143,v12,56);
 v144=f2304(p0,v143);
 v145=f2872(&a14,v144);
 v147=f2872(&a15,1U);
-v149=f2809(&a16,ex_c_strings[781]);
+v149=f2809(&a16,ex_c_strings[783]);
 goto L_end_35;
 } break;
 default: {
 v153=f2872(&a14,116U);
 v155=f2872(&a15,0U);
-v157=f2809(&a16,ex_c_strings[782]);
+v157=f2809(&a16,ex_c_strings[784]);
 EX_LD(v163,v12,36);
 v284=0U;
 for(;;){
@@ -103686,7 +103701,7 @@ v186=f2304(p0,v182);
 v187=f2872(&a14,v186);
 v189=f2872(&a15,4U);
 v194=f2303(p0,v182);
-v195=f2291(p0,ex_c_strings[783],v194);
+v195=f2291(p0,ex_c_strings[785],v194);
 v196=f2809(&a16,v195);
 v200=(u32)(v284+1U);
 {
@@ -104052,7 +104067,7 @@ EX_LD(v99,v44,8);
 if((v99>0LL)){
 r102_0=v98;
 }else{
-r102_0=ex_c_strings[784];
+r102_0=ex_c_strings[786];
 }
 v108=r102_0;
 f2288(v18,v108);
@@ -104813,7 +104828,7 @@ v37=f2809(&a6,ex_c_strings[63]);
 goto L_end_26;
 }
 if((v140==0)){
-v46=f2809(&a6,ex_c_strings[785]);
+v46=f2809(&a6,ex_c_strings[787]);
 goto L_end_26;
 }
 EX_LD(v50,p0,476);
@@ -104825,7 +104840,7 @@ r51_0=false;
 }
 v63=r51_0;
 if(v63){
-v66=f2809(&a6,ex_c_strings[786]);
+v66=f2809(&a6,ex_c_strings[788]);
 goto L_end_26;
 }
 v150=0U;
@@ -105834,7 +105849,7 @@ if((v14==v15)){
 return;
 }
 EX_LD(v24,p0,24);
-v26=f499(ex_c_strings[787]);
+v26=f499(ex_c_strings[789]);
 if(!v14)ex_c_trap("null C function pointer call");
 ((void(*)(void*,ex_t17))(uintptr_t)v14)(v24,v26);
 v29=p1.length;
@@ -106308,7 +106323,7 @@ v544=0U;
 EX_LD(v20,p3,0);
 v22=(u32)(v20+1U);
 if((v22>=256U)){
-f2334(p1,ex_c_strings[788],ex_c_strings[63],ex_c_strings[63]);
+f2334(p1,ex_c_strings[790],ex_c_strings[63],ex_c_strings[63]);
 return v33;
 }
 EX_ST(p5,0,v22);
@@ -106416,7 +106431,7 @@ goto L_end_183;
 EX_LD(v228,&a208,0);
 v229=f2338(p3,v228);
 if(v229){
-f2334(p1,ex_c_strings[789],v228,ex_c_strings[790]);
+f2334(p1,ex_c_strings[791],v228,ex_c_strings[792]);
 return v33;
 }
 memset(&a240,0,24);
@@ -106496,7 +106511,7 @@ r398_0=(v403!=v363);
 v407=r398_0;
 if(v407){
 EX_LD(v411,&a352,0);
-f2334(p1,ex_c_strings[791],v411,ex_c_strings[792]);
+f2334(p1,ex_c_strings[793],v411,ex_c_strings[794]);
 return v33;
 }
 memset(&a418,0,24);
@@ -106631,7 +106646,7 @@ v665=f2753(v57,v655);
 EX_LD(v669,v665,24);
 if((v669!=v645)){
 EX_LD(v676,v576,0);
-f2334(p1,ex_c_strings[793],v676,ex_c_strings[794]);
+f2334(p1,ex_c_strings[795],v676,ex_c_strings[796]);
 return v33;
 }
 v684=f2786(v513,v842);
@@ -106651,7 +106666,7 @@ EX_ST(v665,32,v650);
 EX_LD(v716,p5,4);
 EX_LD(v719,p3,8);
 if((v716>=v719)){
-f2334(p1,ex_c_strings[795],ex_c_strings[63],ex_c_strings[63]);
+f2334(p1,ex_c_strings[797],ex_c_strings[63],ex_c_strings[63]);
 return v33;
 }
 EX_LD(v732,p5,4);
@@ -108815,7 +108830,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -108846,7 +108861,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -108877,7 +108892,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -108908,7 +108923,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -108939,7 +108954,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -108970,7 +108985,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109001,7 +109016,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109032,7 +109047,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109063,7 +109078,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109094,7 +109109,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109125,7 +109140,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109156,7 +109171,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109187,7 +109202,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109218,7 +109233,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109249,7 +109264,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109280,7 +109295,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109311,7 +109326,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109342,7 +109357,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109373,7 +109388,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109404,7 +109419,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109435,7 +109450,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109466,7 +109481,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109497,7 +109512,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109528,7 +109543,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109559,7 +109574,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109590,7 +109605,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109621,7 +109636,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109652,7 +109667,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109683,7 +109698,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109714,7 +109729,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109745,7 +109760,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109776,7 +109791,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109807,7 +109822,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109838,7 +109853,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109869,7 +109884,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109900,7 +109915,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109931,7 +109946,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109962,7 +109977,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -109993,7 +110008,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -110024,7 +110039,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -110055,7 +110070,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -110086,7 +110101,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -110117,7 +110132,7 @@ void *v23,*v29,*v49,*v51,*v52,*v60;
 v7=((u32)p1);
 EX_LD(v10,p0,24);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[796]);
+ex_c_panic(ex_c_strings[798]);
 ex_c_trap("unreachable");
 }
 if((v7<4U)){
@@ -112268,7 +112283,7 @@ EXI i32 f2528(i32 p0){
 i32 v21;
 u32 v18;
 if((p0>1073741824)){
-ex_c_panic(ex_c_strings[797]);
+ex_c_panic(ex_c_strings[799]);
 ex_c_trap("unreachable");
 }
 v18=ex_c_leading_zeros(((u32)(i32)((u32)p0-(u32)1)));
@@ -116615,7 +116630,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116633,7 +116648,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116651,7 +116666,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116669,7 +116684,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116687,7 +116702,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116705,7 +116720,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116723,7 +116738,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116741,7 +116756,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116759,7 +116774,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116777,7 +116792,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116795,7 +116810,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116813,7 +116828,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116831,7 +116846,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116849,7 +116864,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116867,7 +116882,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116885,7 +116900,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116904,7 +116919,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116922,7 +116937,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116940,7 +116955,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116958,7 +116973,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116976,7 +116991,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -116994,7 +117009,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117012,7 +117027,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117030,7 +117045,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117048,7 +117063,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117066,7 +117081,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117084,7 +117099,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117102,7 +117117,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117120,7 +117135,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117138,7 +117153,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117156,7 +117171,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117174,7 +117189,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117192,7 +117207,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117210,7 +117225,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117228,7 +117243,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117246,7 +117261,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117264,7 +117279,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117282,7 +117297,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117300,7 +117315,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117318,7 +117333,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117336,7 +117351,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117354,7 +117369,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117372,7 +117387,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117390,7 +117405,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117408,7 +117423,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117426,7 +117441,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117444,7 +117459,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117462,7 +117477,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117480,7 +117495,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117498,7 +117513,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117516,7 +117531,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117534,7 +117549,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117552,7 +117567,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117570,7 +117585,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117588,7 +117603,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117606,7 +117621,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117624,7 +117639,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117642,7 +117657,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117660,7 +117675,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117678,7 +117693,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117696,7 +117711,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117714,7 +117729,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117732,7 +117747,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117750,7 +117765,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117768,7 +117783,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117786,7 +117801,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117804,7 +117819,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117822,7 +117837,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117841,7 +117856,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117859,7 +117874,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -117877,7 +117892,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119653,7 +119668,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119672,7 +119687,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119691,7 +119706,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119710,7 +119725,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119729,7 +119744,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119748,7 +119763,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119767,7 +119782,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119786,7 +119801,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119805,7 +119820,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119824,7 +119839,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119843,7 +119858,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119862,7 +119877,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119881,7 +119896,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119900,7 +119915,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119919,7 +119934,7 @@ void *v19,*v29,*v30;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119939,7 +119954,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119959,7 +119974,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119979,7 +119994,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -119999,7 +120014,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120019,7 +120034,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120039,7 +120054,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120059,7 +120074,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120079,7 +120094,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120099,7 +120114,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120119,7 +120134,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120138,7 +120153,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120157,7 +120172,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120177,7 +120192,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -120198,7 +120213,7 @@ void *v19,*v29;
 v7=((u32)p1);
 EX_LD(v10,p0,16);
 if((v7>=((u32)v10))){
-ex_c_panic(ex_c_strings[798]);
+ex_c_panic(ex_c_strings[800]);
 ex_c_trap("unreachable");
 }
 EX_LD(v19,p0,0);
@@ -121157,7 +121172,7 @@ if((v36==(u8)97U)){
 switch (v45) {
 case (u8)108U:
 {
-v70=f2940(p0,2LL,ex_c_strings[799],100);
+v70=f2940(p0,2LL,ex_c_strings[801],100);
 return v70;
 } break;
 case (u8)110U:
@@ -121184,7 +121199,7 @@ goto L_end_62;
 } break;
 case (u8)119U:
 {
-v122=f2940(p0,2LL,ex_c_strings[800],59);
+v122=f2940(p0,2LL,ex_c_strings[802],59);
 return v122;
 } break;
 }
@@ -121195,17 +121210,17 @@ if((v36==(u8)98U)){
 switch (v45) {
 case (u8)111U:
 {
-v138=f2940(p0,2LL,ex_c_strings[801],83);
+v138=f2940(p0,2LL,ex_c_strings[803],83);
 return v138;
 } break;
 case (u8)114U:
 {
-v147=f2940(p0,2LL,ex_c_strings[802],70);
+v147=f2940(p0,2LL,ex_c_strings[804],70);
 return v147;
 } break;
 case (u8)121U:
 {
-v156=f2940(p0,2LL,ex_c_strings[803],97);
+v156=f2940(p0,2LL,ex_c_strings[805],97);
 return v156;
 } break;
 }
@@ -121216,18 +121231,18 @@ if((v36==(u8)99U)){
 switch (v45) {
 case (u8)97U:
 {
-v173=f2940(p0,2LL,ex_c_strings[804],69);
+v173=f2940(p0,2LL,ex_c_strings[806],69);
 return v173;
 } break;
 case (u8)108U:
 {
-v182=f2940(p0,2LL,ex_c_strings[805],53);
+v182=f2940(p0,2LL,ex_c_strings[807],53);
 return v182;
 } break;
 case (u8)111U:
 {
 if((v10==4LL)){
-v195=f2940(p0,2LL,ex_c_strings[806],54);
+v195=f2940(p0,2LL,ex_c_strings[808],54);
 return v195;
 }
 if((v10>=5LL)){
@@ -121236,16 +121251,16 @@ v206=ex_c_slice_ptr(v202,(i64)(i64)((u64)v9+(u64)2LL),1U);
 EX_LD(v207,v206,0);
 {
 if((v207==(u8)109U)){
-v216=f2940(p0,3LL,ex_c_strings[807],101);
+v216=f2940(p0,3LL,ex_c_strings[809],101);
 return v216;
 }
 if((v207==(u8)110U)){
 if((v10==5LL)){
-v229=f2940(p0,3LL,ex_c_strings[808],56);
+v229=f2940(p0,3LL,ex_c_strings[810],56);
 return v229;
 }
 if((v10==8LL)){
-v239=f2940(p0,3LL,ex_c_strings[809],71);
+v239=f2940(p0,3LL,ex_c_strings[811],71);
 return v239;
 }
 goto L_end_208;
@@ -121257,12 +121272,12 @@ goto L_end_165;
 } break;
 case (u8)112U:
 {
-v252=f2940(p0,2LL,ex_c_strings[810],95);
+v252=f2940(p0,2LL,ex_c_strings[812],95);
 return v252;
 } break;
 case (u8)115U:
 {
-v261=f2940(p0,2LL,ex_c_strings[810],96);
+v261=f2940(p0,2LL,ex_c_strings[812],96);
 return v261;
 } break;
 }
@@ -121284,7 +121299,7 @@ if(v288){
 return 102;
 }
 if((v10==5LL)){
-v300=f2940(p0,2LL,ex_c_strings[811],57);
+v300=f2940(p0,2LL,ex_c_strings[813],57);
 return v300;
 }
 }
@@ -121297,12 +121312,12 @@ if((v36==(u8)101U)){
 switch (v45) {
 case (u8)108U:
 {
-v321=f2940(p0,2LL,ex_c_strings[804],66);
+v321=f2940(p0,2LL,ex_c_strings[806],66);
 return v321;
 } break;
 case (u8)110U:
 {
-v330=f2940(p0,2LL,ex_c_strings[812],51);
+v330=f2940(p0,2LL,ex_c_strings[814],51);
 return v330;
 } break;
 case (u8)120U:
@@ -121313,14 +121328,14 @@ v343=(i64)((u64)v9+(u64)2LL);
 v344=ex_c_slice_ptr(v340,(i64)v343,1U);
 EX_LD(v345,v344,0);
 if((v345==(u8)116U)){
-v353=f2940(p0,3LL,ex_c_strings[813],44);
+v353=f2940(p0,3LL,ex_c_strings[815],44);
 return v353;
 }
 EX_LD(v356,p0,0);
 v360=ex_c_slice_ptr(v356,(i64)v343,1U);
 EX_LD(v361,v360,0);
 if((v361==(u8)112U)){
-v369=f2940(p0,3LL,ex_c_strings[814],45);
+v369=f2940(p0,3LL,ex_c_strings[816],45);
 return v369;
 }
 }
@@ -121366,7 +121381,7 @@ goto L_end_379;
 } break;
 case (u8)97U:
 {
-v435=f2940(p0,2LL,ex_c_strings[815],74);
+v435=f2940(p0,2LL,ex_c_strings[817],74);
 return v435;
 } break;
 case (u8)110U:
@@ -121460,7 +121475,7 @@ return 65;
 goto L_end_478;
 }
 if((v45==(u8)109U)){
-v590=f2940(p0,2LL,ex_c_strings[816],67);
+v590=f2940(p0,2LL,ex_c_strings[818],67);
 return v590;
 }
 }else{
@@ -121469,7 +121484,7 @@ if((v10==2LL)){
 return 64;
 }
 if((v10==9LL)){
-v610=f2940(p0,2LL,ex_c_strings[817],49);
+v610=f2940(p0,2LL,ex_c_strings[819],49);
 return v610;
 }
 goto L_end_478;
@@ -121479,7 +121494,7 @@ if((v10==2LL)){
 return 92;
 }
 if((v10==5LL)){
-v630=f2940(p0,2LL,ex_c_strings[818],91);
+v630=f2940(p0,2LL,ex_c_strings[820],91);
 return v630;
 }
 goto L_end_478;
@@ -121491,7 +121506,7 @@ L_end_478:;
 goto L_end_48;
 }
 if((v36==(u8)109U)){
-v644=f2940(p0,1LL,ex_c_strings[819],68);
+v644=f2940(p0,1LL,ex_c_strings[821],68);
 return v644;
 }
 if((v36==(u8)110U)){
@@ -121512,7 +121527,7 @@ return 80;
 goto L_end_650;
 }
 if((v45==(u8)117U)){
-v682=f2940(p0,2LL,ex_c_strings[820],75);
+v682=f2940(p0,2LL,ex_c_strings[822],75);
 return v682;
 }
 }
@@ -121535,27 +121550,27 @@ if(v708){
 return 79;
 }
 if((v45==(u8)112U)){
-v720=f2940(p0,2LL,ex_c_strings[821],47);
+v720=f2940(p0,2LL,ex_c_strings[823],47);
 return v720;
 }
 goto L_end_48;
 }
 if((v36==(u8)112U)){
-v730=f2940(p0,1LL,ex_c_strings[822],46);
+v730=f2940(p0,1LL,ex_c_strings[824],46);
 return v730;
 }
 }else{
 if((v36==(u8)114U)){
-v740=f2940(p0,1LL,ex_c_strings[823],60);
+v740=f2940(p0,1LL,ex_c_strings[825],60);
 return v740;
 }
 if((v36==(u8)115U)){
 if((v45==(u8)105U)){
-v753=f2940(p0,2LL,ex_c_strings[824],99);
+v753=f2940(p0,2LL,ex_c_strings[826],99);
 return v753;
 }
 if((v45==(u8)116U)){
-v763=f2940(p0,2LL,ex_c_strings[825],48);
+v763=f2940(p0,2LL,ex_c_strings[827],48);
 return v763;
 }
 goto L_end_48;
@@ -121564,22 +121579,22 @@ if((v36==(u8)116U)){
 switch (v45) {
 case (u8)114U:
 {
-v778=f2940(p0,2LL,ex_c_strings[826],73);
+v778=f2940(p0,2LL,ex_c_strings[828],73);
 return v778;
 } break;
 case (u8)117U:
 {
-v787=f2940(p0,2LL,ex_c_strings[827],50);
+v787=f2940(p0,2LL,ex_c_strings[829],50);
 return v787;
 } break;
 case (u8)121U:
 {
 if((v10==4LL)){
-v800=f2940(p0,2LL,ex_c_strings[828],103);
+v800=f2940(p0,2LL,ex_c_strings[830],103);
 return v800;
 }
 if((v10==6LL)){
-v810=f2940(p0,2LL,ex_c_strings[829],104);
+v810=f2940(p0,2LL,ex_c_strings[831],104);
 return v810;
 }
 goto L_end_770;
@@ -121648,15 +121663,15 @@ goto L_end_824;
 case (u8)110U:
 {
 if((v10==5LL)){
-v918=f2940(p0,2LL,ex_c_strings[830],105);
+v918=f2940(p0,2LL,ex_c_strings[832],105);
 return v918;
 }
 if((v10==6LL)){
-v928=f2940(p0,2LL,ex_c_strings[831],63);
+v928=f2940(p0,2LL,ex_c_strings[833],63);
 return v928;
 }
 if((v10==9LL)){
-v938=f2940(p0,2LL,ex_c_strings[832],76);
+v938=f2940(p0,2LL,ex_c_strings[834],76);
 return v938;
 }
 goto L_end_824;
@@ -121685,22 +121700,22 @@ if(v970){
 return 55;
 }
 if((v45==(u8)111U)){
-v982=f2940(p0,2LL,ex_c_strings[833],81);
+v982=f2940(p0,2LL,ex_c_strings[835],81);
 return v982;
 }
 goto L_end_48;
 }
 }else{
 if((v36==(u8)119U)){
-v993=f2940(p0,1LL,ex_c_strings[834],61);
+v993=f2940(p0,1LL,ex_c_strings[836],61);
 return v993;
 }
 if((v36==(u8)121U)){
-v1002=f2940(p0,1LL,ex_c_strings[835],58);
+v1002=f2940(p0,1LL,ex_c_strings[837],58);
 return v1002;
 }
 if((v36==(u8)122U)){
-v1011=f2940(p0,1LL,ex_c_strings[836],77);
+v1011=f2940(p0,1LL,ex_c_strings[838],77);
 return v1011;
 }
 }
@@ -122390,7 +122405,7 @@ f2945(p0,ex_c_strings[61]);
 f2946(p0,v138);
 f2945(p0,ex_c_strings[61]);
 f2946(p0,v139);
-f2945(p0,ex_c_strings[561]);
+f2945(p0,ex_c_strings[563]);
 return;
 }
 
@@ -124072,7 +124087,7 @@ EX_ST(&a154,0,v157);
 v161=f2992(p0,&a154,8U);
 return v161;
 }
-ex_c_panic(ex_c_strings[837]);
+ex_c_panic(ex_c_strings[839]);
 ex_c_trap("unreachable");
 }
 ex_c_trap("unreachable");
@@ -124084,36 +124099,36 @@ if((p0<10)){
 if((p0<5)){
 if((p0<3)){
 if((p0==1)){
-return ex_c_strings[305];
+return ex_c_strings[307];
 }
 if((p0==2)){
-return ex_c_strings[306];
+return ex_c_strings[308];
 }
 }else{
 if((p0==3)){
-return ex_c_strings[307];
+return ex_c_strings[309];
 }
 if((p0==4)){
-return ex_c_strings[308];
+return ex_c_strings[310];
 }
 }
 }else{
 if((p0<7)){
 if((p0==5)){
-return ex_c_strings[309];
+return ex_c_strings[311];
 }
 if((p0==6)){
-return ex_c_strings[310];
+return ex_c_strings[312];
 }
 }else{
 if((p0==7)){
-return ex_c_strings[311];
+return ex_c_strings[313];
 }
 if((p0==8)){
-return ex_c_strings[312];
+return ex_c_strings[314];
 }
 if((p0==9)){
-return ex_c_strings[313];
+return ex_c_strings[315];
 }
 }
 }
@@ -124121,33 +124136,33 @@ return ex_c_strings[313];
 if((p0<14)){
 if((p0<12)){
 if((p0==10)){
-return ex_c_strings[314];
+return ex_c_strings[316];
 }
 if((p0==11)){
-return ex_c_strings[838];
+return ex_c_strings[840];
 }
 }else{
 if((p0==12)){
-return ex_c_strings[774];
+return ex_c_strings[776];
 }
 if((p0==13)){
-return ex_c_strings[775];
+return ex_c_strings[777];
 }
 }
 }else{
 if((p0<16)){
 if((p0==14)){
-return ex_c_strings[839];
+return ex_c_strings[841];
 }
 if((p0==15)){
-return ex_c_strings[778];
+return ex_c_strings[780];
 }
 }else{
 if((p0==16)){
-return ex_c_strings[840];
+return ex_c_strings[842];
 }
 if((p0==17)){
-return ex_c_strings[841];
+return ex_c_strings[843];
 }
 if((p0==20)){
 return ex_c_strings[194];
@@ -124388,7 +124403,7 @@ r168_0=false;
 }
 v175=r168_0;
 if(v175){
-f2996(p0,ex_c_strings[540]);
+f2996(p0,ex_c_strings[542]);
 }
 EX_LD(v184,v165,50);
 if(v184){
@@ -124413,13 +124428,13 @@ f2996(p0,ex_c_strings[198]);
 }
 EX_LD(v222,v210,24);
 if(v222){
-f2996(p0,ex_c_strings[842]);
+f2996(p0,ex_c_strings[844]);
 }
 EX_LD(v229,v210,0);
 EX_LD(v230,v210,8);
 if((v230>0LL)){
 f2996(p0,v229);
-f2996(p0,ex_c_strings[843]);
+f2996(p0,ex_c_strings[845]);
 }
 EX_LD(v245,v210,16);
 f3000(p0,v245,p2,(i32)((u32)p3+(u32)1));
@@ -124501,7 +124516,7 @@ goto L_end_26;
 }else{
 if((v25==28)){
 v408=f859(p1);
-f2996(p0,ex_c_strings[844]);
+f2996(p0,ex_c_strings[846]);
 v417=((u8*)v408+8);
 EX_LD(v419,v408,24);
 v547=0;
@@ -124738,7 +124753,7 @@ EX_LD(v139,v138,0);
 v140=f2986(v136,v139);
 f2998(&a9,v140);
 }else{
-f2996(&a9,ex_c_strings[781]);
+f2996(&a9,ex_c_strings[783]);
 }
 }
 }
@@ -125919,7 +125934,7 @@ r22_0=v1395;
 L_end_22:;
 v1741=r22_0;
 if((v1741==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[845]);
+ex_c_panic(ex_c_strings[847]);
 ex_c_trap("unreachable");
 }
 EX_LD(v1412,p2,24);
@@ -126343,7 +126358,7 @@ return p2;
 L_end_22:;
 v792=r22_0;
 if((v792==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[846]);
+ex_c_panic(ex_c_strings[848]);
 ex_c_trap("unreachable");
 }
 EX_LD(v694,p2,8);
@@ -127997,7 +128012,7 @@ goto L_end_28;
 }
 if((v112!=(void*)(uintptr_t)0ULL)){
 EX_LD(v64,p1,24);
-v66=ex_c_strings[847];
+v66=ex_c_strings[849];
 EX_ST(&a67,0,v68);
 EX_ST(&a67,4,v66);
 EX_LD(v71,&a67,0);
@@ -128190,7 +128205,7 @@ v164=r157_0;
 v167=!v164;
 if(v167){
 EX_LD(v172,p1,24);
-v174=ex_c_strings[848];
+v174=ex_c_strings[850];
 EX_ST(&a175,0,v176);
 EX_ST(&a175,4,v174);
 EX_LD(v179,&a175,0);
@@ -128222,7 +128237,7 @@ r202_0=false;
 v211=r202_0;
 if(v211){
 EX_LD(v216,p1,24);
-v218=ex_c_strings[849];
+v218=ex_c_strings[851];
 EX_ST(&a219,0,v176);
 EX_ST(&a219,4,v218);
 EX_LD(v223,&a219,0);
@@ -128361,7 +128376,7 @@ EX_LD(v27,&a6,0);
 if((v27>=v40)){
 return false;
 }
-f3113(p0,p1,ex_c_strings[850]);
+f3113(p0,p1,ex_c_strings[852]);
 return true;
 }
 
@@ -128379,7 +128394,7 @@ EX_ST(&a4,16,v8);
 v11=4294967295U;
 EX_ST(&a4,20,v11);
 EX_LD(v13,&a4,0);
-f3113(p0,v13,ex_c_strings[851]);
+f3113(p0,v13,ex_c_strings[853]);
 return;
 }
 
@@ -128984,7 +128999,7 @@ EX_LD(v20,&a4,8);
 v21=f1353(v20);
 return v21;
 }
-v26=ex_c_strings[852];
+v26=ex_c_strings[854];
 EX_ST(&a27,0,v10);
 EX_ST(&a27,4,v26);
 EX_LD(v31,&a27,0);
@@ -129142,7 +129157,7 @@ return false;
 EX_LD(v42,&a23,0);
 if((v42!=1)){
 EX_LD(v49,p2,24);
-f1605(p0,v49,ex_c_strings[853]);
+f1605(p0,v49,ex_c_strings[855]);
 return false;
 }
 EX_LD(v55,&a23,8);
@@ -129151,7 +129166,7 @@ v57=!v56;
 if(v57){
 EX_LD(v62,p2,24);
 EX_LD(v65,&a23,8);
-v66=f3244(p0,v62,ex_c_strings[854],v65);
+v66=f3244(p0,v62,ex_c_strings[856],v65);
 return false;
 }
 EX_LD(v70,&a23,0);
@@ -129254,7 +129269,7 @@ if(v95){
 EX_LD(v97,v1,0);
 EX_LD(v98,v10,0);
 EX_LD(v100,v98,24);
-f1605(v97,v100,ex_c_strings[855]);
+f1605(v97,v100,ex_c_strings[857]);
 v103=f2952();
 return v103;
 }
@@ -129277,9 +129292,9 @@ if(v127){
 EX_LD(v129,v1,0);
 EX_LD(v132,v106,24);
 if((v107==26)){
-r137_0=ex_c_strings[856];
+r137_0=ex_c_strings[858];
 }else{
-r137_0=ex_c_strings[857];
+r137_0=ex_c_strings[859];
 }
 v142=r137_0;
 f1605(v129,v132,v142);
@@ -129327,7 +129342,7 @@ r62_0=false;
 v69=r62_0;
 if(v69){
 EX_LD(v74,p2,24);
-f1605(p0,v74,ex_c_strings[858]);
+f1605(p0,v74,ex_c_strings[860]);
 return false;
 }
 EX_LD(v83,p2,56);
@@ -130193,7 +130208,7 @@ v29=0;
 v35=1;
 v66=4;
 if((p5!=(void*)(uintptr_t)0ULL)){
-v27=ex_c_strings[859];
+v27=ex_c_strings[861];
 EX_ST(&a28,0,v29);
 EX_ST(&a28,4,v27);
 EX_LD(v32,&a28,0);
@@ -130203,7 +130218,7 @@ EX_ST(&a37,0,v35);
 EX_ST(&a37,4,v36);
 EX_LD(v41,&a37,0);
 EX_ST(&a26,20,v41);
-v43=ex_c_strings[860];
+v43=ex_c_strings[862];
 EX_ST(&a44,0,v29);
 EX_ST(&a44,4,v43);
 EX_LD(v48,&a44,0);
@@ -130223,7 +130238,7 @@ EX_ST(&a26,100,v69);
 v72.data=(u8*)&a26;v72.length=(i64)6LL;
 f1606(p0,p1,v72);
 }else{
-v78=ex_c_strings[859];
+v78=ex_c_strings[861];
 EX_ST(&a79,0,v29);
 EX_ST(&a79,4,v78);
 EX_LD(v83,&a79,0);
@@ -130233,7 +130248,7 @@ EX_ST(&a88,0,v35);
 EX_ST(&a88,4,v87);
 EX_LD(v92,&a88,0);
 EX_ST(&a77,20,v92);
-v94=ex_c_strings[860];
+v94=ex_c_strings[862];
 EX_ST(&a95,0,v29);
 EX_ST(&a95,4,v94);
 EX_LD(v99,&a95,0);
@@ -130307,7 +130322,7 @@ EX_ST(&a43,0,v44);
 EX_ST(&a43,4,v42);
 EX_LD(v47,&a43,0);
 EX_ST(&a38,0,v47);
-v49=ex_c_strings[861];
+v49=ex_c_strings[863];
 EX_ST(&a50,0,v44);
 EX_ST(&a50,4,v49);
 EX_LD(v54,&a50,0);
@@ -130317,7 +130332,7 @@ EX_ST(&a60,0,v61);
 EX_ST(&a60,4,v59);
 EX_LD(v64,&a60,0);
 EX_ST(&a38,40,v64);
-v66=ex_c_strings[862];
+v66=ex_c_strings[864];
 EX_ST(&a67,0,v44);
 EX_ST(&a67,4,v66);
 EX_LD(v71,&a67,0);
@@ -130402,13 +130417,13 @@ if((v315!=(void*)(uintptr_t)0ULL)){
 EX_LD(v211,v125,24);
 v214=f1678(p3);
 EX_LD(v216,v214,8);
-v219=f3149(p0,v211,v301,v216,ex_c_strings[863],v315);
+v219=f3149(p0,v211,v301,v216,ex_c_strings[865],v315);
 }else{
 EX_LD(v224,v125,24);
 v227=f1678(p3);
 EX_LD(v229,v227,8);
 v231=f2952();
-v232=f3149(p0,v224,v301,v229,ex_c_strings[864],v231);
+v232=f3149(p0,v224,v301,v229,ex_c_strings[866],v231);
 }
 memset(&v234,0,sizeof(v234));
 return v234;
@@ -130433,7 +130448,7 @@ if(v260){
 EX_LD(v265,v125,24);
 v268=f1678(p3);
 EX_LD(v270,v268,8);
-v273=f3149(p0,v265,v301,v270,ex_c_strings[865],v315);
+v273=f3149(p0,v265,v301,v270,ex_c_strings[867],v315);
 memset(&v274,0,sizeof(v274));
 return v274;
 }
@@ -130606,7 +130621,7 @@ v151=!v150;
 if(v151){
 EX_LD(v156,v20,48);
 EX_LD(v158,v156,24);
-f1607(p0,v158,ex_c_strings[866],v148);
+f1607(p0,v158,ex_c_strings[868],v148);
 }
 }
 }
@@ -130698,7 +130713,7 @@ v322=f876(v313);
 EX_LD(v327,v322,32);
 if((v327==(void*)(uintptr_t)0ULL)){
 EX_LD(v334,p2,24);
-f1605(p0,v334,ex_c_strings[867]);
+f1605(p0,v334,ex_c_strings[869]);
 v337=f1596();
 return v337;
 }
@@ -130799,7 +130814,7 @@ r513_0=v52;
 v520=r513_0;
 if(v520){
 EX_LD(v525,p2,24);
-f1605(p0,v525,ex_c_strings[868]);
+f1605(p0,v525,ex_c_strings[870]);
 }
 EX_LD(v529,&a494,0);
 if((v529==2)){
@@ -131138,7 +131153,7 @@ v322=f1599(v319);
 if(v322){
 EX_LD(v327,p2,24);
 EX_LD(v331,v30,56);
-f1607(p0,v327,ex_c_strings[869],v331);
+f1607(p0,v327,ex_c_strings[871],v331);
 }
 EX_LD(v334,&a312,0);
 return v334;
@@ -131200,7 +131215,7 @@ return v422;
 v427=f1686(p0,p1,v359);
 if((v427==(void*)(uintptr_t)0ULL)){
 EX_LD(v435,p2,24);
-f1607(p0,v435,ex_c_strings[870],v359);
+f1607(p0,v435,ex_c_strings[872],v359);
 v439=f1596();
 return v439;
 }
@@ -131225,7 +131240,7 @@ v472=!v471;
 if(v472){
 EX_LD(v477,p2,24);
 EX_LD(v481,v30,56);
-f1607(p0,v477,ex_c_strings[866],v481);
+f1607(p0,v477,ex_c_strings[868],v481);
 }
 v484=f1596();
 return v484;
@@ -131236,7 +131251,7 @@ EX_LD(v491,v488,0);
 if((v491!=2)){
 EX_LD(v498,p2,24);
 EX_LD(v502,v30,56);
-f1607(p0,v498,ex_c_strings[871],v502);
+f1607(p0,v498,ex_c_strings[873],v502);
 v504=f1596();
 return v504;
 }
@@ -131333,7 +131348,7 @@ v239=r47_0;
 v54=!v239;
 if(v54){
 EX_LD(v59,v25,24);
-f1605(p0,v59,ex_c_strings[872]);
+f1605(p0,v59,ex_c_strings[874]);
 v62=f1596();
 return v62;
 }
@@ -131355,7 +131370,7 @@ v95=r84_0;
 if(v95){
 EX_LD(v100,p2,48);
 EX_LD(v102,v100,24);
-f1605(p0,v102,ex_c_strings[873]);
+f1605(p0,v102,ex_c_strings[875]);
 v105=f1596();
 return v105;
 }
@@ -131373,7 +131388,7 @@ return v121;
 if((v70<0LL)){
 EX_LD(v130,p2,48);
 EX_LD(v132,v130,24);
-f1605(p0,v132,ex_c_strings[874]);
+f1605(p0,v132,ex_c_strings[876]);
 v135=f1596();
 return v135;
 }
@@ -131407,7 +131422,7 @@ v243=r150_2;
 if((v70>=v243)){
 EX_LD(v190,p2,48);
 EX_LD(v192,v190,24);
-v194=ex_c_strings[875];
+v194=ex_c_strings[877];
 EX_ST(&a195,0,v196);
 EX_ST(&a195,4,v194);
 EX_LD(v199,&a195,0);
@@ -131416,7 +131431,7 @@ EX_ST(&a202,0,v203);
 EX_ST(&a202,4,v70);
 EX_LD(v206,&a202,0);
 EX_ST(&a193,20,v206);
-v208=ex_c_strings[876];
+v208=ex_c_strings[878];
 EX_ST(&a209,0,v196);
 EX_ST(&a209,4,v208);
 EX_LD(v213,&a209,0);
@@ -131470,7 +131485,7 @@ EX_LD(v31,v20,48);
 EX_LD(v32,v31,0);
 if((v32==18)){
 EX_LD(v41,v31,24);
-f1605(p0,v41,ex_c_strings[877]);
+f1605(p0,v41,ex_c_strings[879]);
 v44=f1596();
 return v44;
 }
@@ -131571,7 +131586,7 @@ v247=r166_0;
 if(v247){
 EX_LD(v212,v20,48);
 EX_LD(v214,v212,24);
-f1605(p0,v214,ex_c_strings[878]);
+f1605(p0,v214,ex_c_strings[880]);
 }
 v218=f1596();
 return v218;
@@ -131828,7 +131843,7 @@ v46=!v239;
 if(v46){
 EX_LD(v52,&a7,8);
 EX_LD(v54,&a10,8);
-v55=f3160(p0,v15,ex_c_strings[879],v52,v54);
+v55=f3160(p0,v15,ex_c_strings[881],v52,v54);
 return v55;
 }
 EX_LD(v59,p1,64);
@@ -131887,7 +131902,7 @@ v157=r147_0;
 if(v157){
 EX_LD(v163,&a7,8);
 EX_LD(v165,&a10,8);
-v166=f3160(p0,v15,ex_c_strings[880],v163,v165);
+v166=f3160(p0,v15,ex_c_strings[882],v163,v165);
 return v166;
 }
 v170=f2976(v136);
@@ -132006,7 +132021,7 @@ goto L_end_36;
 }
 if((p1==28)){
 if((v30==v33)){
-v77=f3162(p0,ex_c_strings[881]);
+v77=f3162(p0,ex_c_strings[883]);
 return v77;
 }
 v81=v25/v30;
@@ -132017,7 +132032,7 @@ goto L_end_36;
 }else{
 if((p1<41)){
 if((p1==29)){
-v94=f3162(p0,ex_c_strings[882]);
+v94=f3162(p0,ex_c_strings[884]);
 return v94;
 }
 if((p1==40)){
@@ -132079,7 +132094,7 @@ goto L_end_172;
 }
 if((p1==28)){
 if((v169==v208)){
-v213=f3162(p0,ex_c_strings[881]);
+v213=f3162(p0,ex_c_strings[883]);
 return v213;
 }
 if(v169==0)ex_c_trap("division by zero");
@@ -132092,7 +132107,7 @@ goto L_end_172;
 if((p1<41)){
 if((p1==29)){
 if((v169==v208)){
-v234=f3162(p0,ex_c_strings[883]);
+v234=f3162(p0,ex_c_strings[885]);
 return v234;
 }
 if(v169==0)ex_c_trap("modulo by zero");
@@ -132147,7 +132162,7 @@ goto L_end_294;
 }
 if((p1==28)){
 if((v291==0LL)){
-v338=f3162(p0,ex_c_strings[881]);
+v338=f3162(p0,ex_c_strings[883]);
 return v338;
 }
 if(v291==0)ex_c_trap("division by zero");
@@ -132161,7 +132176,7 @@ goto L_end_294;
 if((p1<41)){
 if((p1==29)){
 if((v291==0LL)){
-v360=f3162(p0,ex_c_strings[883]);
+v360=f3162(p0,ex_c_strings[885]);
 return v360;
 }
 if(v291==0)ex_c_trap("modulo by zero");
@@ -132422,7 +132437,7 @@ v220=r213_0;
 if(v220){
 EX_LD(v226,&a27,8);
 EX_LD(v228,&a117,8);
-v229=f3160(p0,v25,ex_c_strings[884],v226,v228);
+v229=f3160(p0,v25,ex_c_strings[886],v226,v228);
 return v229;
 }
 EX_LD(v233,v20,64);
@@ -132547,7 +132562,7 @@ v386=!v505;
 if(v386){
 EX_LD(v392,&a27,8);
 EX_LD(v394,&a117,8);
-v395=f3160(p0,v25,ex_c_strings[885],v392,v394);
+v395=f3160(p0,v25,ex_c_strings[887],v392,v394);
 return v395;
 }
 EX_LD(v398,&a27,8);
@@ -132610,7 +132625,7 @@ v476=!v475;
 if(v476){
 EX_LD(v482,&a27,8);
 EX_LD(v484,&a117,8);
-v485=f3160(p0,v25,ex_c_strings[886],v482,v484);
+v485=f3160(p0,v25,ex_c_strings[888],v482,v484);
 return v485;
 }
 EX_LD(v490,v20,64);
@@ -132747,7 +132762,7 @@ EX_LD(v111,&a94,0);
 if((v111!=1)){
 EX_LD(v118,v20,48);
 EX_LD(v120,v118,24);
-f1605(p0,v120,ex_c_strings[887]);
+f1605(p0,v120,ex_c_strings[889]);
 v123=f1596();
 return v123;
 }
@@ -132757,7 +132772,7 @@ if((v131==80)){
 EX_LD(v136,v127,0);
 if((v136!=2)){
 EX_LD(v143,p2,24);
-v146=f3244(p0,v143,ex_c_strings[888],v127);
+v146=f3244(p0,v143,ex_c_strings[890],v127);
 v147=f1596();
 return v147;
 }
@@ -132773,7 +132788,7 @@ v162=f2969(v127);
 v163=!v162;
 if(v163){
 EX_LD(v168,p2,24);
-v171=f3244(p0,v168,ex_c_strings[889],v127);
+v171=f3244(p0,v168,ex_c_strings[891],v127);
 v172=f1596();
 return v172;
 }
@@ -133268,7 +133283,7 @@ r73_0=false;
 v81=r73_0;
 if(v81){
 EX_LD(v86,v55,24);
-f1605(p0,v86,ex_c_strings[890]);
+f1605(p0,v86,ex_c_strings[892]);
 return false;
 }
 v93=f2799(p6,v64);
@@ -133296,7 +133311,7 @@ EX_LD(v119,&a102,0);
 if((v119!=1)){
 EX_LD(v126,p2,48);
 EX_LD(v128,v126,24);
-f1605(p0,v128,ex_c_strings[891]);
+f1605(p0,v128,ex_c_strings[893]);
 return false;
 }
 EX_LD(v135,&a102,8);
@@ -133310,7 +133325,7 @@ v149=r141_0;
 if(v149){
 EX_LD(v154,p2,48);
 EX_LD(v156,v154,24);
-f1605(p0,v156,ex_c_strings[891]);
+f1605(p0,v156,ex_c_strings[893]);
 return false;
 }
 v162=f1350();
@@ -133344,7 +133359,7 @@ EX_LD(v208,v305,0);
 if((v208!=20)){
 EX_LD(v215,p2,48);
 EX_LD(v217,v215,24);
-f1605(p0,v217,ex_c_strings[891]);
+f1605(p0,v217,ex_c_strings[893]);
 return false;
 }
 v224=f2976(v305);
@@ -133363,7 +133378,7 @@ v249=!v248;
 if(v249){
 EX_LD(v254,p2,48);
 EX_LD(v256,v254,24);
-f1605(p0,v256,ex_c_strings[892]);
+f1605(p0,v256,ex_c_strings[894]);
 return false;
 }
 if(p7){
@@ -133376,7 +133391,7 @@ v270=r262_0;
 if(v270){
 EX_LD(v275,p2,48);
 EX_LD(v277,v275,24);
-f1605(p0,v277,ex_c_strings[890]);
+f1605(p0,v277,ex_c_strings[892]);
 return false;
 }
 v284=f2799(p6,v245);
@@ -133443,7 +133458,7 @@ EX_LD(v39,&a22,0);
 if((v39!=1)){
 EX_LD(v46,v20,48);
 EX_LD(v48,v46,24);
-f1605(p0,v48,ex_c_strings[893]);
+f1605(p0,v48,ex_c_strings[895]);
 v51=f1596();
 return v51;
 }
@@ -133458,7 +133473,7 @@ v69=r61_0;
 if(v69){
 EX_LD(v74,v20,48);
 EX_LD(v76,v74,24);
-f1605(p0,v76,ex_c_strings[893]);
+f1605(p0,v76,ex_c_strings[895]);
 v79=f1596();
 return v79;
 }
@@ -133511,7 +133526,7 @@ r167_0=v173;
 v175=r167_0;
 if(v175){
 EX_LD(v180,v148,24);
-f1605(p0,v180,ex_c_strings[894]);
+f1605(p0,v180,ex_c_strings[896]);
 v183=f1596();
 return v183;
 }
@@ -133542,7 +133557,7 @@ r217_0=v223;
 v225=r217_0;
 if(v225){
 EX_LD(v230,v198,24);
-f1605(p0,v230,ex_c_strings[894]);
+f1605(p0,v230,ex_c_strings[896]);
 v233=f1596();
 return v233;
 }
@@ -133570,7 +133585,7 @@ r254_0=(v329>v319);
 v261=r254_0;
 if(v261){
 EX_LD(v266,p2,24);
-f1605(p0,v266,ex_c_strings[895]);
+f1605(p0,v266,ex_c_strings[897]);
 v269=f1596();
 return v269;
 }
@@ -133668,7 +133683,7 @@ v54=f2974(v45);
 if(v54){
 EX_LD(v59,v34,56);
 EX_LD(v61,v59,24);
-f1605(p0,v61,ex_c_strings[896]);
+f1605(p0,v61,ex_c_strings[898]);
 v64=f1596();
 return v64;
 }
@@ -133684,7 +133699,7 @@ EX_LD(v81,&a66,0);
 if((v81<=v67)){
 EX_LD(v88,v34,48);
 EX_LD(v90,v88,24);
-f1605(p0,v90,ex_c_strings[897]);
+f1605(p0,v90,ex_c_strings[899]);
 v93=f1596();
 return v93;
 }
@@ -133705,7 +133720,7 @@ v126=f2974(v117);
 if(v126){
 EX_LD(v131,v106,48);
 EX_LD(v133,v131,24);
-f1605(p0,v133,ex_c_strings[898]);
+f1605(p0,v133,ex_c_strings[900]);
 v136=f1596();
 return v136;
 }
@@ -133726,7 +133741,7 @@ v171=f2974(v162);
 if(v171){
 EX_LD(v176,v151,48);
 EX_LD(v178,v176,24);
-f1605(p0,v178,ex_c_strings[899]);
+f1605(p0,v178,ex_c_strings[901]);
 v181=f1596();
 return v181;
 }
@@ -133794,7 +133809,7 @@ v313=r306_0;
 if(v313){
 EX_LD(v318,v260,32);
 EX_LD(v320,v318,24);
-f1605(p0,v320,ex_c_strings[900]);
+f1605(p0,v320,ex_c_strings[902]);
 v323=f1596();
 return v323;
 }
@@ -133828,7 +133843,7 @@ v365=f2974(v356);
 if(v365){
 EX_LD(v370,v197,72);
 EX_LD(v372,v370,24);
-f1605(p0,v372,ex_c_strings[901]);
+f1605(p0,v372,ex_c_strings[903]);
 v375=f1596();
 return v375;
 }
@@ -133869,14 +133884,14 @@ return v447;
 EX_LD(v452,v443,0);
 if((v452==1)){
 EX_LD(v459,v414,24);
-f1605(p0,v459,ex_c_strings[890]);
+f1605(p0,v459,ex_c_strings[892]);
 v462=f1596();
 return v462;
 }
 v465=f2974(v443);
 if(v465){
 EX_LD(v470,v414,24);
-f1605(p0,v470,ex_c_strings[902]);
+f1605(p0,v470,ex_c_strings[904]);
 v473=f1596();
 return v473;
 }
@@ -133935,7 +133950,7 @@ return v567;
 v572=f2974(v563);
 if(v572){
 EX_LD(v577,v533,24);
-f1605(p0,v577,ex_c_strings[903]);
+f1605(p0,v577,ex_c_strings[905]);
 v580=f1596();
 return v580;
 }
@@ -134012,7 +134027,7 @@ v694=f2974(v685);
 if(v694){
 EX_LD(v699,v674,48);
 EX_LD(v701,v699,24);
-f1605(p0,v701,ex_c_strings[904]);
+f1605(p0,v701,ex_c_strings[906]);
 v704=f1596();
 return v704;
 }
@@ -134094,7 +134109,7 @@ EX_LD(v67,v36,32);
 return v67;
 }
 EX_LD(v74,v20,24);
-f1607(p0,v25,ex_c_strings[871],v74);
+f1607(p0,v25,ex_c_strings[873],v74);
 v76=f1596();
 return v76;
 }
@@ -134152,7 +134167,7 @@ if((v180!=(void*)(uintptr_t)0ULL)){
 EX_LD(v188,v180,16);
 if((v188==(u8)0U)){
 EX_LD(v197,v20,24);
-f1607(p0,v25,ex_c_strings[871],v197);
+f1607(p0,v25,ex_c_strings[873],v197);
 v199=f1596();
 return v199;
 }
@@ -134183,7 +134198,7 @@ v242=f1684(p0,p1,v25,ex_c_strings[63],v240,v241);
 v243=!v242;
 if(v243){
 EX_LD(v250,v20,24);
-f1607(p0,v25,ex_c_strings[866],v250);
+f1607(p0,v25,ex_c_strings[868],v250);
 }
 v253=f1596();
 return v253;
@@ -134215,7 +134230,7 @@ v412=r267_0;
 EX_LD(v297,v257,0);
 if((v297!=2)){
 EX_LD(v306,v20,24);
-f1607(p0,v25,ex_c_strings[871],v306);
+f1607(p0,v25,ex_c_strings[873],v306);
 v308=f1596();
 return v308;
 }
@@ -134230,7 +134245,7 @@ v327=f1351(v326);
 v328=!v327;
 if(v328){
 EX_LD(v335,v20,24);
-f1607(p0,v25,ex_c_strings[905],v335);
+f1607(p0,v25,ex_c_strings[907],v335);
 v337=f1596();
 return v337;
 }
@@ -134472,7 +134487,7 @@ v217=f1351(v216);
 v218=!v217;
 if(v218){
 EX_LD(v223,p2,24);
-f1605(p0,v223,ex_c_strings[906]);
+f1605(p0,v223,ex_c_strings[908]);
 v226=f1596();
 return v226;
 }
@@ -134508,7 +134523,7 @@ v288=f1598(v287);
 return v288;
 }
 EX_LD(v293,p2,24);
-f1605(p0,v293,ex_c_strings[907]);
+f1605(p0,v293,ex_c_strings[909]);
 v296=f1596();
 return v296;
 }
@@ -134542,7 +134557,7 @@ EX_LD(v359,&a342,0);
 if((v359!=1)){
 EX_LD(v366,v340,48);
 EX_LD(v368,v366,24);
-f1605(p0,v368,ex_c_strings[908]);
+f1605(p0,v368,ex_c_strings[910]);
 v371=f1596();
 return v371;
 }
@@ -134622,7 +134637,7 @@ v524=f799(p2);
 EX_LD(v528,v524,98);
 if(v528){
 EX_LD(v533,p2,24);
-f1605(p0,v533,ex_c_strings[909]);
+f1605(p0,v533,ex_c_strings[911]);
 v536=f1596();
 return v536;
 }
@@ -134634,7 +134649,7 @@ return v548;
 v551=f2978(v524);
 if(v551){
 EX_LD(v556,p2,24);
-f1605(p0,v556,ex_c_strings[910]);
+f1605(p0,v556,ex_c_strings[912]);
 v559=f1596();
 return v559;
 }
@@ -134661,13 +134676,13 @@ return v592;
 }
 if((v41==25)){
 EX_LD(v600,p2,24);
-f1605(p0,v600,ex_c_strings[911]);
+f1605(p0,v600,ex_c_strings[913]);
 v603=f1596();
 return v603;
 }
 if((v41==26)){
 EX_LD(v611,p2,24);
-f1605(p0,v611,ex_c_strings[912]);
+f1605(p0,v611,ex_c_strings[914]);
 v614=f1596();
 return v614;
 }
@@ -134772,7 +134787,7 @@ v774=r765_0;
 if(v774){
 EX_LD(v779,v743,48);
 EX_LD(v781,v779,24);
-f1605(p0,v781,ex_c_strings[913]);
+f1605(p0,v781,ex_c_strings[915]);
 v784=f1596();
 return v784;
 }
@@ -134810,7 +134825,7 @@ v841=r830_0;
 if(v841){
 EX_LD(v846,v811,48);
 EX_LD(v848,v846,24);
-f1605(p0,v848,ex_c_strings[914]);
+f1605(p0,v848,ex_c_strings[916]);
 v851=f1596();
 return v851;
 }
@@ -134853,7 +134868,7 @@ v934=f3173(p0,p1,p2,p3,p4,p5);
 return v934;
 }
 EX_LD(v939,p2,24);
-f1605(p0,v939,ex_c_strings[915]);
+f1605(p0,v939,ex_c_strings[917]);
 v942=f1596();
 return v942;
 }
@@ -134917,7 +134932,7 @@ EXI void* f3179(void* p0){
 void *v6;
 EX_LD(v6,p0,16);
 if((v6==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[916]);
+ex_c_panic(ex_c_strings[918]);
 ex_c_trap("unreachable");
 }
 return v6;
@@ -134991,7 +135006,7 @@ v13=(u32)(v12+1U);
 EX_ST(p0,320,v13);
 EX_LD(v17,p0,320);
 if((v17>1000000U)){
-f3113(p0,p1,ex_c_strings[917]);
+f3113(p0,p1,ex_c_strings[919]);
 return v26;
 }
 EX_LD(v31,p0,288);
@@ -135210,7 +135225,7 @@ void *v15,*v31,*v33,*v60,*v68,*v92,*v118,*v135,*v146,*v151,*v154,*v155,*v157,*v1
 EX_LD(v15,p2,224);
 if((v15==(void*)(uintptr_t)0ULL)){
 EX_LD(v22,p2,8);
-v24=f3182(p0,v22,ex_c_strings[918]);
+v24=f3182(p0,v22,ex_c_strings[920]);
 return v24;
 }
 EX_LD(v31,p2,112);
@@ -135233,7 +135248,7 @@ v55=r38_0;
 if(v55){
 EX_LD(v60,p2,112);
 EX_LD(v62,v60,24);
-v64=f3182(p0,v62,ex_c_strings[919]);
+v64=f3182(p0,v62,ex_c_strings[921]);
 return v64;
 }
 v68=f1673(v33);
@@ -135283,7 +135298,7 @@ v141=!v206;
 if(v141){
 EX_LD(v146,p2,128);
 EX_LD(v148,v146,8);
-v151=f3244(p0,v148,ex_c_strings[920],v68);
+v151=f3244(p0,v148,ex_c_strings[922],v68);
 v152=f1596();
 return v152;
 }
@@ -135343,7 +135358,7 @@ void *v15,*v33,*v46,*v62,*v76,*v93,*v94,*v96;
 EX_LD(v15,p2,232);
 if((v15==(void*)(uintptr_t)0ULL)){
 EX_LD(v22,p2,8);
-v24=f3182(p0,v22,ex_c_strings[918]);
+v24=f3182(p0,v22,ex_c_strings[920]);
 return v24;
 }
 EX_LD(v33,p2,128);
@@ -135491,7 +135506,7 @@ v222=r77_0;
 v92=!v222;
 if(v92){
 EX_LD(v97,p2,8);
-v99=f3182(p0,v97,ex_c_strings[921]);
+v99=f3182(p0,v97,ex_c_strings[923]);
 return v99;
 }
 EX_LD(v102,&a37,0);
@@ -135864,7 +135879,7 @@ goto L_end_36;
 case 35:
 {
 if((v33==v65)){
-f1605(p0,p1,ex_c_strings[881]);
+f1605(p0,p1,ex_c_strings[883]);
 return false;
 }
 EX_LD(v75,&a25,0);
@@ -135912,7 +135927,7 @@ goto L_end_114;
 if((p2<112)){
 if((p2==35)){
 if((v108==v150)){
-f1605(p0,p1,ex_c_strings[881]);
+f1605(p0,p1,ex_c_strings[883]);
 return false;
 }
 if(v98){
@@ -136022,7 +136037,7 @@ v45=!v44;
 if(v45){
 EX_LD(v50,p2,32);
 EX_LD(v52,v50,24);
-v54=f3182(p0,v52,ex_c_strings[922]);
+v54=f3182(p0,v52,ex_c_strings[924]);
 return v54;
 }
 EX_LD(v58,&a37,8);
@@ -136044,7 +136059,7 @@ v86=r77_0;
 if(v86){
 EX_LD(v91,p2,32);
 EX_LD(v93,v91,24);
-v96=f3244(p0,v93,ex_c_strings[923],v58);
+v96=f3244(p0,v93,ex_c_strings[925],v58);
 v97=f1596();
 return v97;
 }
@@ -136070,7 +136085,7 @@ v124=!v123;
 if(v124){
 EX_LD(v129,p2,32);
 EX_LD(v131,v129,24);
-v134=f3244(p0,v131,ex_c_strings[923],v58);
+v134=f3244(p0,v131,ex_c_strings[925],v58);
 v135=f1596();
 return v135;
 }
@@ -136108,7 +136123,7 @@ r169_0=v175;
 }
 v177=r169_0;
 if(v177){
-v182=f3182(p0,v15,ex_c_strings[924]);
+v182=f3182(p0,v15,ex_c_strings[926]);
 return v182;
 }
 EX_LD(v186,p2,48);
@@ -136131,7 +136146,7 @@ r203_0=v209;
 }
 v211=r203_0;
 if(v211){
-v216=f3182(p0,v15,ex_c_strings[925]);
+v216=f3182(p0,v15,ex_c_strings[927]);
 return v216;
 }
 v220=f2976(v58);
@@ -136230,7 +136245,7 @@ v46=r37_0;
 if(v46){
 EX_LD(v51,p2,40);
 EX_LD(v53,v51,24);
-v55=f3182(p0,v53,ex_c_strings[926]);
+v55=f3182(p0,v53,ex_c_strings[928]);
 return v55;
 }
 EX_LD(v59,&a12,8);
@@ -136276,7 +136291,7 @@ if(v132){
 EX_LD(v137,p2,40);
 EX_LD(v139,v137,24);
 EX_LD(v142,&a12,8);
-v143=f3244(p0,v139,ex_c_strings[927],v142);
+v143=f3244(p0,v139,ex_c_strings[929],v142);
 v144=f1596();
 return v144;
 }
@@ -136358,7 +136373,7 @@ v165=r55_0;
 v74=!v165;
 if(v74){
 EX_LD(v79,v35,24);
-v81=f3182(p0,v79,ex_c_strings[928]);
+v81=f3182(p0,v79,ex_c_strings[930]);
 return v81;
 }
 EX_LD(v84,&a37,8);
@@ -136393,7 +136408,7 @@ EX_ST(p0,297,v62);
 EX_LD(v124,p2,24);
 v125=f1603(p0,v124);
 if(v125){
-f1600(p0,ex_c_strings[929]);
+f1600(p0,ex_c_strings[931]);
 EX_LD(v134,&a12,24);
 v176=0;
 for(;;){
@@ -136534,7 +136549,7 @@ v106=f3199(p0,p1,v104,p3);
 return v106;
 }
 EX_LD(v111,p2,8);
-v113=ex_c_strings[930];
+v113=ex_c_strings[932];
 EX_ST(&a114,0,v395);
 EX_ST(&a114,4,v113);
 EX_LD(v118,&a114,0);
@@ -136550,7 +136565,7 @@ v131=f876(p2);
 EX_LD(v133,v131,32);
 if((v133==(void*)(uintptr_t)0ULL)){
 EX_LD(v140,p2,8);
-v142=f3182(p0,v140,ex_c_strings[867]);
+v142=f3182(p0,v140,ex_c_strings[869]);
 return v142;
 }
 v150=f3183(p0,p1,v133,p3);
@@ -136655,7 +136670,7 @@ if(v327){
 EX_LD(v332,v284,32);
 EX_LD(v334,v332,24);
 EX_LD(v337,&a301,8);
-v338=f3244(p0,v334,ex_c_strings[931],v337);
+v338=f3244(p0,v334,ex_c_strings[933],v337);
 v339=f1596();
 return v339;
 }
@@ -136697,7 +136712,7 @@ return v384;
 }
 }
 EX_LD(v391,p2,8);
-v393=ex_c_strings[930];
+v393=ex_c_strings[932];
 EX_ST(&a394,0,v395);
 EX_ST(&a394,4,v393);
 EX_LD(v398,&a394,0);
@@ -136816,7 +136831,7 @@ v124=r116_0;
 if(v124){
 EX_LD(v129,v62,32);
 EX_LD(v131,v129,24);
-f1605(p0,v131,ex_c_strings[932]);
+f1605(p0,v131,ex_c_strings[934]);
 memset(&v134,0,sizeof(v134));
 return v134;
 }
@@ -136863,7 +136878,7 @@ v189=r182_0;
 if(v189){
 EX_LD(v194,v62,32);
 EX_LD(v196,v194,24);
-f1605(p0,v196,ex_c_strings[900]);
+f1605(p0,v196,ex_c_strings[902]);
 memset(&v199,0,sizeof(v199));
 return v199;
 }
@@ -136882,7 +136897,7 @@ v216=r206_0;
 if(v216){
 EX_LD(v221,v62,32);
 EX_LD(v223,v221,24);
-v225=ex_c_strings[933];
+v225=ex_c_strings[935];
 EX_ST(&a226,0,v227);
 EX_ST(&a226,4,v225);
 EX_LD(v230,&a226,0);
@@ -136892,7 +136907,7 @@ EX_ST(&a235,0,v236);
 EX_ST(&a235,4,v234);
 EX_LD(v239,&a235,0);
 EX_ST(&a224,20,v239);
-v241=ex_c_strings[934];
+v241=ex_c_strings[936];
 EX_ST(&a242,0,v227);
 EX_ST(&a242,4,v241);
 EX_LD(v246,&a242,0);
@@ -136948,7 +136963,7 @@ v314=r306_0;
 if(v314){
 EX_LD(v319,p2,72);
 EX_LD(v321,v319,24);
-v323=ex_c_strings[933];
+v323=ex_c_strings[935];
 EX_ST(&a324,0,v227);
 EX_ST(&a324,4,v323);
 EX_LD(v328,&a324,0);
@@ -136957,7 +136972,7 @@ EX_ST(&a331,0,v236);
 EX_ST(&a331,4,v285);
 EX_LD(v335,&a331,0);
 EX_ST(&a322,20,v335);
-v337=ex_c_strings[935];
+v337=ex_c_strings[937];
 EX_ST(&a338,0,v227);
 EX_ST(&a338,4,v337);
 EX_LD(v342,&a338,0);
@@ -137041,9 +137056,9 @@ v34=r21_0;
 if(v34){
 EX_LD(v39,p2,24);
 if(p4){
-r41_0=ex_c_strings[936];
+r41_0=ex_c_strings[938];
 }else{
-r41_0=ex_c_strings[937];
+r41_0=ex_c_strings[939];
 }
 v46=r41_0;
 f1605(p0,v39,v46);
@@ -137068,7 +137083,7 @@ v83=r68_0;
 v86=!v83;
 if(v86){
 EX_LD(v91,p2,24);
-v93=ex_c_strings[938];
+v93=ex_c_strings[940];
 EX_ST(&a94,0,v61);
 EX_ST(&a94,4,v93);
 EX_LD(v98,&a94,0);
@@ -137078,9 +137093,9 @@ EX_ST(&a101,4,v64);
 EX_LD(v105,&a101,0);
 EX_ST(&a92,20,v105);
 if(p4){
-r108_0=ex_c_strings[939];
+r108_0=ex_c_strings[941];
 }else{
-r108_0=ex_c_strings[940];
+r108_0=ex_c_strings[942];
 }
 v113=r108_0;
 EX_ST(&a114,0,v61);
@@ -137216,7 +137231,7 @@ v137=!v136;
 if(v137){
 return v22;
 }
-v144=f1652(p0,v90,ex_c_strings[941]);
+v144=f1652(p0,v90,ex_c_strings[943]);
 v145=!v144;
 if(v145){
 return false;
@@ -137312,7 +137327,7 @@ r77_0=v83;
 v85=r77_0;
 if(v85){
 EX_LD(v90,p3,24);
-v92=ex_c_strings[942];
+v92=ex_c_strings[944];
 EX_ST(&a93,0,v66);
 EX_ST(&a93,4,v92);
 EX_LD(v97,&a93,0);
@@ -137322,7 +137337,7 @@ EX_ST(&a102,0,v66);
 EX_ST(&a102,4,v101);
 EX_LD(v106,&a102,0);
 EX_ST(&a91,20,v106);
-v108=ex_c_strings[943];
+v108=ex_c_strings[945];
 EX_ST(&a109,0,v66);
 EX_ST(&a109,4,v108);
 EX_LD(v113,&a109,0);
@@ -137331,7 +137346,7 @@ EX_ST(&a116,0,v117);
 EX_ST(&a116,4,v61);
 EX_LD(v120,&a116,0);
 EX_ST(&a91,60,v120);
-v122=ex_c_strings[944];
+v122=ex_c_strings[946];
 EX_ST(&a123,0,v66);
 EX_ST(&a123,4,v122);
 EX_LD(v127,&a123,0);
@@ -137412,7 +137427,7 @@ r254_0=false;
 }
 v261=r254_0;
 if(v261){
-v266=f1652(p0,v192,ex_c_strings[941]);
+v266=f1652(p0,v192,ex_c_strings[943]);
 v267=!v266;
 r262_0=v267;
 }else{
@@ -137441,7 +137456,7 @@ r287_0=(v291==v66);
 v295=r287_0;
 if(v295){
 EX_LD(v300,v192,24);
-v302=ex_c_strings[945];
+v302=ex_c_strings[947];
 EX_ST(&a303,0,v66);
 EX_ST(&a303,4,v302);
 EX_LD(v307,&a303,0);
@@ -137451,7 +137466,7 @@ EX_ST(&a312,0,v357);
 EX_ST(&a312,4,v311);
 EX_LD(v316,&a312,0);
 EX_ST(&a301,20,v316);
-v318=ex_c_strings[946];
+v318=ex_c_strings[948];
 EX_ST(&a319,0,v66);
 EX_ST(&a319,4,v318);
 EX_LD(v323,&a319,0);
@@ -137531,7 +137546,7 @@ ex_t117 a63;
 ex_t117 v67;
 ex_s v70;
 i32 v20,v27,v54,v55;
-v18=ex_c_strings[947];
+v18=ex_c_strings[949];
 v20=0;
 EX_ST(&a19,0,v20);
 EX_ST(&a19,4,v18);
@@ -137542,7 +137557,7 @@ EX_ST(&a26,0,v27);
 EX_ST(&a26,4,p2);
 EX_LD(v30,&a26,0);
 EX_ST(&a17,20,v30);
-v32=ex_c_strings[948];
+v32=ex_c_strings[950];
 EX_ST(&a33,0,v20);
 EX_ST(&a33,4,v32);
 EX_LD(v37,&a33,0);
@@ -137551,7 +137566,7 @@ EX_ST(&a40,0,v27);
 EX_ST(&a40,4,p3);
 EX_LD(v44,&a40,0);
 EX_ST(&a17,60,v44);
-v46=ex_c_strings[949];
+v46=ex_c_strings[951];
 EX_ST(&a47,0,v20);
 EX_ST(&a47,4,v46);
 EX_LD(v51,&a47,0);
@@ -137562,7 +137577,7 @@ EX_ST(&a56,0,v54);
 EX_ST(&a56,4,v55);
 EX_LD(v60,&a56,0);
 EX_ST(&a17,100,v60);
-v62=ex_c_strings[950];
+v62=ex_c_strings[952];
 EX_ST(&a63,0,v20);
 EX_ST(&a63,4,v62);
 EX_LD(v67,&a63,0);
@@ -138169,7 +138184,7 @@ return false;
 v61=f2974(v52);
 if(v61){
 EX_LD(v66,v38,24);
-f1605(p0,v66,ex_c_strings[951]);
+f1605(p0,v66,ex_c_strings[953]);
 return false;
 }
 EX_LD(v73,p3,88);
@@ -138183,7 +138198,7 @@ r74_0=false;
 v81=r74_0;
 if(v81){
 EX_LD(v86,v38,24);
-v88=ex_c_strings[952];
+v88=ex_c_strings[954];
 EX_ST(&a89,0,v90);
 EX_ST(&a89,4,v88);
 EX_LD(v93,&a89,0);
@@ -138193,7 +138208,7 @@ EX_ST(&a97,0,v90);
 EX_ST(&a97,4,v96);
 EX_LD(v101,&a97,0);
 EX_ST(&a87,20,v101);
-v103=ex_c_strings[953];
+v103=ex_c_strings[955];
 EX_ST(&a104,0,v90);
 EX_ST(&a104,4,v103);
 EX_LD(v108,&a104,0);
@@ -138248,10 +138263,10 @@ if(v182){
 if((p2!=(void*)(uintptr_t)0ULL)){
 EX_LD(v193,p2,24);
 EX_LD(v197,p2,8);
-f1607(p0,v193,ex_c_strings[954],v197);
+f1607(p0,v193,ex_c_strings[956],v197);
 }else{
 EX_LD(v203,p3,24);
-f1605(p0,v203,ex_c_strings[955]);
+f1605(p0,v203,ex_c_strings[957]);
 }
 return false;
 }
@@ -138311,7 +138326,7 @@ v309=f1623(v299,v291);
 v310=!v309;
 if(v310){
 EX_LD(v315,v279,24);
-v317=ex_c_strings[956];
+v317=ex_c_strings[958];
 EX_ST(&a318,0,v90);
 EX_ST(&a318,4,v317);
 EX_LD(v322,&a318,0);
@@ -138321,7 +138336,7 @@ EX_ST(&a326,0,v90);
 EX_ST(&a326,4,v325);
 EX_LD(v330,&a326,0);
 EX_ST(&a316,20,v330);
-v332=ex_c_strings[957];
+v332=ex_c_strings[959];
 EX_ST(&a333,0,v90);
 EX_ST(&a333,4,v332);
 EX_LD(v337,&a333,0);
@@ -138330,7 +138345,7 @@ EX_ST(&a340,0,v341);
 EX_ST(&a340,4,v299);
 EX_LD(v344,&a340,0);
 EX_ST(&a316,60,v344);
-v346=ex_c_strings[948];
+v346=ex_c_strings[950];
 EX_ST(&a347,0,v90);
 EX_ST(&a347,4,v346);
 EX_LD(v351,&a347,0);
@@ -138988,7 +139003,7 @@ f1585(p0,((u8*)v56+64));
 EX_LD(v72,v56,56);
 if(v72){
 EX_LD(v77,p2,24);
-v79=ex_c_strings[958];
+v79=ex_c_strings[960];
 EX_ST(&a80,0,v81);
 EX_ST(&a80,4,v79);
 EX_LD(v84,&a80,0);
@@ -138998,7 +139013,7 @@ EX_ST(&a89,0,v81);
 EX_ST(&a89,4,v88);
 EX_LD(v93,&a89,0);
 EX_ST(&a78,20,v93);
-v95=ex_c_strings[959];
+v95=ex_c_strings[961];
 EX_ST(&a96,0,v81);
 EX_ST(&a96,4,v95);
 EX_LD(v100,&a96,0);
@@ -139134,7 +139149,7 @@ EX_LD(v372,p0,296);
 v373=!v372;
 if(v373){
 EX_LD(v378,v293,24);
-f1605(p0,v378,ex_c_strings[960]);
+f1605(p0,v378,ex_c_strings[962]);
 }
 EX_ST(v193,56,v323);
 EX_LD(v388,p0,360);
@@ -139268,7 +139283,7 @@ if(v80){
 EX_LD(v82,v1,0);
 EX_LD(v85,p3,24);
 EX_LD(v89,p5,24);
-f1607(v82,v85,ex_c_strings[961],v89);
+f1607(v82,v85,ex_c_strings[963],v89);
 memset(&v91,0,sizeof(v91));
 return v91;
 }
@@ -139370,7 +139385,7 @@ v239=!v238;
 if(v239){
 EX_LD(v241,v1,0);
 EX_LD(v244,v195,24);
-v246=ex_c_strings[962];
+v246=ex_c_strings[964];
 EX_ST(&a247,0,v56);
 EX_ST(&a247,4,v246);
 EX_LD(v251,&a247,0);
@@ -139379,7 +139394,7 @@ EX_ST(&a254,0,v255);
 EX_ST(&a254,4,v495);
 EX_LD(v258,&a254,0);
 EX_ST(&a245,20,v258);
-v260=ex_c_strings[940];
+v260=ex_c_strings[942];
 EX_ST(&a261,0,v56);
 EX_ST(&a261,4,v260);
 EX_LD(v265,&a261,0);
@@ -139404,7 +139419,7 @@ v286=!v285;
 if(v286){
 EX_LD(v288,v1,0);
 EX_LD(v291,v195,24);
-f1605(v288,v291,ex_c_strings[963]);
+f1605(v288,v291,ex_c_strings[965]);
 memset(&v294,0,sizeof(v294));
 return v294;
 }
@@ -139428,7 +139443,7 @@ v332=r324_0;
 if(v332){
 EX_LD(v334,v1,0);
 EX_LD(v337,v195,24);
-v339=ex_c_strings[945];
+v339=ex_c_strings[947];
 EX_ST(&a340,0,v56);
 EX_ST(&a340,4,v339);
 EX_LD(v344,&a340,0);
@@ -139438,7 +139453,7 @@ EX_ST(&a349,0,v457);
 EX_ST(&a349,4,v348);
 EX_LD(v353,&a349,0);
 EX_ST(&a338,20,v353);
-v355=ex_c_strings[946];
+v355=ex_c_strings[948];
 EX_ST(&a356,0,v56);
 EX_ST(&a356,4,v355);
 EX_LD(v360,&a356,0);
@@ -139485,7 +139500,7 @@ v411=!v410;
 if(v411){
 EX_LD(v413,v1,0);
 EX_LD(v416,v195,24);
-v418=ex_c_strings[964];
+v418=ex_c_strings[966];
 EX_ST(&a419,0,v56);
 EX_ST(&a419,4,v418);
 EX_LD(v423,&a419,0);
@@ -139495,7 +139510,7 @@ EX_ST(&a428,0,v457);
 EX_ST(&a428,4,v427);
 EX_LD(v432,&a428,0);
 EX_ST(&a417,20,v432);
-v434=ex_c_strings[860];
+v434=ex_c_strings[862];
 EX_ST(&a435,0,v56);
 EX_ST(&a435,4,v434);
 EX_LD(v439,&a435,0);
@@ -139574,7 +139589,7 @@ r54_0=v224;
 v225=r54_0;
 if(v225){
 EX_LD(v83,p2,24);
-f1605(p0,v83,ex_c_strings[965]);
+f1605(p0,v83,ex_c_strings[967]);
 return false;
 }
 EX_LD(v97,v28,24);
@@ -139613,7 +139628,7 @@ v233=r98_0;
 v128=!v233;
 if(v128){
 EX_LD(v133,p2,24);
-f1605(p0,v133,ex_c_strings[966]);
+f1605(p0,v133,ex_c_strings[968]);
 return false;
 }
 EX_LD(v144,v28,24);
@@ -139629,14 +139644,14 @@ EX_LD(v160,v156,16);
 EX_LD(v161,v160,0);
 if((v161==28)){
 EX_LD(v168,p2,24);
-f1605(p0,v168,ex_c_strings[967]);
+f1605(p0,v168,ex_c_strings[969]);
 return false;
 }
 EX_LD(v175,v156,16);
 EX_LD(v176,v175,0);
 if((v176==21)){
 EX_LD(v183,p2,24);
-f1605(p0,v183,ex_c_strings[968]);
+f1605(p0,v183,ex_c_strings[970]);
 return false;
 }
 }
@@ -139868,7 +139883,7 @@ r114_0=false;
 v124=r114_0;
 if(v124){
 EX_LD(v128,v82,0);
-f1605(p0,v128,ex_c_strings[969]);
+f1605(p0,v128,ex_c_strings[971]);
 return false;
 }
 v137=f1594();
@@ -139880,7 +139895,7 @@ EX_ST(&a133,0,v141);
 EX_LD(v143,&a133,0);
 if((v143!=1)){
 EX_LD(v149,v82,0);
-f1605(p0,v149,ex_c_strings[970]);
+f1605(p0,v149,ex_c_strings[972]);
 return false;
 }
 EX_LD(v156,&a133,8);
@@ -139947,7 +139962,7 @@ v241=r235_0;
 v244=!v413;
 if(v244){
 EX_LD(v248,v82,0);
-v250=ex_c_strings[971];
+v250=ex_c_strings[973];
 EX_ST(&a251,0,v277);
 EX_ST(&a251,4,v250);
 EX_LD(v255,&a251,0);
@@ -139984,7 +139999,7 @@ r316_0=(v416==v56);
 v325=r316_0;
 if(v325){
 EX_LD(v331,v82,0);
-v333=ex_c_strings[972];
+v333=ex_c_strings[974];
 EX_ST(&a334,0,v277);
 EX_ST(&a334,4,v333);
 EX_LD(v338,&a334,0);
@@ -140070,7 +140085,7 @@ v73=f2964(v64);
 v74=!v73;
 if(v74){
 EX_LD(v79,v52,24);
-v81=ex_c_strings[973];
+v81=ex_c_strings[975];
 EX_ST(&a82,0,v83);
 EX_ST(&a82,4,v81);
 EX_LD(v86,&a82,0);
@@ -140121,7 +140136,7 @@ EX_ST(&a28,0,v29);
 EX_ST(&a28,4,p3);
 EX_LD(v32,&a28,0);
 EX_ST(&a19,20,v32);
-v34=ex_c_strings[974];
+v34=ex_c_strings[976];
 EX_ST(&a35,0,v22);
 EX_ST(&a35,4,v34);
 EX_LD(v39,&a35,0);
@@ -140130,7 +140145,7 @@ EX_ST(&a42,0,v29);
 EX_ST(&a42,4,p4);
 EX_LD(v46,&a42,0);
 EX_ST(&a19,60,v46);
-v48=ex_c_strings[975];
+v48=ex_c_strings[977];
 EX_ST(&a49,0,v22);
 EX_ST(&a49,4,v48);
 EX_LD(v53,&a49,0);
@@ -140223,7 +140238,7 @@ EX_LD(v93,&a77,0);
 if((v93==4)){
 if(v53){
 EX_LD(v105,p2,24);
-f1605(p0,v105,ex_c_strings[976]);
+f1605(p0,v105,ex_c_strings[978]);
 return v32;
 }
 EX_LD(v111,&a77,0);
@@ -140244,7 +140259,7 @@ EX_LD(v137,p2,8);
 v138=ex_c_slice_eq(v134,v137,1U,4U);
 if(v138){
 EX_LD(v143,p2,24);
-f1607(p0,v143,ex_c_strings[286],v137);
+f1607(p0,v143,ex_c_strings[288],v137);
 return v32;
 }
 }
@@ -140302,7 +140317,7 @@ EX_ST(&a77,0,v236);
 EX_LD(v238,&a77,0);
 v239=f1599(v238);
 if(v239){
-f3232(p0,p2,ex_c_strings[977],v231,v339);
+f3232(p0,p2,ex_c_strings[979],v231,v339);
 return v32;
 }
 }else{
@@ -140311,7 +140326,7 @@ v253=f1623(v251,v339);
 v254=!v253;
 if(v254){
 EX_LD(v260,&a77,8);
-f3232(p0,p2,ex_c_strings[977],v260,v339);
+f3232(p0,p2,ex_c_strings[979],v260,v339);
 return v32;
 }
 }
@@ -140420,14 +140435,14 @@ EX_LD(v93,v89,24);
 if(v93){
 EX_LD(v98,v89,32);
 EX_LD(v100,v98,24);
-f1605(p0,v100,ex_c_strings[978]);
+f1605(p0,v100,ex_c_strings[980]);
 return v175;
 }
 EX_LD(v107,v89,25);
 if(v107){
 EX_LD(v112,v89,32);
 EX_LD(v114,v112,24);
-f1605(p0,v114,ex_c_strings[979]);
+f1605(p0,v114,ex_c_strings[981]);
 return v175;
 }
 EX_LD(v124,v89,32);
@@ -140442,7 +140457,7 @@ v138=!v137;
 if(v138){
 EX_LD(v143,v89,32);
 EX_LD(v145,v143,24);
-v147=ex_c_strings[980];
+v147=ex_c_strings[982];
 EX_ST(&a148,0,v72);
 EX_ST(&a148,4,v147);
 EX_LD(v152,&a148,0);
@@ -140491,7 +140506,7 @@ v213=r205_0;
 if(v213){
 EX_LD(v218,v63,72);
 EX_LD(v220,v218,24);
-v222=ex_c_strings[981];
+v222=ex_c_strings[983];
 EX_ST(&a223,0,v72);
 EX_ST(&a223,4,v222);
 EX_LD(v227,&a223,0);
@@ -140591,7 +140606,7 @@ EX_LD(v30,&a27,0);
 f1588(v18,v30);
 EX_LD(v33,v15,0);
 if((v33==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[982]);
+ex_c_panic(ex_c_strings[984]);
 ex_c_trap("unreachable");
 }
 return v33;
@@ -140729,19 +140744,19 @@ if(v150){
 EX_LD(v152,v128,0);
 EX_LD(v153,v152,0);
 {
-v156=ex_c_slice_eq(v153,ex_c_strings[983],1U,4U);
+v156=ex_c_slice_eq(v153,ex_c_strings[985],1U,4U);
 if(v156){
 EX_LD(v160,v146,104);
 r154_0=v160;
 goto L_end_154;
 }
-v164=ex_c_slice_eq(v153,ex_c_strings[984],1U,4U);
+v164=ex_c_slice_eq(v153,ex_c_strings[986],1U,4U);
 if(v164){
 EX_LD(v168,v146,112);
 r154_0=v168;
 goto L_end_154;
 }
-v172=ex_c_slice_eq(v153,ex_c_strings[985],1U,4U);
+v172=ex_c_slice_eq(v153,ex_c_strings[987],1U,4U);
 if(v172){
 EX_LD(v176,v146,120);
 r154_0=v176;
@@ -141131,7 +141146,7 @@ v43=f1659(p0,v300);
 v44=!v43;
 if(v44){
 EX_LD(v49,p2,24);
-v51=ex_c_strings[933];
+v51=ex_c_strings[935];
 EX_ST(&a52,0,v53);
 EX_ST(&a52,4,v51);
 EX_LD(v56,&a52,0);
@@ -141140,7 +141155,7 @@ EX_ST(&a59,0,v60);
 EX_ST(&a59,4,v300);
 EX_LD(v63,&a59,0);
 EX_ST(&a50,20,v63);
-v65=ex_c_strings[986];
+v65=ex_c_strings[988];
 EX_ST(&a66,0,v53);
 EX_ST(&a66,4,v65);
 EX_LD(v70,&a66,0);
@@ -141161,7 +141176,7 @@ v94=r86_0;
 if(v94){
 EX_LD(v99,p2,24);
 EX_LD(v103,p2,8);
-f1607(p0,v99,ex_c_strings[987],v103);
+f1607(p0,v99,ex_c_strings[989],v103);
 return false;
 }
 EX_LD(v108,v80,0);
@@ -141169,14 +141184,14 @@ if((v108==25)){
 if((v300==(void*)(uintptr_t)0ULL)){
 EX_LD(v120,p2,24);
 EX_LD(v124,p2,8);
-f1607(p0,v120,ex_c_strings[988],v124);
+f1607(p0,v120,ex_c_strings[990],v124);
 return false;
 }
 EX_LD(v129,p2,0);
 if((v129==1)){
 EX_LD(v136,p2,24);
 EX_LD(v140,p2,8);
-f1607(p0,v136,ex_c_strings[989],v140);
+f1607(p0,v136,ex_c_strings[991],v140);
 return false;
 }
 }
@@ -141207,7 +141222,7 @@ v182=f3139(p0,p1,v179,v80,v300);
 if((v182==(void*)(uintptr_t)0ULL)){
 return false;
 }
-v193=f1652(p0,v80,ex_c_strings[990]);
+v193=f1652(p0,v80,ex_c_strings[992]);
 v194=!v193;
 if(v194){
 return false;
@@ -141215,14 +141230,14 @@ return false;
 v200=f1650(v300,17);
 if(v200){
 EX_LD(v205,p2,24);
-f1605(p0,v205,ex_c_strings[991]);
+f1605(p0,v205,ex_c_strings[993]);
 return false;
 }
 if(v37){
 v221=f3240(p0,p1,v80,v182,v300);
 v222=!v221;
 if(v222){
-f3232(p0,p2,ex_c_strings[992],v182,v300);
+f3232(p0,p2,ex_c_strings[994],v182,v300);
 return false;
 }
 }
@@ -141325,7 +141340,7 @@ EX_ST(&a16,0,v17);
 EX_ST(&a16,4,p2);
 EX_LD(v20,&a16,0);
 EX_ST(&a14,0,v20);
-v22=ex_c_strings[993];
+v22=ex_c_strings[995];
 EX_ST(&a23,0,v17);
 EX_ST(&a23,4,v22);
 EX_LD(v27,&a23,0);
@@ -141472,7 +141487,7 @@ EX_LD(v153,v517,0);
 if((v153!=23)){
 EX_LD(v157,v1,0);
 EX_LD(v160,p3,24);
-v162=f3245(v157,v160,ex_c_strings[994]);
+v162=f3245(v157,v160,ex_c_strings[996]);
 return v162;
 }
 EX_LD(v166,v4,0);
@@ -141490,7 +141505,7 @@ EX_LD(v185,v517,0);
 if((v185!=23)){
 EX_LD(v189,v1,0);
 EX_LD(v192,p3,24);
-v194=f3245(v189,v192,ex_c_strings[995]);
+v194=f3245(v189,v192,ex_c_strings[997]);
 return v194;
 }
 EX_LD(v198,v1,0);
@@ -141503,7 +141518,7 @@ EX_LD(v208,v517,0);
 if((v208!=22)){
 EX_LD(v212,v1,0);
 EX_LD(v215,p3,24);
-v217=f3245(v212,v215,ex_c_strings[996]);
+v217=f3245(v212,v215,ex_c_strings[998]);
 return v217;
 }
 EX_LD(v221,v1,0);
@@ -141517,14 +141532,14 @@ EX_LD(v232,v517,0);
 if((v232!=21)){
 EX_LD(v236,v1,0);
 EX_LD(v239,p3,24);
-v241=f3245(v236,v239,ex_c_strings[997]);
+v241=f3245(v236,v239,ex_c_strings[999]);
 return v241;
 }
 EX_LD(v244,v4,0);
 EX_LD(v246,v244,48);
 EX_LD(v248,v1,0);
 EX_LD(v250,v248,232);
-v253=f1610(v246,ex_c_strings[115],v250,ex_c_strings[781],v517);
+v253=f1610(v246,ex_c_strings[115],v250,ex_c_strings[783],v517);
 EX_LD(v257,v1,0);
 v260=f1642(v257,v253,false);
 EX_ST(p3,8,v260);
@@ -141535,7 +141550,7 @@ EX_LD(v268,v517,0);
 if((v268!=27)){
 EX_LD(v272,v1,0);
 EX_LD(v275,p3,24);
-v277=f3245(v272,v275,ex_c_strings[998]);
+v277=f3245(v272,v275,ex_c_strings[1000]);
 return v277;
 }
 EX_LD(v281,v1,0);
@@ -141552,7 +141567,7 @@ v298=f1673(v517);
 if((v298==(void*)(uintptr_t)0ULL)){
 EX_LD(v302,v1,0);
 EX_LD(v305,p3,24);
-v307=f3245(v302,v305,ex_c_strings[999]);
+v307=f3245(v302,v305,ex_c_strings[1001]);
 return v307;
 }
 EX_LD(v313,v4,0);
@@ -141566,7 +141581,7 @@ EX_LD(v325,v517,0);
 if((v325!=24)){
 EX_LD(v329,v1,0);
 EX_LD(v332,p3,24);
-v334=f3245(v329,v332,ex_c_strings[1000]);
+v334=f3245(v329,v332,ex_c_strings[1002]);
 return v334;
 }
 EX_LD(v337,v1,0);
@@ -141588,7 +141603,7 @@ EX_LD(v362,v517,0);
 if((v362!=22)){
 EX_LD(v366,v1,0);
 EX_LD(v369,p3,24);
-v371=f3245(v366,v369,ex_c_strings[1001]);
+v371=f3245(v366,v369,ex_c_strings[1003]);
 return v371;
 }
 EX_LD(v375,v1,0);
@@ -141599,14 +141614,14 @@ return p3;
 if((v112==13)){
 EX_LD(v384,v1,0);
 EX_LD(v387,p3,24);
-v389=f3245(v384,v387,ex_c_strings[1002]);
+v389=f3245(v384,v387,ex_c_strings[1004]);
 return v389;
 }
 }else{
 if((v112==14)){
 EX_LD(v395,v1,0);
 EX_LD(v398,p3,24);
-v400=f3245(v395,v398,ex_c_strings[1003]);
+v400=f3245(v395,v398,ex_c_strings[1005]);
 return v400;
 }
 if((v112==15)){
@@ -141624,7 +141639,7 @@ v420=r409_0;
 if(v420){
 EX_LD(v422,v1,0);
 EX_LD(v425,p3,24);
-v427=f3245(v422,v425,ex_c_strings[1004]);
+v427=f3245(v422,v425,ex_c_strings[1006]);
 return v427;
 }
 EX_LD(v431,v4,0);
@@ -141655,9 +141670,9 @@ EX_LD(v467,p3,24);
 EX_LD(v468,v12,0);
 EX_LD(v470,v468,56);
 if((v470==7)){
-r473_0=ex_c_strings[1005];
+r473_0=ex_c_strings[1007];
 }else{
-r473_0=ex_c_strings[1006];
+r473_0=ex_c_strings[1008];
 }
 v478=r473_0;
 v479=f3245(v464,v467,v478);
@@ -141808,7 +141823,7 @@ EX_LD(v39,v34,48);
 if((v39==(void*)(uintptr_t)0ULL)){
 if((p4==(void*)(uintptr_t)0ULL)){
 EX_LD(v51,p3,24);
-v53=ex_c_strings[1007];
+v53=ex_c_strings[1009];
 EX_ST(&a54,0,v144);
 EX_ST(&a54,4,v53);
 EX_LD(v58,&a54,0);
@@ -141818,7 +141833,7 @@ EX_ST(&a63,0,v144);
 EX_ST(&a63,4,v62);
 EX_LD(v67,&a63,0);
 EX_ST(&a52,20,v67);
-v69=ex_c_strings[1008];
+v69=ex_c_strings[1010];
 EX_ST(&a70,0,v144);
 EX_ST(&a70,4,v69);
 EX_LD(v74,&a70,0);
@@ -141832,7 +141847,7 @@ v85=f1649(p4);
 EX_LD(v88,v85,0);
 if((v88!=21)){
 EX_LD(v95,p3,24);
-v97=ex_c_strings[1009];
+v97=ex_c_strings[1011];
 EX_ST(&a98,0,v144);
 EX_ST(&a98,4,v97);
 EX_LD(v102,&a98,0);
@@ -141842,7 +141857,7 @@ EX_ST(&a107,0,v144);
 EX_ST(&a107,4,v106);
 EX_LD(v111,&a107,0);
 EX_ST(&a96,20,v111);
-v113=ex_c_strings[948];
+v113=ex_c_strings[950];
 EX_ST(&a114,0,v144);
 EX_ST(&a114,4,v113);
 EX_LD(v118,&a114,0);
@@ -141909,7 +141924,7 @@ EX_ST(&a260,0,v144);
 EX_ST(&a260,4,v259);
 EX_LD(v264,&a260,0);
 EX_ST(&a256,0,v264);
-v266=ex_c_strings[993];
+v266=ex_c_strings[995];
 EX_ST(&a267,0,v144);
 EX_ST(&a267,4,v266);
 EX_LD(v271,&a267,0);
@@ -142151,7 +142166,7 @@ return p3;
 }
 EX_LD(v713,p3,24);
 EX_LD(v717,v34,56);
-v718=f3246(p0,v713,ex_c_strings[1010],v717);
+v718=f3246(p0,v713,ex_c_strings[1012],v717);
 return v718;
 } break;
 case 20:
@@ -142177,7 +142192,7 @@ return v772;
 }
 EX_LD(v777,p3,24);
 EX_LD(v781,v34,56);
-v782=f3246(p0,v777,ex_c_strings[1011],v781);
+v782=f3246(p0,v777,ex_c_strings[1013],v781);
 return v782;
 } break;
 case 21:
@@ -142188,7 +142203,7 @@ v792=f1671(v788,v791);
 if((v792>=v144)){
 EX_LD(v799,p3,24);
 EX_LD(v803,v34,56);
-f1607(p0,v799,ex_c_strings[1012],v803);
+f1607(p0,v799,ex_c_strings[1014],v803);
 }else{
 if(v20){
 EX_ST(p5,0,v378);
@@ -142205,12 +142220,12 @@ case 26:
 {
 EX_LD(v835,p3,24);
 EX_LD(v839,v34,56);
-v840=f3246(p0,v835,ex_c_strings[1013],v839);
+v840=f3246(p0,v835,ex_c_strings[1015],v839);
 return v840;
 } break;
 default: {
 EX_LD(v845,p3,24);
-v847=ex_c_strings[1014];
+v847=ex_c_strings[1016];
 EX_ST(&a848,0,v144);
 EX_ST(&a848,4,v847);
 EX_LD(v852,&a848,0);
@@ -142220,7 +142235,7 @@ EX_ST(&a857,0,v144);
 EX_ST(&a857,4,v856);
 EX_LD(v861,&a857,0);
 EX_ST(&a846,20,v861);
-v863=ex_c_strings[1015];
+v863=ex_c_strings[1017];
 EX_ST(&a864,0,v144);
 EX_ST(&a864,4,v863);
 EX_LD(v868,&a864,0);
@@ -142412,7 +142427,7 @@ if((v93!=1)){
 EX_LD(v97,v1,0);
 EX_LD(v98,v10,0);
 EX_LD(v100,v98,24);
-v102=f3245(v97,v100,ex_c_strings[1016]);
+v102=f3245(v97,v100,ex_c_strings[1018]);
 return v102;
 }
 v108=f2892(v91,v107);
@@ -142435,7 +142450,7 @@ EX_LD(v135,v1,0);
 EX_LD(v136,v10,0);
 EX_LD(v138,v136,24);
 EX_LD(v142,v118,8);
-v143=f3244(v135,v138,ex_c_strings[1017],v142);
+v143=f3244(v135,v138,ex_c_strings[1019],v142);
 return v143;
 }
 EX_LD(v146,v1,0);
@@ -142461,7 +142476,7 @@ if((v165==v166)){
 EX_LD(v169,v1,0);
 EX_LD(v170,v10,0);
 EX_LD(v172,v170,24);
-v174=f3245(v169,v172,ex_c_strings[1018]);
+v174=f3245(v169,v172,ex_c_strings[1020]);
 return v174;
 }
 EX_LD(v177,&a160,0);
@@ -142494,7 +142509,7 @@ if((v230==26)){
 EX_LD(v234,v1,0);
 EX_LD(v235,v10,0);
 EX_LD(v237,v235,24);
-v239=f3245(v234,v237,ex_c_strings[1019]);
+v239=f3245(v234,v237,ex_c_strings[1021]);
 return v239;
 }
 EX_LD(v242,v83,0);
@@ -142506,7 +142521,7 @@ if((v253!=1)){
 EX_LD(v257,v1,0);
 EX_LD(v258,v10,0);
 EX_LD(v260,v258,24);
-v262=f3245(v257,v260,ex_c_strings[1020]);
+v262=f3245(v257,v260,ex_c_strings[1022]);
 return v262;
 }
 v268=f2892(v251,v107);
@@ -142541,7 +142556,7 @@ if(v303){
 EX_LD(v305,v1,0);
 EX_LD(v306,v10,0);
 EX_LD(v308,v306,24);
-v310=f3245(v305,v308,ex_c_strings[1021]);
+v310=f3245(v305,v308,ex_c_strings[1023]);
 return v310;
 }
 EX_LD(v313,&a282,0);
@@ -142560,7 +142575,7 @@ if(v334){
 EX_LD(v336,v1,0);
 EX_LD(v337,v10,0);
 EX_LD(v339,v337,24);
-v341=f3245(v336,v339,ex_c_strings[1022]);
+v341=f3245(v336,v339,ex_c_strings[1024]);
 return v341;
 }
 EX_ST(v14,96,v318);
@@ -142582,7 +142597,7 @@ if(v369){
 EX_LD(v371,v1,0);
 EX_LD(v372,v10,0);
 EX_LD(v374,v372,24);
-v377=f3244(v371,v374,ex_c_strings[1023],v83);
+v377=f3244(v371,v374,ex_c_strings[1025],v83);
 return v377;
 }
 v380=((u8*)v14+56);
@@ -142591,7 +142606,7 @@ if((v382!=1)){
 EX_LD(v386,v1,0);
 EX_LD(v387,v10,0);
 EX_LD(v389,v387,24);
-v391=f3245(v386,v389,ex_c_strings[1024]);
+v391=f3245(v386,v389,ex_c_strings[1026]);
 return v391;
 }
 v397=f2892(v380,v107);
@@ -142613,7 +142628,7 @@ if(v419){
 EX_LD(v421,v1,0);
 EX_LD(v422,v10,0);
 EX_LD(v424,v422,24);
-v426=ex_c_strings[1025];
+v426=ex_c_strings[1027];
 EX_ST(&a427,0,v107);
 EX_ST(&a427,4,v426);
 EX_LD(v431,&a427,0);
@@ -142623,7 +142638,7 @@ EX_ST(&a436,0,v437);
 EX_ST(&a436,4,v435);
 EX_LD(v440,&a436,0);
 EX_ST(&a425,20,v440);
-v442=ex_c_strings[1026];
+v442=ex_c_strings[1028];
 EX_ST(&a443,0,v107);
 EX_ST(&a443,4,v442);
 EX_LD(v447,&a443,0);
@@ -142680,7 +142695,7 @@ if(v523){
 EX_LD(v525,v1,0);
 EX_LD(v526,v10,0);
 EX_LD(v528,v526,24);
-v530=ex_c_strings[1027];
+v530=ex_c_strings[1029];
 EX_ST(&a531,0,v107);
 EX_ST(&a531,4,v530);
 EX_LD(v535,&a531,0);
@@ -142690,7 +142705,7 @@ EX_ST(&a538,0,v539);
 EX_ST(&a538,4,v537);
 EX_LD(v542,&a538,0);
 EX_ST(&a529,20,v542);
-v544=ex_c_strings[1028];
+v544=ex_c_strings[1030];
 EX_ST(&a545,0,v107);
 EX_ST(&a545,4,v544);
 EX_LD(v549,&a545,0);
@@ -142810,7 +142825,7 @@ EX_ST(&a26,0,v27);
 EX_ST(&a26,4,p3);
 EX_LD(v30,&a26,0);
 EX_ST(&a17,20,v30);
-v32=ex_c_strings[1028];
+v32=ex_c_strings[1030];
 EX_ST(&a33,0,v20);
 EX_ST(&a33,4,v32);
 EX_LD(v37,&a33,0);
@@ -142859,7 +142874,7 @@ EX_LD(v42,v32,8);
 v43=f2969(v42);
 v44=!v43;
 if(v44){
-v49=ex_c_strings[1029];
+v49=ex_c_strings[1031];
 EX_ST(&a50,0,v51);
 EX_ST(&a50,4,v49);
 EX_LD(v54,&a50,0);
@@ -142869,7 +142884,7 @@ EX_ST(&a59,0,v60);
 EX_ST(&a59,4,v58);
 EX_LD(v63,&a59,0);
 EX_ST(&a48,20,v63);
-v65=ex_c_strings[1026];
+v65=ex_c_strings[1028];
 EX_ST(&a66,0,v51);
 EX_ST(&a66,4,v65);
 EX_LD(v70,&a66,0);
@@ -142965,7 +142980,7 @@ v67=r57_0;
 if(v67){
 EX_LD(v69,v1,0);
 EX_LD(v72,p3,24);
-v74=f3245(v69,v72,ex_c_strings[1030]);
+v74=f3245(v69,v72,ex_c_strings[1032]);
 return v74;
 }
 EX_ST(v76,0,v47);
@@ -142982,7 +142997,7 @@ v92=f1674(v80,v91);
 if((v92==(void*)(uintptr_t)0ULL)){
 EX_LD(v99,v1,0);
 EX_LD(v102,p3,24);
-v104=f3245(v99,v102,ex_c_strings[1031]);
+v104=f3245(v99,v102,ex_c_strings[1033]);
 return v104;
 }
 EX_LD(v107,v1,0);
@@ -143077,7 +143092,7 @@ EX_LD(v235,v1,0);
 EX_LD(v238,p3,24);
 EX_LD(v240,v185,0);
 EX_LD(v243,v183,16);
-v244=f3253(v235,v238,ex_c_strings[1032],v240,v243);
+v244=f3253(v235,v238,ex_c_strings[1034],v240,v243);
 return v244;
 }
 EX_LD(v246,v196,0);
@@ -143100,7 +143115,7 @@ EX_LD(v266,v1,0);
 EX_LD(v269,p3,24);
 EX_LD(v271,v188,0);
 EX_LD(v274,v183,16);
-v275=f3253(v266,v269,ex_c_strings[1033],v271,v274);
+v275=f3253(v266,v269,ex_c_strings[1035],v271,v274);
 return v275;
 }
 EX_LD(v277,v193,0);
@@ -143122,7 +143137,7 @@ v291=r284_0;
 if(v291){
 EX_LD(v293,v1,0);
 EX_LD(v296,p3,24);
-v298=f3245(v293,v296,ex_c_strings[1034]);
+v298=f3245(v293,v296,ex_c_strings[1036]);
 return v298;
 }
 EX_LD(v302,v183,8);
@@ -143296,13 +143311,13 @@ r105_0=v659;
 v664=r105_0;
 if((v664==(void*)(uintptr_t)0ULL)){
 EX_LD(v117,p3,24);
-v119=f3245(p0,v117,ex_c_strings[1035]);
+v119=f3245(p0,v117,ex_c_strings[1037]);
 return v119;
 }
 EX_LD(v124,v664,0);
 if((v124!=22)){
 EX_LD(v131,p3,24);
-v134=f3244(p0,v131,ex_c_strings[1036],v664);
+v134=f3244(p0,v131,ex_c_strings[1038],v664);
 return v134;
 }
 EX_LD(v138,v17,48);
@@ -143330,7 +143345,7 @@ r168_0=false;
 v183=r168_0;
 if(v183){
 EX_LD(v188,p3,24);
-v190=ex_c_strings[1037];
+v190=ex_c_strings[1039];
 EX_ST(&a191,0,v162);
 EX_ST(&a191,4,v190);
 EX_LD(v195,&a191,0);
@@ -143340,7 +143355,7 @@ EX_ST(&a201,0,v40);
 EX_ST(&a201,4,v200);
 EX_LD(v205,&a201,0);
 EX_ST(&a189,20,v205);
-v207=ex_c_strings[1038];
+v207=ex_c_strings[1040];
 EX_ST(&a208,0,v162);
 EX_ST(&a208,4,v207);
 EX_LD(v212,&a208,0);
@@ -143351,7 +143366,7 @@ EX_ST(&a220,0,v40);
 EX_ST(&a220,4,v219);
 EX_LD(v224,&a220,0);
 EX_ST(&a189,60,v224);
-v226=ex_c_strings[1039];
+v226=ex_c_strings[1041];
 EX_ST(&a227,0,v162);
 EX_ST(&a227,4,v226);
 EX_LD(v231,&a227,0);
@@ -143377,7 +143392,7 @@ EX_LD(v267,v256,0);
 v268=f1670(v151,v267);
 if((v268<v162)){
 EX_LD(v276,v256,0);
-v278=ex_c_strings[1040];
+v278=ex_c_strings[1042];
 EX_ST(&a279,0,v162);
 EX_ST(&a279,4,v278);
 EX_LD(v283,&a279,0);
@@ -143387,7 +143402,7 @@ EX_ST(&a287,0,v162);
 EX_ST(&a287,4,v286);
 EX_LD(v291,&a287,0);
 EX_ST(&a277,20,v291);
-v293=ex_c_strings[1041];
+v293=ex_c_strings[1043];
 EX_ST(&a294,0,v162);
 EX_ST(&a294,4,v293);
 EX_LD(v298,&a294,0);
@@ -143415,7 +143430,7 @@ goto L_end_322;
 }
 EX_LD(v338,v256,0);
 EX_LD(v341,v256,0);
-v342=f3246(p0,v338,ex_c_strings[1042],v341);
+v342=f3246(p0,v338,ex_c_strings[1044],v341);
 return v342;
 }
 L_end_322:;
@@ -143451,7 +143466,7 @@ v394=((u8*)v393+48);
 v396=f2442(v394,v693);
 EX_LD(v401,v256,24);
 EX_LD(v403,v401,24);
-v405=ex_c_strings[1043];
+v405=ex_c_strings[1045];
 EX_ST(&a406,0,v162);
 EX_ST(&a406,4,v405);
 EX_LD(v410,&a406,0);
@@ -143461,7 +143476,7 @@ EX_ST(&a414,0,v162);
 EX_ST(&a414,4,v413);
 EX_LD(v418,&a414,0);
 EX_ST(&a404,20,v418);
-v420=ex_c_strings[957];
+v420=ex_c_strings[959];
 EX_ST(&a421,0,v162);
 EX_ST(&a421,4,v420);
 EX_LD(v425,&a421,0);
@@ -143470,7 +143485,7 @@ EX_ST(&a428,0,v429);
 EX_ST(&a428,4,v372);
 EX_LD(v432,&a428,0);
 EX_ST(&a404,60,v432);
-v434=ex_c_strings[948];
+v434=ex_c_strings[950];
 EX_ST(&a435,0,v162);
 EX_ST(&a435,4,v434);
 EX_LD(v439,&a435,0);
@@ -143578,7 +143593,7 @@ EX_LD(v591,v586,40);
 if((v591==(void*)(uintptr_t)0ULL)){
 EX_LD(v598,p3,24);
 EX_LD(v601,v586,0);
-v602=f3246(p0,v598,ex_c_strings[1044],v601);
+v602=f3246(p0,v598,ex_c_strings[1046],v601);
 return v602;
 }
 EX_LD(v608,v591,8);
@@ -143587,7 +143602,7 @@ v610=!v609;
 if(v610){
 EX_LD(v615,p3,24);
 EX_LD(v618,v586,0);
-v619=f3246(p0,v615,ex_c_strings[1045],v618);
+v619=f3246(p0,v615,ex_c_strings[1047],v618);
 return v619;
 }
 EX_LD(v623,v591,4);
@@ -143627,7 +143642,7 @@ v171=r25_0;
 EX_LD(v32,v171,0);
 if((v32!=28)){
 EX_LD(v39,p3,24);
-v41=f3245(p0,v39,ex_c_strings[1046]);
+v41=f3245(p0,v39,ex_c_strings[1048]);
 return v41;
 }
 v45=f859(v171);
@@ -143637,7 +143652,7 @@ v52=((u8*)v17+48);
 EX_LD(v54,v17,64);
 if((v50!=v54)){
 EX_LD(v60,p3,24);
-v62=f3245(p0,v60,ex_c_strings[1047]);
+v62=f3245(p0,v60,ex_c_strings[1049]);
 return v62;
 }
 EX_LD(v70,v17,64);
@@ -143759,7 +143774,7 @@ EX_LD(v45,v41,16);
 EX_LD(v49,v17,64);
 if((v45!=((i64)v49))){
 EX_LD(v56,p3,24);
-v58=ex_c_strings[1048];
+v58=ex_c_strings[1050];
 EX_ST(&a59,0,v60);
 EX_ST(&a59,4,v58);
 EX_LD(v63,&a59,0);
@@ -143769,7 +143784,7 @@ EX_ST(&a69,0,v70);
 EX_ST(&a69,4,v68);
 EX_LD(v73,&a69,0);
 EX_ST(&a57,20,v73);
-v75=ex_c_strings[1049];
+v75=ex_c_strings[1051];
 EX_ST(&a76,0,v60);
 EX_ST(&a76,4,v75);
 EX_LD(v80,&a76,0);
@@ -143779,7 +143794,7 @@ EX_ST(&a85,0,v86);
 EX_ST(&a85,4,v84);
 EX_LD(v89,&a85,0);
 EX_ST(&a57,60,v89);
-v91=ex_c_strings[1050];
+v91=ex_c_strings[1052];
 EX_ST(&a92,0,v60);
 EX_ST(&a92,4,v91);
 EX_LD(v96,&a92,0);
@@ -143817,7 +143832,7 @@ r131_0=(v135!=25);
 v139=r131_0;
 if(v139){
 EX_LD(v144,p3,24);
-v146=f3245(p0,v144,ex_c_strings[1051]);
+v146=f3245(p0,v144,ex_c_strings[1053]);
 return v146;
 }
 v151=f1655(p3,v326,(u8)1U);
@@ -143850,7 +143865,7 @@ v209=f3240(p0,p1,v206,v179,v343);
 v210=!v209;
 if(v210){
 EX_LD(v215,p3,24);
-v217=ex_c_strings[1052];
+v217=ex_c_strings[1054];
 EX_ST(&a218,0,v60);
 EX_ST(&a218,4,v217);
 EX_LD(v222,&a218,0);
@@ -143859,7 +143874,7 @@ EX_ST(&a225,0,v226);
 EX_ST(&a225,4,v179);
 EX_LD(v229,&a225,0);
 EX_ST(&a216,20,v229);
-v231=ex_c_strings[948];
+v231=ex_c_strings[950];
 EX_ST(&a232,0,v60);
 EX_ST(&a232,4,v231);
 EX_LD(v236,&a232,0);
@@ -144135,7 +144150,7 @@ return v325;
 }
 EX_LD(v330,p3,24);
 EX_LD(v334,v23,24);
-v335=f3246(p0,v330,ex_c_strings[1053],v334);
+v335=f3246(p0,v330,ex_c_strings[1055],v334);
 return v335;
 }
 EX_LD(v340,&a268,8);
@@ -144268,7 +144283,7 @@ v29=((u8*)p5+8);
 EX_LD(v31,p5,24);
 if((v27!=v31)){
 EX_LD(v37,p1,24);
-v39=ex_c_strings[1054];
+v39=ex_c_strings[1056];
 EX_ST(&a40,0,v41);
 EX_ST(&a40,4,v39);
 EX_LD(v44,&a40,0);
@@ -144278,7 +144293,7 @@ EX_ST(&a50,0,v51);
 EX_ST(&a50,4,v49);
 EX_LD(v54,&a50,0);
 EX_ST(&a38,20,v54);
-v56=ex_c_strings[940];
+v56=ex_c_strings[942];
 EX_ST(&a57,0,v41);
 EX_ST(&a57,4,v56);
 EX_LD(v61,&a57,0);
@@ -144306,7 +144321,7 @@ EX_LD(v100,v96,24);
 if(v100){
 EX_LD(v105,p1,24);
 EX_LD(v108,v96,0);
-v109=f3246(p0,v105,ex_c_strings[1055],v108);
+v109=f3246(p0,v105,ex_c_strings[1057],v108);
 return v109;
 }
 v115=f2730(v29,v219);
@@ -144317,7 +144332,7 @@ v127=!v126;
 if(v127){
 EX_LD(v132,p1,24);
 EX_LD(v135,v96,0);
-v136=f3246(p0,v132,ex_c_strings[1056],v135);
+v136=f3246(p0,v132,ex_c_strings[1058],v135);
 return v136;
 }
 }
@@ -144335,7 +144350,7 @@ v153=f3216(p0,p3,v22,v149,v152);
 v154=!v153;
 if(v154){
 EX_LD(v159,p1,24);
-v161=f3245(p0,v159,ex_c_strings[1057]);
+v161=f3245(p0,v159,ex_c_strings[1059]);
 return v161;
 }
 v168=f3223(p0,p3,p4,v22);
@@ -144347,7 +144362,7 @@ EX_LD(v179,v168,8);
 v180=f3202(v179);
 if((v180==(void*)(uintptr_t)0ULL)){
 EX_LD(v187,p1,24);
-v189=f3245(p0,v187,ex_c_strings[1058]);
+v189=f3245(p0,v187,ex_c_strings[1060]);
 return v189;
 }
 v194=f3010(v180);
@@ -144356,7 +144371,7 @@ v197=f1623(v194,v196);
 v198=!v197;
 if(v198){
 EX_LD(v203,p1,24);
-v205=f3245(p0,v203,ex_c_strings[1058]);
+v205=f3245(p0,v203,ex_c_strings[1060]);
 return v205;
 }
 EX_ST(p2,64,v168);
@@ -144396,7 +144411,7 @@ v50=f3101(v47,v49);
 v51=!v50;
 if(v51){
 EX_LD(v56,p3,24);
-v59=f3244(p0,v56,ex_c_strings[1059],v81);
+v59=f3244(p0,v56,ex_c_strings[1061],v81);
 return v59;
 }
 EX_ST(p3,8,v81);
@@ -144456,7 +144471,7 @@ EX_LD(v18,v14,48);
 v19=f3263(v18);
 if(v19){
 EX_LD(v24,p3,24);
-v26=f3245(p0,v24,ex_c_strings[1060]);
+v26=f3245(p0,v24,ex_c_strings[1062]);
 return v26;
 }
 EX_LD(v34,v14,48);
@@ -144470,7 +144485,7 @@ EX_LD(v46,v36,8);
 v47=f2967(v46);
 if(v47){
 EX_LD(v52,p3,24);
-v54=f3245(p0,v52,ex_c_strings[1061]);
+v54=f3245(p0,v52,ex_c_strings[1063]);
 return v54;
 }
 EX_LD(v59,v36,8);
@@ -144558,14 +144573,14 @@ return p3;
 }
 if((p4==(void*)(uintptr_t)0ULL)){
 EX_LD(v34,p3,24);
-v36=f3245(p0,v34,ex_c_strings[1062]);
+v36=f3245(p0,v34,ex_c_strings[1064]);
 return v36;
 }
 v41=f2974(p4);
 v42=!v41;
 if(v42){
 EX_LD(v47,p3,24);
-v49=f3245(p0,v47,ex_c_strings[1062]);
+v49=f3245(p0,v47,ex_c_strings[1064]);
 return v49;
 }
 v53=f851(p4);
@@ -144575,7 +144590,7 @@ v60=((u8*)v53+8);
 EX_LD(v62,v53,24);
 if((v58!=v62)){
 EX_LD(v68,p3,24);
-v70=ex_c_strings[1063];
+v70=ex_c_strings[1065];
 EX_ST(&a71,0,v72);
 EX_ST(&a71,4,v70);
 EX_LD(v75,&a71,0);
@@ -144585,7 +144600,7 @@ EX_ST(&a81,0,v82);
 EX_ST(&a81,4,v80);
 EX_LD(v85,&a81,0);
 EX_ST(&a69,20,v85);
-v87=ex_c_strings[940];
+v87=ex_c_strings[942];
 EX_ST(&a88,0,v72);
 EX_ST(&a88,4,v87);
 EX_LD(v92,&a88,0);
@@ -144625,7 +144640,7 @@ EX_LD(v150,&a123,0);
 v151=ex_c_slice_eq(v149,v150,1U,4U);
 if(v151){
 v157=f2914(v56,v517);
-v160=f3246(p0,v157,ex_c_strings[1064],v150);
+v160=f3246(p0,v157,ex_c_strings[1066],v150);
 return v160;
 }
 }
@@ -144680,7 +144695,7 @@ EX_LD(v234,v174,0);
 v235=((u8*)v234+48);
 memset(&a236,0,72);
 memset(&a238,0,24);
-v240=ex_c_strings[1065];
+v240=ex_c_strings[1067];
 EX_ST(&a238,0,v240);
 v242=2;
 EX_ST(&a238,16,v242);
@@ -144701,7 +144716,7 @@ EX_LD(v267,&a236,0);
 v268=f2812(v235,v267);
 v270=((u8*)v217+8);
 memset(&a271,0,32);
-v273=ex_c_strings[1065];
+v273=ex_c_strings[1067];
 EX_ST(&a271,0,v273);
 EX_ST(&a271,16,v232);
 EX_ST(&a271,24,v315);
@@ -144844,7 +144859,7 @@ r477_0=v315;
 v486=r477_0;
 if(v486){
 EX_LD(v491,p3,24);
-f1605(p0,v491,ex_c_strings[1066]);
+f1605(p0,v491,ex_c_strings[1068]);
 memset(&v494,0,sizeof(v494));
 return v494;
 }
@@ -145123,7 +145138,7 @@ EX_LD(v112,v111,0);
 {
 if((v112==(u8)0U)){
 EX_LD(v122,p3,24);
-v124=f3245(p0,v122,ex_c_strings[1067]);
+v124=f3245(p0,v122,ex_c_strings[1069]);
 return v124;
 }
 }
@@ -145148,7 +145163,7 @@ v154=f1351(v20);
 v155=!v154;
 if(v155){
 EX_LD(v160,p3,24);
-v162=f3245(p0,v160,ex_c_strings[1068]);
+v162=f3245(p0,v160,ex_c_strings[1070]);
 return v162;
 }
 EX_LD(v166,v20,0);
@@ -145175,7 +145190,7 @@ v1643=r192_0;
 v200=!v1643;
 if(v200){
 EX_LD(v205,p3,24);
-v208=f3244(p0,v205,ex_c_strings[1069],v20);
+v208=f3244(p0,v205,ex_c_strings[1071],v20);
 return v208;
 }
 v213=f1655(p3,v20,v56);
@@ -145345,7 +145360,7 @@ v541=f2984(v20);
 v542=!v541;
 if(v542){
 EX_LD(v547,p3,24);
-v549=ex_c_strings[1070];
+v549=ex_c_strings[1072];
 EX_ST(&a550,0,v1577);
 EX_ST(&a550,4,v549);
 EX_LD(v554,&a550,0);
@@ -145354,7 +145369,7 @@ EX_ST(&a557,0,v70);
 EX_ST(&a557,4,v20);
 EX_LD(v561,&a557,0);
 EX_ST(&a548,20,v561);
-v563=ex_c_strings[1071];
+v563=ex_c_strings[1073];
 EX_ST(&a564,0,v1577);
 EX_ST(&a564,4,v563);
 EX_LD(v568,&a564,0);
@@ -145413,7 +145428,7 @@ EX_LD(v676,v666,8);
 EX_LD(v677,v676,0);
 if((v677!=29)){
 EX_LD(v684,p3,24);
-v689=f3244(p0,v684,ex_c_strings[1072],v676);
+v689=f3244(p0,v684,ex_c_strings[1074],v676);
 return v689;
 }
 EX_LD(v695,v666,8);
@@ -145432,13 +145447,13 @@ return v714;
 if((v23==42)){
 if((p2==(void*)(uintptr_t)0ULL)){
 EX_LD(v727,p3,24);
-v729=f3245(p0,v727,ex_c_strings[1073]);
+v729=f3245(p0,v727,ex_c_strings[1075]);
 return v729;
 }
 EX_LD(v735,p2,192);
 if((v735!=v1577)){
 EX_LD(v742,p3,24);
-v744=f3245(p0,v742,ex_c_strings[1074]);
+v744=f3245(p0,v742,ex_c_strings[1076]);
 return v744;
 }
 v748=f825(p3);
@@ -145448,7 +145463,7 @@ EX_LD(v756,p2,198);
 v757=!v756;
 if(v757){
 EX_LD(v762,p3,24);
-v764=f3245(p0,v762,ex_c_strings[1075]);
+v764=f3245(p0,v762,ex_c_strings[1077]);
 return v764;
 }
 EX_ST(p2,198,v768);
@@ -145458,14 +145473,14 @@ if((v773==1)){
 EX_LD(v779,v748,48);
 if((v779!=(void*)(uintptr_t)0ULL)){
 EX_LD(v787,p3,24);
-v789=f3245(p0,v787,ex_c_strings[1076]);
+v789=f3245(p0,v787,ex_c_strings[1078]);
 return v789;
 }
 }else{
 EX_LD(v795,v748,48);
 if((v795==(void*)(uintptr_t)0ULL)){
 EX_LD(v802,p3,24);
-v804=f3245(p0,v802,ex_c_strings[1077]);
+v804=f3245(p0,v802,ex_c_strings[1079]);
 return v804;
 }
 EX_LD(v815,p2,200);
@@ -145479,7 +145494,7 @@ v831=f3240(p0,p1,v795,v816,v830);
 v832=!v831;
 if(v832){
 EX_LD(v837,v795,24);
-v839=ex_c_strings[1078];
+v839=ex_c_strings[1080];
 EX_ST(&a840,0,v1577);
 EX_ST(&a840,4,v839);
 EX_LD(v844,&a840,0);
@@ -145488,7 +145503,7 @@ EX_ST(&a847,0,v70);
 EX_ST(&a847,4,v816);
 EX_LD(v851,&a847,0);
 EX_ST(&a838,20,v851);
-v853=ex_c_strings[948];
+v853=ex_c_strings[950];
 EX_ST(&a854,0,v1577);
 EX_ST(&a854,4,v853);
 EX_LD(v858,&a854,0);
@@ -145508,7 +145523,7 @@ EX_LD(v877,p2,208);
 EX_LD(v878,v877,0);
 if((v878==1)){
 EX_LD(v885,p3,24);
-v887=f3245(p0,v885,ex_c_strings[1079]);
+v887=f3245(p0,v885,ex_c_strings[1081]);
 return v887;
 }
 EX_LD(v892,p2,208);
@@ -145518,7 +145533,7 @@ return v894;
 EX_LD(v898,v748,48);
 if((v898!=(void*)(uintptr_t)0ULL)){
 EX_LD(v906,p3,24);
-v908=f3245(p0,v906,ex_c_strings[1080]);
+v908=f3245(p0,v906,ex_c_strings[1082]);
 return v908;
 }
 v911=f1351(v20);
@@ -145539,7 +145554,7 @@ r922_0=(v926==19);
 v930=r922_0;
 if(v930){
 EX_LD(v935,p3,24);
-v937=f3245(p0,v935,ex_c_strings[1081]);
+v937=f3245(p0,v935,ex_c_strings[1083]);
 return v937;
 }
 v942=f1655(p3,v20,(u8)0U);
@@ -145549,27 +145564,27 @@ return v942;
 if((v23==43)){
 if((p2==(void*)(uintptr_t)0ULL)){
 EX_LD(v956,p3,24);
-v958=f3245(p0,v956,ex_c_strings[1082]);
+v958=f3245(p0,v956,ex_c_strings[1084]);
 return v958;
 }
 EX_LD(v964,p2,196);
 v965=!v964;
 if(v965){
 EX_LD(v970,p3,24);
-v972=f3245(p0,v970,ex_c_strings[1082]);
+v972=f3245(p0,v970,ex_c_strings[1084]);
 return v972;
 }
 EX_LD(v976,p2,192);
 if((v976!=v1577)){
 EX_LD(v983,p3,24);
-v985=f3245(p0,v983,ex_c_strings[1083]);
+v985=f3245(p0,v983,ex_c_strings[1085]);
 return v985;
 }
 EX_LD(v989,p2,198);
 v990=!v989;
 if(v990){
 EX_LD(v995,p3,24);
-v997=f3245(p0,v995,ex_c_strings[1084]);
+v997=f3245(p0,v995,ex_c_strings[1086]);
 return v997;
 }
 EX_ST(p2,198,v768);
@@ -145597,7 +145612,7 @@ if(v1042){
 EX_LD(v1047,v1005,48);
 EX_LD(v1049,v1047,24);
 EX_LD(v1053,v1015,8);
-v1054=f3244(p0,v1049,ex_c_strings[1085],v1053);
+v1054=f3244(p0,v1049,ex_c_strings[1087],v1053);
 return v1054;
 }
 EX_LD(v1059,v1015,8);
@@ -145614,7 +145629,7 @@ v1078=f2980(v1074,v1077);
 v1079=!v1078;
 if(v1079){
 EX_LD(v1084,p3,24);
-v1086=ex_c_strings[1086];
+v1086=ex_c_strings[1088];
 EX_ST(&a1087,0,v1577);
 EX_ST(&a1087,4,v1086);
 EX_LD(v1091,&a1087,0);
@@ -145624,7 +145639,7 @@ EX_ST(&a1096,0,v70);
 EX_ST(&a1096,4,v1095);
 EX_LD(v1100,&a1096,0);
 EX_ST(&a1085,20,v1100);
-v1102=ex_c_strings[1087];
+v1102=ex_c_strings[1089];
 EX_ST(&a1103,0,v1577);
 EX_ST(&a1103,4,v1102);
 EX_LD(v1107,&a1103,0);
@@ -145645,7 +145660,7 @@ v1129=f2980(v1125,v1128);
 v1130=!v1129;
 if(v1130){
 EX_LD(v1135,p3,24);
-v1137=ex_c_strings[1088];
+v1137=ex_c_strings[1090];
 EX_ST(&a1138,0,v1577);
 EX_ST(&a1138,4,v1137);
 EX_LD(v1142,&a1138,0);
@@ -145655,7 +145670,7 @@ EX_ST(&a1147,0,v70);
 EX_ST(&a1147,4,v1146);
 EX_LD(v1151,&a1147,0);
 EX_ST(&a1136,20,v1151);
-v1153=ex_c_strings[1089];
+v1153=ex_c_strings[1091];
 EX_ST(&a1154,0,v1577);
 EX_ST(&a1154,4,v1153);
 EX_LD(v1158,&a1154,0);
@@ -145690,7 +145705,7 @@ v1216=!v1215;
 if(v1216){
 EX_LD(v1221,v1186,48);
 EX_LD(v1223,v1221,24);
-v1225=ex_c_strings[1090];
+v1225=ex_c_strings[1092];
 EX_ST(&a1226,0,v1577);
 EX_ST(&a1226,4,v1225);
 EX_LD(v1230,&a1226,0);
@@ -145710,7 +145725,7 @@ return v1249;
 }
 if((v23==45)){
 EX_LD(v1257,p3,24);
-v1259=f3245(p0,v1257,ex_c_strings[1091]);
+v1259=f3245(p0,v1257,ex_c_strings[1093]);
 return v1259;
 }
 }
@@ -145840,7 +145855,7 @@ v1467=!v1771;
 if(v1467){
 EX_LD(v1472,v1362,48);
 EX_LD(v1474,v1472,24);
-v1476=f3245(p0,v1474,ex_c_strings[891]);
+v1476=f3245(p0,v1474,ex_c_strings[893]);
 return v1476;
 }
 }else{
@@ -145897,7 +145912,7 @@ v1568=f1655(p3,v1566,v247);
 return v1568;
 }
 EX_LD(v1573,p3,24);
-v1575=ex_c_strings[1092];
+v1575=ex_c_strings[1094];
 EX_ST(&a1576,0,v1577);
 EX_ST(&a1576,4,v1575);
 EX_LD(v1580,&a1576,0);
@@ -146011,7 +146026,7 @@ v172=!v171;
 if(v172){
 EX_LD(v177,p3,24);
 EX_LD(v181,v17,24);
-f1607(p0,v177,ex_c_strings[1053],v181);
+f1607(p0,v177,ex_c_strings[1055],v181);
 }
 EX_ST(p4,0,v64);
 memset(&v187,0,sizeof(v187));
@@ -146061,7 +146076,7 @@ EX_LD(v22,v17,48);
 if((v22==(void*)(uintptr_t)0ULL)){
 EX_LD(v29,p3,24);
 EX_LD(v33,v17,56);
-v34=f3246(p0,v29,ex_c_strings[1007],v33);
+v34=f3246(p0,v29,ex_c_strings[1009],v33);
 return v34;
 }
 memset(&v39,0,sizeof(v39));
@@ -146172,7 +146187,7 @@ if((v67!=29)){
 EX_ST(p4,0,v187);
 EX_LD(v77,p3,24);
 EX_LD(v81,v53,8);
-v82=f3244(p0,v77,ex_c_strings[1072],v81);
+v82=f3244(p0,v77,ex_c_strings[1074],v81);
 return v82;
 }
 EX_ST(p4,0,v85);
@@ -146182,7 +146197,7 @@ EX_LD(v95,v91,16);
 if(v95){
 EX_ST(p4,0,v187);
 EX_LD(v103,p3,24);
-v105=f3245(p0,v103,ex_c_strings[1093]);
+v105=f3245(p0,v103,ex_c_strings[1095]);
 return v105;
 }
 EX_LD(v111,v91,8);
@@ -146224,7 +146239,7 @@ return p3;
 default: {
 EX_ST(p4,0,v187);
 EX_LD(v192,p3,24);
-v194=f3245(p0,v192,ex_c_strings[1094]);
+v194=f3245(p0,v192,ex_c_strings[1096]);
 return v194;
 } break;
 }
@@ -146248,14 +146263,14 @@ case 2:
 {
 EX_LD(v43,p2,24);
 v46=f1357(p3);
-v47=f3246(p0,v43,ex_c_strings[1095],v46);
+v47=f3246(p0,v43,ex_c_strings[1097],v46);
 return v47;
 } break;
 case 0:
 {
 EX_LD(v55,p2,24);
 v58=f1357(p3);
-v59=f3246(p0,v55,ex_c_strings[1096],v58);
+v59=f3246(p0,v55,ex_c_strings[1098],v58);
 return v59;
 } break;
 default: {
@@ -146298,7 +146313,7 @@ v43=f3102(v40,v42);
 v44=!v43;
 if(v44){
 EX_LD(v49,p1,24);
-v52=f3244(p0,v49,ex_c_strings[1097],v72);
+v52=f3244(p0,v49,ex_c_strings[1099],v72);
 return v52;
 }
 EX_ST(p2,8,v72);
@@ -146393,7 +146408,7 @@ v155=!v154;
 if(v155){
 EX_LD(v160,p3,24);
 EX_LD(v164,v62,8);
-v165=f3244(p0,v160,ex_c_strings[1098],v164);
+v165=f3244(p0,v160,ex_c_strings[1100],v164);
 return v165;
 }
 EX_LD(v169,v62,8);
@@ -146402,7 +146417,7 @@ v171=f2970(v170);
 if(v171){
 EX_LD(v176,p3,24);
 EX_LD(v180,v62,8);
-v181=f3244(p0,v176,ex_c_strings[1099],v180);
+v181=f3244(p0,v176,ex_c_strings[1101],v180);
 return v181;
 }
 EX_LD(v186,v62,8);
@@ -146419,7 +146434,7 @@ v201=!v200;
 if(v201){
 EX_LD(v206,p3,24);
 EX_LD(v210,v62,8);
-v211=f3244(p0,v206,ex_c_strings[1100],v210);
+v211=f3244(p0,v206,ex_c_strings[1102],v210);
 return v211;
 }
 EX_LD(v217,v62,8);
@@ -146443,7 +146458,7 @@ v252=!v251;
 if(v252){
 EX_LD(v257,p3,24);
 EX_LD(v261,v62,8);
-v262=f3244(p0,v257,ex_c_strings[1101],v261);
+v262=f3244(p0,v257,ex_c_strings[1103],v261);
 return v262;
 }
 v267=f1609(p0,2);
@@ -146513,7 +146528,7 @@ EX_ST(&a32,0,v25);
 EX_ST(&a32,4,v31);
 EX_LD(v36,&a32,0);
 EX_ST(&a22,20,v36);
-v38=ex_c_strings[940];
+v38=ex_c_strings[942];
 EX_ST(&a39,0,v25);
 EX_ST(&a39,4,v38);
 EX_LD(v43,&a39,0);
@@ -146557,7 +146572,7 @@ r21_0=v26;
 v28=r21_0;
 if(v28){
 EX_LD(v35,p2,64);
-v38=f3277(p0,p1,ex_c_strings[1102],v35,p3,p4);
+v38=f3277(p0,p1,ex_c_strings[1104],v35,p3,p4);
 return v38;
 }
 v44=f3100(p0,p3,p4);
@@ -146577,7 +146592,7 @@ r62_0=false;
 v68=r62_0;
 if(v68){
 EX_LD(v75,p2,64);
-v78=f3277(p0,p1,ex_c_strings[1103],v75,p3,p4);
+v78=f3277(p0,p1,ex_c_strings[1105],v75,p3,p4);
 return v78;
 }
 if((v44==(void*)(uintptr_t)0ULL)){
@@ -146605,11 +146620,11 @@ r94_0=v105;
 v107=r94_0;
 if(v107){
 EX_LD(v114,p2,64);
-v117=f3277(p0,p1,ex_c_strings[1104],v114,p3,p4);
+v117=f3277(p0,p1,ex_c_strings[1106],v114,p3,p4);
 return v117;
 }
 EX_LD(v124,p2,64);
-v127=f3277(p0,p1,ex_c_strings[1105],v124,p3,p4);
+v127=f3277(p0,p1,ex_c_strings[1107],v124,p3,p4);
 return v127;
 }
 if((p5!=2)){
@@ -146730,7 +146745,7 @@ r40_0=(v47==30);
 v51=r40_0;
 if(v51){
 EX_LD(v56,p2,24);
-v58=ex_c_strings[1106];
+v58=ex_c_strings[1108];
 EX_ST(&a59,0,v60);
 EX_ST(&a59,4,v58);
 EX_LD(v63,&a59,0);
@@ -146760,7 +146775,7 @@ r91_0=(v95!=20);
 v99=r91_0;
 if(v99){
 EX_LD(v104,p2,24);
-v106=f3245(p0,v104,ex_c_strings[1107]);
+v106=f3245(p0,v104,ex_c_strings[1109]);
 return v106;
 }
 v110=f1648(p5);
@@ -146768,7 +146783,7 @@ v114=f860(p4);
 v116=f1672(v114,v110);
 if((v116<v60)){
 EX_LD(v125,p2,24);
-v127=ex_c_strings[933];
+v127=ex_c_strings[935];
 EX_ST(&a128,0,v60);
 EX_ST(&a128,4,v127);
 EX_LD(v132,&a128,0);
@@ -146777,7 +146792,7 @@ EX_ST(&a135,0,v67);
 EX_ST(&a135,4,v110);
 EX_LD(v139,&a135,0);
 EX_ST(&a126,20,v139);
-v141=ex_c_strings[1108];
+v141=ex_c_strings[1110];
 EX_ST(&a142,0,v60);
 EX_ST(&a142,4,v141);
 EX_LD(v146,&a142,0);
@@ -146816,7 +146831,7 @@ ex_s v46;
 i32 v19,v26;
 void *v48;
 EX_LD(v15,p1,24);
-v17=ex_c_strings[1109];
+v17=ex_c_strings[1111];
 v19=0;
 EX_ST(&a18,0,v19);
 EX_ST(&a18,4,v17);
@@ -146943,14 +146958,14 @@ r21_0=v26;
 v28=r21_0;
 if(v28){
 EX_LD(v35,p2,64);
-v38=f3277(p0,p1,ex_c_strings[1103],v35,p3,p4);
+v38=f3277(p0,p1,ex_c_strings[1105],v35,p3,p4);
 return v38;
 }
 EX_LD(v42,p2,56);
 v43=f3283(v42);
 if(v43){
 EX_LD(v48,p1,24);
-f1605(p0,v48,ex_c_strings[1110]);
+f1605(p0,v48,ex_c_strings[1112]);
 v51=f2952();
 return v51;
 }
@@ -147379,7 +147394,7 @@ v307=r301_0;
 if(v307){
 EX_LD(v309,v1,0);
 EX_LD(v312,p3,24);
-v314=f3245(v309,v312,ex_c_strings[1111]);
+v314=f3245(v309,v312,ex_c_strings[1113]);
 return v314;
 }
 EX_LD(v318,v1,0);
@@ -147439,7 +147454,7 @@ v396=v395.length;
 if((v396==0LL)){
 EX_LD(v400,v1,0);
 EX_LD(v403,p3,24);
-v405=ex_c_strings[1112];
+v405=ex_c_strings[1114];
 EX_ST(&a406,0,v407);
 EX_ST(&a406,4,v405);
 EX_LD(v410,&a406,0);
@@ -147449,7 +147464,7 @@ EX_ST(&a415,0,v407);
 EX_ST(&a415,4,v414);
 EX_LD(v419,&a415,0);
 EX_ST(&a404,20,v419);
-v421=ex_c_strings[1113];
+v421=ex_c_strings[1115];
 EX_ST(&a422,0,v407);
 EX_ST(&a422,4,v421);
 EX_LD(v426,&a422,0);
@@ -147619,7 +147634,7 @@ if(v694){
 EX_LD(v696,v1,0);
 EX_LD(v699,v15,0);
 EX_LD(v701,v699,64);
-v704=f3277(v696,p3,ex_c_strings[1114],v701,v229,v746);
+v704=f3277(v696,p3,ex_c_strings[1116],v701,v229,v746);
 memset(&v705,0,sizeof(v705));
 return v705;
 }
@@ -147684,7 +147699,7 @@ v42=!v41;
 if(v42){
 EX_LD(v47,p3,24);
 EX_LD(v51,v27,8);
-v52=f3244(p0,v47,ex_c_strings[1115],v51);
+v52=f3244(p0,v47,ex_c_strings[1117],v51);
 return v52;
 }
 EX_LD(v60,v17,56);
@@ -147774,7 +147789,7 @@ v195=f2980(v304,v305);
 v196=!v195;
 if(v196){
 EX_LD(v201,p3,24);
-v203=ex_c_strings[1116];
+v203=ex_c_strings[1118];
 EX_ST(&a204,0,v205);
 EX_ST(&a204,4,v203);
 EX_LD(v208,&a204,0);
@@ -148224,7 +148239,7 @@ r260_0=false;
 v268=r260_0;
 if(v268){
 EX_LD(v273,p3,24);
-v275=ex_c_strings[1117];
+v275=ex_c_strings[1119];
 EX_ST(&a276,0,v277);
 EX_ST(&a276,4,v275);
 EX_LD(v280,&a276,0);
@@ -148233,7 +148248,7 @@ EX_ST(&a283,0,v284);
 EX_ST(&a283,4,v24);
 EX_LD(v287,&a283,0);
 EX_ST(&a274,20,v287);
-v289=ex_c_strings[1118];
+v289=ex_c_strings[1120];
 EX_ST(&a290,0,v277);
 EX_ST(&a290,4,v289);
 EX_LD(v294,&a290,0);
@@ -148242,7 +148257,7 @@ EX_ST(&a297,0,v284);
 EX_ST(&a297,4,v24);
 EX_LD(v301,&a297,0);
 EX_ST(&a274,60,v301);
-v303=ex_c_strings[1119];
+v303=ex_c_strings[1121];
 EX_ST(&a304,0,v277);
 EX_ST(&a304,4,v303);
 EX_LD(v308,&a304,0);
@@ -148254,7 +148269,7 @@ return v313;
 }
 if(v250){
 EX_LD(v321,p3,24);
-v323=ex_c_strings[1120];
+v323=ex_c_strings[1122];
 EX_ST(&a324,0,v277);
 EX_ST(&a324,4,v323);
 EX_LD(v328,&a324,0);
@@ -148263,7 +148278,7 @@ EX_ST(&a331,0,v284);
 EX_ST(&a331,4,v371);
 EX_LD(v335,&a331,0);
 EX_ST(&a322,20,v335);
-v337=ex_c_strings[948];
+v337=ex_c_strings[950];
 EX_ST(&a338,0,v277);
 EX_ST(&a338,4,v337);
 EX_LD(v342,&a338,0);
@@ -148293,15 +148308,15 @@ EX_LD(v4,p0,0);
 switch (v4) {
 case 0:
 {
-return ex_c_strings[1121];
+return ex_c_strings[1123];
 } break;
 case 1:
 {
-return ex_c_strings[1122];
+return ex_c_strings[1124];
 } break;
 case 3:
 {
-return ex_c_strings[1123];
+return ex_c_strings[1125];
 } break;
 case 2:
 {
@@ -148310,13 +148325,13 @@ v28=f1650(v26,20);
 if(v28){
 r29_0=ex_c_strings[194];
 }else{
-r29_0=ex_c_strings[1124];
+r29_0=ex_c_strings[1126];
 }
 v34=r29_0;
 return v34;
 } break;
 default: {
-return ex_c_strings[1125];
+return ex_c_strings[1127];
 } break;
 }
 ex_c_trap("unreachable");
@@ -148447,19 +148462,19 @@ if(v55){
 memset(&v58,0,sizeof(v58));
 EX_LD(v62,v13,56);
 {
-v65=ex_c_slice_eq(v62,ex_c_strings[983],1U,4U);
+v65=ex_c_slice_eq(v62,ex_c_strings[985],1U,4U);
 if(v65){
 EX_LD(v69,v51,104);
 r63_0=v69;
 goto L_end_63;
 }
-v73=ex_c_slice_eq(v62,ex_c_strings[984],1U,4U);
+v73=ex_c_slice_eq(v62,ex_c_strings[986],1U,4U);
 if(v73){
 EX_LD(v77,v51,112);
 r63_0=v77;
 goto L_end_63;
 }
-v81=ex_c_slice_eq(v62,ex_c_strings[985],1U,4U);
+v81=ex_c_slice_eq(v62,ex_c_strings[987],1U,4U);
 if(v81){
 EX_LD(v85,v51,120);
 r63_0=v85;
@@ -148532,7 +148547,7 @@ v203=!v202;
 if(v203){
 EX_LD(v208,p2,24);
 EX_LD(v212,v13,56);
-f1607(p0,v208,ex_c_strings[1126],v212);
+f1607(p0,v208,ex_c_strings[1128],v212);
 }
 memset(&v215,0,sizeof(v215));
 return v215;
@@ -148565,7 +148580,7 @@ v355=r231_0;
 v258=f3202(v355);
 if((v258==(void*)(uintptr_t)0ULL)){
 EX_LD(v265,p2,24);
-v267=ex_c_strings[1127];
+v267=ex_c_strings[1129];
 EX_ST(&a268,0,v269);
 EX_ST(&a268,4,v267);
 EX_LD(v272,&a268,0);
@@ -148577,7 +148592,7 @@ EX_ST(&a277,0,v269);
 EX_ST(&a277,4,v276);
 EX_LD(v281,&a277,0);
 EX_ST(&a266,20,v281);
-v283=ex_c_strings[1128];
+v283=ex_c_strings[1130];
 EX_ST(&a284,0,v269);
 EX_ST(&a284,4,v283);
 EX_LD(v288,&a284,0);
@@ -148589,7 +148604,7 @@ EX_ST(&a294,0,v269);
 EX_ST(&a294,4,v293);
 EX_LD(v298,&a294,0);
 EX_ST(&a266,60,v298);
-v300=ex_c_strings[1129];
+v300=ex_c_strings[1131];
 EX_ST(&a301,0,v269);
 EX_ST(&a301,4,v300);
 EX_LD(v305,&a301,0);
@@ -148902,11 +148917,11 @@ EX_LD(v323,v301,0);
 if((v323==26)){
 EX_LD(v327,v1,0);
 EX_LD(v330,p3,24);
-v333=f3244(v327,v330,ex_c_strings[1130],v301);
+v333=f3244(v327,v330,ex_c_strings[1132],v301);
 }else{
 EX_LD(v335,v1,0);
 EX_LD(v338,p3,24);
-v341=f3244(v335,v338,ex_c_strings[1131],v301);
+v341=f3244(v335,v338,ex_c_strings[1133],v301);
 }
 memset(&v343,0,sizeof(v343));
 return v343;
@@ -149038,7 +149053,7 @@ L_end_129:;
 EX_LD(v184,v1,0);
 EX_LD(v187,p3,24);
 EX_LD(v191,v19,56);
-f1607(v184,v187,ex_c_strings[1132],v191);
+f1607(v184,v187,ex_c_strings[1134],v191);
 return false;
 }
 
@@ -149206,7 +149221,7 @@ v26=((u8*)p3+56);
 EX_LD(v28,p3,72);
 if((v28!=1)){
 EX_LD(v35,p3,24);
-v37=f3245(p0,v35,ex_c_strings[1133]);
+v37=f3245(p0,v35,ex_c_strings[1135]);
 return v37;
 }
 v43=f2892(v26,0);
@@ -149232,7 +149247,7 @@ r73_0=v68;
 v121=r73_0;
 if((v121==(void*)(uintptr_t)0ULL)){
 EX_LD(v86,v43,24);
-v88=f3245(p0,v86,ex_c_strings[1134]);
+v88=f3245(p0,v86,ex_c_strings[1136]);
 return v88;
 }
 EX_LD(v95,p3,48);
@@ -149327,7 +149342,7 @@ v107=((u8*)v104+48);
 EX_LD(v109,v104,64);
 if((v109==0)){
 EX_LD(v116,v78,24);
-f1605(p0,v116,ex_c_strings[1135]);
+f1605(p0,v116,ex_c_strings[1137]);
 return false;
 }
 EX_LD(v127,v104,64);
@@ -149368,7 +149383,7 @@ r172_0=(v176!=28);
 v180=r172_0;
 if(v180){
 EX_LD(v185,v78,24);
-f1605(p0,v185,ex_c_strings[1136]);
+f1605(p0,v185,ex_c_strings[1138]);
 return false;
 }
 v192=f859(v167);
@@ -149376,7 +149391,7 @@ v195=((u8*)v192+8);
 EX_LD(v197,v192,24);
 if((v197==0)){
 EX_LD(v204,v78,24);
-f1605(p0,v204,ex_c_strings[1135]);
+f1605(p0,v204,ex_c_strings[1137]);
 return false;
 }
 EX_LD(v215,v192,24);
@@ -150046,7 +150061,7 @@ EX_LD(v81,v77,0);
 v82=f1681(p1,v81);
 if((v82!=(void*)(uintptr_t)0ULL)){
 EX_LD(v90,p2,24);
-v92=ex_c_strings[1137];
+v92=ex_c_strings[1139];
 EX_ST(&a93,0,v94);
 EX_ST(&a93,4,v92);
 EX_LD(v97,&a93,0);
@@ -150056,7 +150071,7 @@ EX_ST(&a101,0,v94);
 EX_ST(&a101,4,v100);
 EX_LD(v105,&a101,0);
 EX_ST(&a91,20,v105);
-v107=ex_c_strings[1138];
+v107=ex_c_strings[1140];
 EX_ST(&a108,0,v94);
 EX_ST(&a108,4,v107);
 EX_LD(v112,&a108,0);
@@ -150139,7 +150154,7 @@ r206_0=false;
 v213=r206_0;
 if(v213){
 EX_LD(v218,p2,24);
-f1605(p0,v218,ex_c_strings[1139]);
+f1605(p0,v218,ex_c_strings[1141]);
 return false;
 }
 return true;
@@ -150159,7 +150174,7 @@ ex_t117 a30;
 ex_t117 v34;
 ex_s v37;
 i32 v17;
-v15=ex_c_strings[1140];
+v15=ex_c_strings[1142];
 v17=0;
 EX_ST(&a16,0,v17);
 EX_ST(&a16,4,v15);
@@ -150257,7 +150272,7 @@ EX_ST(&a64,0,v120);
 EX_LD(v122,&a64,0);
 v123=f1599(v122);
 if(v123){
-v129=f3244(p0,v18,ex_c_strings[1141],p4);
+v129=f3244(p0,v18,ex_c_strings[1143],p4);
 return false;
 }
 }
@@ -150328,7 +150343,7 @@ if((v38!=(void*)(uintptr_t)0ULL)){
 v46=f2980(v38,v35);
 v47=!v46;
 if(v47){
-f1605(p0,v24,ex_c_strings[1142]);
+f1605(p0,v24,ex_c_strings[1144]);
 return false;
 }
 }
@@ -150344,7 +150359,7 @@ r67_0=false;
 }
 v75=r67_0;
 if(v75){
-f1605(p0,v24,ex_c_strings[1143]);
+f1605(p0,v24,ex_c_strings[1145]);
 return false;
 }
 v85=f1350();
@@ -150361,7 +150376,7 @@ r96_0=v90;
 }
 v327=r96_0;
 if((v327==(void*)(uintptr_t)0ULL)){
-f1605(p0,v24,ex_c_strings[1144]);
+f1605(p0,v24,ex_c_strings[1146]);
 return false;
 }
 v116=f860(p3);
@@ -150428,12 +150443,12 @@ r203_0=v200;
 }
 v348=r203_0;
 if(v348){
-f1605(p0,v24,ex_c_strings[1145]);
+f1605(p0,v24,ex_c_strings[1147]);
 return false;
 }
 EX_LD(v231,v116,24);
 if((v195==v231)){
-f1605(p0,v24,ex_c_strings[1146]);
+f1605(p0,v24,ex_c_strings[1148]);
 return false;
 }
 if(p6){
@@ -150463,7 +150478,7 @@ r271_0=false;
 }
 v281=r271_0;
 if(v281){
-v286=ex_c_strings[1147];
+v286=ex_c_strings[1149];
 EX_ST(&a287,0,v288);
 EX_ST(&a287,4,v286);
 EX_LD(v291,&a287,0);
@@ -150473,7 +150488,7 @@ EX_ST(&a296,0,v297);
 EX_ST(&a296,4,v295);
 EX_LD(v300,&a296,0);
 EX_ST(&a285,20,v300);
-v302=ex_c_strings[1148];
+v302=ex_c_strings[1150];
 EX_ST(&a303,0,v288);
 EX_ST(&a303,4,v302);
 EX_LD(v307,&a303,0);
@@ -150557,14 +150572,14 @@ EX_LD(v23,p3,32);
 v24=f1660(p2,v23);
 if((v24!=(void*)(uintptr_t)0ULL)){
 EX_LD(v33,p3,32);
-v35=f3313(p0,v18,v33,ex_c_strings[1149]);
+v35=f3313(p0,v18,v33,ex_c_strings[1151]);
 return v35;
 }
 EX_LD(v40,p3,32);
 v41=f1681(p1,v40);
 if((v41!=(void*)(uintptr_t)0ULL)){
 EX_LD(v50,p3,32);
-v52=f3313(p0,v18,v50,ex_c_strings[1150]);
+v52=f3313(p0,v18,v50,ex_c_strings[1152]);
 return v52;
 }
 EX_LD(v59,p3,32);
@@ -150595,7 +150610,7 @@ r96_0=v62;
 v104=r96_0;
 if(v104){
 EX_LD(v110,p3,32);
-v112=f3313(p0,v18,v110,ex_c_strings[1151]);
+v112=f3313(p0,v18,v110,ex_c_strings[1153]);
 return v112;
 }
 EX_LD(v116,p3,88);
@@ -150604,13 +150619,13 @@ if((v117==25)){
 EX_LD(v121,&a64,0);
 if((v121==(void*)(uintptr_t)0ULL)){
 EX_LD(v130,p3,32);
-v132=f3313(p0,v18,v130,ex_c_strings[1152]);
+v132=f3313(p0,v18,v130,ex_c_strings[1154]);
 return v132;
 }
 EX_LD(v136,p3,112);
 if(v136){
 EX_LD(v142,p3,32);
-v144=f3313(p0,v18,v142,ex_c_strings[1153]);
+v144=f3313(p0,v18,v142,ex_c_strings[1155]);
 return v144;
 }
 }
@@ -150623,7 +150638,7 @@ r150_0=v62;
 }
 v160=r150_0;
 if(v160){
-f1605(p0,v18,ex_c_strings[1154]);
+f1605(p0,v18,ex_c_strings[1156]);
 return v62;
 }
 EX_LD(v170,p3,113);
@@ -150640,7 +150655,7 @@ if((v184!=(void*)(uintptr_t)0ULL)){
 v192=f1659(p0,v184);
 v193=!v192;
 if(v193){
-v198=ex_c_strings[933];
+v198=ex_c_strings[935];
 EX_ST(&a199,0,v200);
 EX_ST(&a199,4,v198);
 EX_LD(v203,&a199,0);
@@ -150649,7 +150664,7 @@ EX_ST(&a206,0,v207);
 EX_ST(&a206,4,v184);
 EX_LD(v210,&a206,0);
 EX_ST(&a197,20,v210);
-v212=ex_c_strings[1155];
+v212=ex_c_strings[1157];
 EX_ST(&a213,0,v200);
 EX_ST(&a213,4,v212);
 EX_LD(v217,&a213,0);
@@ -150689,7 +150704,7 @@ EX_LD(v296,p2,197);
 v297=!v296;
 if(v297){
 EX_LD(v302,p3,88);
-v304=f1652(p0,v302,ex_c_strings[1156]);
+v304=f1652(p0,v302,ex_c_strings[1158]);
 v305=!v304;
 r298_0=v305;
 }else{
@@ -150730,7 +150745,7 @@ v371=f3307(v351);
 v372=!v371;
 if(v372){
 EX_LD(v377,v351,8);
-f1605(p0,v377,ex_c_strings[1157]);
+f1605(p0,v377,ex_c_strings[1159]);
 return v62;
 }
 }
@@ -150744,7 +150759,7 @@ r386_0=v62;
 }
 v396=r386_0;
 if(v396){
-f1605(p0,v18,ex_c_strings[1158]);
+f1605(p0,v18,ex_c_strings[1160]);
 return v62;
 }
 EX_LD(v404,&a64,0);
@@ -150759,7 +150774,7 @@ r412_0=v62;
 }
 v425=r412_0;
 if(v425){
-v430=ex_c_strings[1159];
+v430=ex_c_strings[1161];
 EX_ST(&a431,0,v200);
 EX_ST(&a431,4,v430);
 EX_LD(v435,&a431,0);
@@ -150768,7 +150783,7 @@ EX_ST(&a438,0,v207);
 EX_ST(&a438,4,v254);
 EX_LD(v442,&a438,0);
 EX_ST(&a429,20,v442);
-v444=ex_c_strings[974];
+v444=ex_c_strings[976];
 EX_ST(&a445,0,v200);
 EX_ST(&a445,4,v444);
 EX_LD(v449,&a445,0);
@@ -150897,7 +150912,7 @@ v68=false;
 EX_LD(v15,p3,8);
 EX_LD(v19,p3,48);
 if((v19!=30)){
-v26=f3318(p0,v15,ex_c_strings[1160]);
+v26=f3318(p0,v15,ex_c_strings[1162]);
 return v26;
 }
 EX_LD(v32,p3,40);
@@ -150920,11 +150935,11 @@ EX_LD(v72,p3,40);
 EX_LD(v74,v72,8);
 EX_LD(v75,v74,0);
 if((v75==1)){
-v82=f3318(p0,v15,ex_c_strings[1161]);
+v82=f3318(p0,v15,ex_c_strings[1163]);
 return v82;
 }
 EX_LD(v87,p3,40);
-v89=f1652(p0,v87,ex_c_strings[1162]);
+v89=f1652(p0,v87,ex_c_strings[1164]);
 v90=!v89;
 if(v90){
 return v68;
@@ -151030,7 +151045,7 @@ r27_0=v126;
 }
 v127=r27_0;
 if((v127==(void*)(uintptr_t)0ULL)){
-v51=f3244(p0,v18,ex_c_strings[1163],p3);
+v51=f3244(p0,v18,ex_c_strings[1165],p3);
 return false;
 }
 v57=f1350();
@@ -151051,7 +151066,7 @@ goto L_end_79;
 } break;
 case 2:
 {
-v95=f3244(p0,v18,ex_c_strings[1164],p3);
+v95=f3244(p0,v18,ex_c_strings[1166],p3);
 return false;
 } break;
 case 3:
@@ -151059,7 +151074,7 @@ case 3:
 return false;
 } break;
 default: {
-v107=f3244(p0,v18,ex_c_strings[1163],p3);
+v107=f3244(p0,v18,ex_c_strings[1165],p3);
 return false;
 } break;
 }
@@ -151069,7 +151084,7 @@ v112=f1623(v110,p3);
 v113=!v112;
 if(v113){
 EX_LD(v118,&a56,0);
-v121=f3319(p0,v18,ex_c_strings[1165],v118,ex_c_strings[1166],p3);
+v121=f3319(p0,v18,ex_c_strings[1167],v118,ex_c_strings[1168],p3);
 return v121;
 }
 return true;
@@ -151092,7 +151107,7 @@ EX_LD(v20,v19,0);
 if((v20==1)){
 v27=f802(v19);
 EX_LD(v29,v27,24);
-v31=ex_c_slice_eq(v29,ex_c_strings[1167],1U,4U);
+v31=ex_c_slice_eq(v29,ex_c_strings[1169],1U,4U);
 r23_0=v31;
 }else{
 r23_0=v33;
@@ -151111,7 +151126,7 @@ return v33;
 EX_LD(v61,&a43,0);
 v62=!v61;
 if(v62){
-v67=f3318(p0,v15,ex_c_strings[1168]);
+v67=f3318(p0,v15,ex_c_strings[1170]);
 return v67;
 }
 EX_LD(v72,v53,8);
@@ -151158,7 +151173,7 @@ r138_0=v33;
 }
 v145=r138_0;
 if(v145){
-v151=f3244(p0,v15,ex_c_strings[1169],v72);
+v151=f3244(p0,v15,ex_c_strings[1171],v72);
 return v33;
 }
 EX_LD(v157,p3,48);
@@ -151215,7 +151230,7 @@ EX_LD(v256,p2,197);
 v257=!v256;
 if(v257){
 EX_LD(v262,p3,40);
-v264=f1652(p0,v262,ex_c_strings[1162]);
+v264=f1652(p0,v262,ex_c_strings[1164]);
 v265=!v264;
 r258_0=v265;
 }else{
@@ -151237,13 +151252,13 @@ if(v286){
 v289=f2969(v390);
 v290=!v289;
 if(v290){
-v296=f3244(p0,v15,ex_c_strings[1170],v390);
+v296=f3244(p0,v15,ex_c_strings[1172],v390);
 return v33;
 }
 EX_LD(v301,p3,40);
 v302=f3283(v301);
 if(v302){
-v307=f3318(p0,v15,ex_c_strings[1110]);
+v307=f3318(p0,v15,ex_c_strings[1112]);
 return v307;
 }
 EX_LD(v310,v390,0);
@@ -151266,7 +151281,7 @@ if(v336){
 v340=f1623(v390,v72);
 v341=!v340;
 if(v341){
-v349=f3319(p0,v15,ex_c_strings[947],v390,ex_c_strings[1171],v72);
+v349=f3319(p0,v15,ex_c_strings[949],v390,ex_c_strings[1173],v72);
 return v349;
 }
 return true;
@@ -151277,7 +151292,7 @@ EX_LD(v363,p3,40);
 v366=f3240(p0,p1,v363,v390,v277);
 v367=!v366;
 if(v367){
-v375=f3319(p0,v15,ex_c_strings[947],v390,ex_c_strings[1172],v277);
+v375=f3319(p0,v15,ex_c_strings[949],v390,ex_c_strings[1174],v277);
 return v375;
 }
 return true;
@@ -151611,7 +151626,7 @@ v51=r39_0;
 if(v51){
 EX_LD(v56,v25,8);
 EX_LD(v59,v25,32);
-v61=f3313(p0,v56,v59,ex_c_strings[1173]);
+v61=f3313(p0,v56,v59,ex_c_strings[1175]);
 return v61;
 }
 EX_LD(v67,v25,8);
@@ -151632,11 +151647,11 @@ EX_LD(v101,v83,8);
 EX_LD(v102,v101,0);
 if((v102!=26)){
 EX_LD(v109,v25,8);
-v114=f3244(p0,v109,ex_c_strings[1174],v101);
+v114=f3244(p0,v109,ex_c_strings[1176],v101);
 return v73;
 }
 EX_LD(v120,v25,88);
-v122=f1652(p0,v120,ex_c_strings[1175]);
+v122=f1652(p0,v120,ex_c_strings[1177]);
 v123=!v122;
 if(v123){
 return v73;
@@ -151660,7 +151675,7 @@ v173=f2980(v171,v147);
 v174=!v173;
 if(v174){
 EX_LD(v181,v157,8);
-v182=f3244(p0,v18,ex_c_strings[1176],v181);
+v182=f3244(p0,v18,ex_c_strings[1178],v181);
 return v73;
 }
 r28_0=v21;
@@ -151735,7 +151750,7 @@ goto L_cont_266;
 L_end_266:;
 EX_LD(v296,v252,16);
 if((v296==0)){
-v303=f3318(p0,v18,ex_c_strings[1177]);
+v303=f3318(p0,v18,ex_c_strings[1179]);
 return v303;
 }
 v309=f1646(p0,v252);
@@ -152239,7 +152254,7 @@ if(v137){
 v141=f2980(v178,v179);
 v142=!v141;
 if(v142){
-v149=f3334(p0,v18,ex_c_strings[1178],v178,v179);
+v149=f3334(p0,v18,ex_c_strings[1180],v178,v179);
 return v149;
 }
 EX_ST(p4,0,v178);
@@ -152247,7 +152262,7 @@ return true;
 }
 }
 }
-v163=f3334(p0,v18,ex_c_strings[1179],v178,v179);
+v163=f3334(p0,v18,ex_c_strings[1181],v178,v179);
 return v163;
 }
 
@@ -152281,7 +152296,7 @@ r42_0=false;
 }
 v48=r42_0;
 if(v48){
-v54=f3244(p0,v12,ex_c_strings[1180],p2);
+v54=f3244(p0,v12,ex_c_strings[1182],p2);
 return false;
 }
 EX_LD(v59,p1,200);
@@ -152316,7 +152331,7 @@ r91_0=false;
 }
 v102=r91_0;
 if(v102){
-v107=f3318(p0,v12,ex_c_strings[1181]);
+v107=f3318(p0,v12,ex_c_strings[1183]);
 return v107;
 }
 }
@@ -152349,7 +152364,7 @@ v96=true;
 EX_LD(v27,p3,8);
 EX_LD(v31,p3,185);
 if(v31){
-v36=f3318(p0,v27,ex_c_strings[1182]);
+v36=f3318(p0,v27,ex_c_strings[1184]);
 return v36;
 }
 EX_LD(v43,p3,112);
@@ -152407,7 +152422,7 @@ r126_0=v136;
 }
 v138=r126_0;
 if(v138){
-v143=f3318(p0,v27,ex_c_strings[1183]);
+v143=f3318(p0,v27,ex_c_strings[1185]);
 return v143;
 }
 memset(&a146,0,32);
@@ -152428,7 +152443,7 @@ return v174;
 EX_LD(v179,p3,112);
 v180=f3330(v179);
 if((v180==(void*)(uintptr_t)0ULL)){
-v187=f3318(p0,v27,ex_c_strings[1184]);
+v187=f3318(p0,v27,ex_c_strings[1186]);
 return v187;
 }
 EX_ST(p3,224,v180);
@@ -152589,7 +152604,7 @@ v103=&a103;
 EX_LD(v21,p3,8);
 EX_LD(v25,p3,185);
 if(v25){
-v30=f3318(p0,v21,ex_c_strings[1182]);
+v30=f3318(p0,v21,ex_c_strings[1184]);
 return v30;
 }
 EX_LD(v35,p3,112);
@@ -152605,9 +152620,9 @@ v59=(v57==14);
 EX_LD(v62,v46,0);
 if((v62!=22)){
 if(v59){
-r69_0=ex_c_strings[1185];
+r69_0=ex_c_strings[1187];
 }else{
-r69_0=ex_c_strings[1186];
+r69_0=ex_c_strings[1188];
 }
 v74=r69_0;
 v75=f3318(p0,v21,v74);
@@ -152622,7 +152637,7 @@ r78_0=false;
 }
 v90=r78_0;
 if(v90){
-v95=f3318(p0,v21,ex_c_strings[1187]);
+v95=f3318(p0,v21,ex_c_strings[1189]);
 return v95;
 }
 EX_LD(v99,p3,112);
@@ -152820,7 +152835,7 @@ r140_0=v33;
 v153=r140_0;
 if(v153){
 EX_LD(v155,v1,0);
-v158=f3318(v155,v21,ex_c_strings[1188]);
+v158=f3318(v155,v21,ex_c_strings[1190]);
 return v158;
 }
 EX_LD(v160,v10,0);
@@ -152844,7 +152859,7 @@ r172_0=v33;
 v180=r172_0;
 if(v180){
 EX_LD(v182,v1,0);
-v185=f3318(v182,v21,ex_c_strings[1189]);
+v185=f3318(v182,v21,ex_c_strings[1191]);
 return v185;
 }
 EX_LD(v187,v10,0);
@@ -152920,7 +152935,7 @@ ex_t117 a30;
 ex_t117 v34;
 ex_s v37;
 i32 v17;
-v15=ex_c_strings[1190];
+v15=ex_c_strings[1192];
 v17=0;
 EX_ST(&a16,0,v17);
 EX_ST(&a16,4,v15);
@@ -152969,7 +152984,7 @@ v37=f2519(v24,v180);
 EX_LD(v40,p3,32);
 v41=ex_c_slice_eq(v37,v40,1U,4U);
 if(v41){
-v49=f3343(p0,v18,v40,ex_c_strings[1191]);
+v49=f3343(p0,v18,v40,ex_c_strings[1193]);
 return v49;
 }
 }
@@ -153013,7 +153028,7 @@ v107=((u8*)p2+160);
 v109=f2521(v107,v186);
 if((v109!=v61)){
 EX_LD(v117,p3,32);
-v119=f3343(p0,v18,v117,ex_c_strings[1192]);
+v119=f3343(p0,v18,v117,ex_c_strings[1194]);
 return v119;
 }
 r88_0=true;
@@ -153325,7 +153340,7 @@ EX_ST(v139,288,v18);
 EX_LD(v143,v1,0);
 EX_LD(v144,v10,0);
 EX_LD(v146,v144,8);
-v148=f3318(v143,v146,ex_c_strings[1193]);
+v148=f3318(v143,v146,ex_c_strings[1195]);
 return v148;
 }
 EX_LD(v150,v10,0);
@@ -153345,7 +153360,7 @@ EX_LD(v17,p4,0);
 EX_LD(v19,v17,24);
 EX_LD(v23,p4,8);
 if((v23!=(void*)(uintptr_t)0ULL)){
-v31=f3318(p0,v19,ex_c_strings[1194]);
+v31=f3318(p0,v19,ex_c_strings[1196]);
 return v31;
 }
 EX_LD(v37,p4,0);
@@ -153372,7 +153387,7 @@ goto L_end_68;
 v78=f2518(v65,v112);
 v80=f2980(v78,v53);
 if(v80){
-v86=f3244(p0,v19,ex_c_strings[1195],v53);
+v86=f3244(p0,v19,ex_c_strings[1197],v53);
 return false;
 }
 }
@@ -153411,7 +153426,7 @@ EX_LD(v17,p4,0);
 EX_LD(v19,v17,24);
 EX_LD(v23,p4,8);
 if((v23!=(void*)(uintptr_t)0ULL)){
-v31=f3318(p0,v19,ex_c_strings[1196]);
+v31=f3318(p0,v19,ex_c_strings[1198]);
 return v31;
 }
 EX_LD(v37,p4,0);
@@ -153437,7 +153452,7 @@ r65_0=(v72==30);
 }
 v76=r65_0;
 if(v76){
-v81=ex_c_strings[1197];
+v81=ex_c_strings[1199];
 EX_ST(&a82,0,v83);
 EX_ST(&a82,4,v81);
 EX_LD(v86,&a82,0);
@@ -153462,7 +153477,7 @@ goto L_end_107;
 v117=f2518(v104,v151);
 v119=f2980(v117,v53);
 if(v119){
-v125=f3244(p0,v19,ex_c_strings[1198],v53);
+v125=f3244(p0,v19,ex_c_strings[1200],v53);
 return false;
 }
 }
@@ -153523,7 +153538,7 @@ return false;
 }
 EX_LD(v31,p3,8);
 if((v31!=(void*)(uintptr_t)0ULL)){
-v39=f3318(p0,v16,ex_c_strings[1199]);
+v39=f3318(p0,v16,ex_c_strings[1201]);
 return v39;
 }
 memset(&v42,0,sizeof(v42));
@@ -153558,7 +153573,7 @@ v92=f2980(v199,v75);
 v93=!v92;
 if(v93){
 EX_LD(v98,&a50,0);
-f1607(p0,v16,ex_c_strings[1200],v98);
+f1607(p0,v16,ex_c_strings[1202],v98);
 return false;
 }
 }
@@ -153598,14 +153613,14 @@ return false;
 v138=f1672(v21,v217);
 if((v138<0)){
 v150=f3018(v21);
-v151=f3319(p0,v16,ex_c_strings[933],v217,ex_c_strings[1108],v150);
+v151=f3319(p0,v16,ex_c_strings[935],v217,ex_c_strings[1110],v150);
 return v151;
 }
 v155=((u8*)p2+72);
 v157=f2446(v155,v138);
 EX_LD(v160,v157,0);
 if(v160){
-v166=f3244(p0,v16,ex_c_strings[1201],v217);
+v166=f3244(p0,v16,ex_c_strings[1203],v217);
 return false;
 }
 v170=true;
@@ -153648,7 +153663,7 @@ return false;
 v42=f2980(v32,v23);
 v43=!v42;
 if(v43){
-v51=f3319(p0,v19,ex_c_strings[1202],v32,ex_c_strings[1203],v23);
+v51=f3319(p0,v19,ex_c_strings[1204],v32,ex_c_strings[1205],v23);
 return v51;
 }
 EX_LD(v55,p4,8);
@@ -153656,7 +153671,7 @@ if((v55!=(void*)(uintptr_t)0ULL)){
 EX_LD(v63,p3,8);
 v64=!v63;
 if(v64){
-v70=f3244(p0,v19,ex_c_strings[1204],v23);
+v70=f3244(p0,v19,ex_c_strings[1206],v23);
 return false;
 }
 v79=f3139(p0,p1,p2,v55,v23);
@@ -153667,7 +153682,7 @@ v89=f2980(v79,v23);
 v90=!v89;
 if(v90){
 EX_LD(v95,v55,24);
-v100=f3319(p0,v95,ex_c_strings[1205],v79,ex_c_strings[1203],v23);
+v100=f3319(p0,v95,ex_c_strings[1207],v79,ex_c_strings[1205],v23);
 return v100;
 }
 }
@@ -153695,7 +153710,7 @@ v140=f2520(v126,v257);
 EX_LD(v141,&a107,0);
 v142=f1635(p0,v140,v141);
 if(v142){
-v147=f3318(p0,v19,ex_c_strings[1206]);
+v147=f3318(p0,v19,ex_c_strings[1208]);
 return v147;
 }
 }
@@ -153734,7 +153749,7 @@ v209=f2446(v207,v199);
 EX_LD(v212,v209,0);
 if(v212){
 EX_LD(v219,v192,56);
-f1607(p0,v19,ex_c_strings[1207],v219);
+f1607(p0,v19,ex_c_strings[1209],v219);
 return false;
 }
 EX_ST(v209,0,v224);
@@ -154054,7 +154069,7 @@ r150_0=false;
 }
 v157=r150_0;
 if(v157){
-v163=f3244(p0,v18,ex_c_strings[1208],v28);
+v163=f3244(p0,v18,ex_c_strings[1210],v28);
 return false;
 }
 v170=f3347(p0,p1,p2,p3,&a36);
@@ -154116,7 +154131,7 @@ v260=f2439(v246,v489);
 EX_LD(v263,v260,0);
 if(v263){
 if(v488){
-v270=f3318(p0,v18,ex_c_strings[1209]);
+v270=f3318(p0,v18,ex_c_strings[1211]);
 return v270;
 }
 r264_0=true;
@@ -154217,7 +154232,7 @@ r391_0=false;
 }
 v404=r391_0;
 if(v404){
-v409=f3318(p0,v18,ex_c_strings[1210]);
+v409=f3318(p0,v18,ex_c_strings[1212]);
 return v409;
 }
 }
@@ -154230,7 +154245,7 @@ r414_0=false;
 }
 v420=r414_0;
 if(v420){
-v425=f3318(p0,v18,ex_c_strings[1211]);
+v425=f3318(p0,v18,ex_c_strings[1213]);
 return v425;
 }
 EX_LD(v428,&a36,11);
@@ -154242,7 +154257,7 @@ r429_0=false;
 }
 v435=r429_0;
 if(v435){
-v440=f3318(p0,v18,ex_c_strings[1212]);
+v440=f3318(p0,v18,ex_c_strings[1214]);
 return v440;
 }
 EX_LD(v443,&a36,24);
@@ -154257,7 +154272,7 @@ r451_0=false;
 }
 v462=r451_0;
 if(v462){
-v467=f3318(p0,v18,ex_c_strings[1213]);
+v467=f3318(p0,v18,ex_c_strings[1215]);
 return v467;
 }
 }
@@ -154328,10 +154343,10 @@ r57_0=v51;
 v67=r57_0;
 if(v67){
 EX_LD(v72,v15,24);
-v74=f3318(p0,v72,ex_c_strings[1214]);
+v74=f3318(p0,v72,ex_c_strings[1216]);
 return v74;
 }
-v79=f1652(p0,v15,ex_c_strings[1215]);
+v79=f1652(p0,v15,ex_c_strings[1217]);
 v80=!v79;
 if(v80){
 return v51;
@@ -154773,21 +154788,21 @@ void *v38,*v53,*v61,*v72;
 EX_LD(v18,p3,8);
 EX_LD(v22,p2,192);
 if((v22!=0)){
-v29=f3318(p0,v18,ex_c_strings[1216]);
+v29=f3318(p0,v18,ex_c_strings[1218]);
 return v29;
 }
 EX_LD(v32,p4,0);
 if((v32==1)){
 EX_LD(v38,p3,32);
 if((v38!=(void*)(uintptr_t)0ULL)){
-v46=f3318(p0,v18,ex_c_strings[1217]);
+v46=f3318(p0,v18,ex_c_strings[1219]);
 return v46;
 }
 return true;
 }
 EX_LD(v53,p3,32);
 if((v53==(void*)(uintptr_t)0ULL)){
-v61=f3244(p0,v18,ex_c_strings[1218],p4);
+v61=f3244(p0,v18,ex_c_strings[1220],p4);
 return false;
 }
 v72=f3139(p0,p1,p2,v53,p4);
@@ -154796,12 +154811,12 @@ return false;
 }
 v82=f3362(v53,p4);
 if(v82){
-v87=f3318(p0,v18,ex_c_strings[1219]);
+v87=f3318(p0,v18,ex_c_strings[1221]);
 return v87;
 }
 EX_LD(v90,p4,0);
 if((v90!=20)){
-v97=f1652(p0,v53,ex_c_strings[1220]);
+v97=f1652(p0,v53,ex_c_strings[1222]);
 v98=!v97;
 r93_0=v98;
 }else{
@@ -154814,7 +154829,7 @@ return false;
 v111=f3240(p0,p1,v53,v72,p4);
 v112=!v111;
 if(v112){
-v120=f3319(p0,v18,ex_c_strings[1221],v72,ex_c_strings[1222],p4);
+v120=f3319(p0,v18,ex_c_strings[1223],v72,ex_c_strings[1224],p4);
 return v120;
 }
 return true;
@@ -154894,7 +154909,7 @@ v77=!v98;
 if(v77){
 EX_LD(v82,p2,8);
 EX_LD(v84,&a9,0);
-f1607(p0,v82,ex_c_strings[1223],v84);
+f1607(p0,v82,ex_c_strings[1225],v84);
 return false;
 }
 return true;
@@ -154983,7 +154998,7 @@ v141=!v140;
 if(v141){
 EX_LD(v146,p3,8);
 EX_LD(v150,v128,8);
-v151=f3244(p0,v146,ex_c_strings[1224],v150);
+v151=f3244(p0,v146,ex_c_strings[1226],v150);
 return false;
 }
 v155=((u8*)p2+64);
@@ -155018,7 +155033,7 @@ if((v19==13)){
 EX_LD(v226,p2,192);
 if((v226!=v227)){
 EX_LD(v233,p3,8);
-v235=f3318(p0,v233,ex_c_strings[1225]);
+v235=f3318(p0,v233,ex_c_strings[1227]);
 return v235;
 }
 v239=f879(p3);
@@ -155030,14 +155045,14 @@ if((v248==1)){
 EX_LD(v254,v239,32);
 if((v254!=(void*)(uintptr_t)0ULL)){
 EX_LD(v262,p3,8);
-v264=f3318(p0,v262,ex_c_strings[1076]);
+v264=f3318(p0,v262,ex_c_strings[1078]);
 return v264;
 }
 }else{
 EX_LD(v270,v239,32);
 if((v270==(void*)(uintptr_t)0ULL)){
 EX_LD(v277,p3,8);
-v279=f3318(p0,v277,ex_c_strings[1077]);
+v279=f3318(p0,v277,ex_c_strings[1079]);
 return v279;
 }
 EX_LD(v290,p2,200);
@@ -155050,7 +155065,7 @@ v306=f3240(p0,p1,v270,v291,v305);
 v307=!v306;
 if(v307){
 EX_LD(v312,v270,24);
-v314=ex_c_strings[1078];
+v314=ex_c_strings[1080];
 EX_ST(&a315,0,v227);
 EX_ST(&a315,4,v314);
 EX_LD(v319,&a315,0);
@@ -155059,7 +155074,7 @@ EX_ST(&a322,0,v24);
 EX_ST(&a322,4,v291);
 EX_LD(v326,&a322,0);
 EX_ST(&a313,20,v326);
-v328=ex_c_strings[948];
+v328=ex_c_strings[950];
 EX_ST(&a329,0,v227);
 EX_ST(&a329,4,v328);
 EX_LD(v333,&a329,0);
@@ -155078,7 +155093,7 @@ return false;
 EX_LD(v353,v239,32);
 if((v353!=(void*)(uintptr_t)0ULL)){
 EX_LD(v361,p3,8);
-v363=f3318(p0,v361,ex_c_strings[1080]);
+v363=f3318(p0,v361,ex_c_strings[1082]);
 return v363;
 }
 }
@@ -155268,7 +155283,7 @@ ex_t90 v33;
 i32 v38;
 void *v15,*v51;
 v15=f3064(p0,13);
-v22=f3366(p1,17,ex_c_strings[1226]);
+v22=f3366(p1,17,ex_c_strings[1228]);
 EX_ST(v15,24,v22);
 EX_ST(v15,48,p2);
 v33=f3366(p1,2,p3);
@@ -155285,7 +155300,7 @@ static void* f3372(void* p0,ex_t90 p1,ex_s p2){
 ex_t90 a4;
 ex_s a7;
 void *v14,*v16;
-v14=f3369(p0,p1,ex_c_strings[1227]);
+v14=f3369(p0,p1,ex_c_strings[1229]);
 v16=f3371(p0,p1,v14,p2);
 return v16;
 }
@@ -155357,7 +155372,7 @@ ex_t90 a4;
 ex_t90 v16;
 void *v9,*v19;
 v9=f3065(p0,6);
-v16=f3366(p1,75,ex_c_strings[1228]);
+v16=f3366(p1,75,ex_c_strings[1230]);
 EX_ST(v9,24,v16);
 v19=f842(v9);
 return v19;
@@ -155409,7 +155424,7 @@ return v37;
 static void* f3379(void* p0,ex_t90 p1,i32 p2){
 ex_t90 a4;
 void *v14,*v19,*v20;
-v14=f3372(p0,p1,ex_c_strings[1229]);
+v14=f3372(p0,p1,ex_c_strings[1231]);
 v19=f3373(p0,p1,((i64)p2));
 v20=f3378(p0,p1,v14,v19);
 return v20;
@@ -155420,7 +155435,7 @@ ex_t90 a4;
 ex_t90 v19;
 void *v12,*v26;
 v12=f3096(p0,3);
-v19=f3366(p1,60,ex_c_strings[722]);
+v19=f3366(p1,60,ex_c_strings[724]);
 EX_ST(v12,8,v19);
 EX_ST(v12,32,p2);
 v26=f861(v12);
@@ -155556,7 +155571,7 @@ v61=f1350();
 EX_ST(v29,248,v61);
 v65=f2960(v24);
 EX_ST(v65,40,v29);
-f3383(v24,p1,v29,v65,ex_c_strings[1227],p3);
+f3383(v24,p1,v29,v65,ex_c_strings[1229],p3);
 if((p5!=(void*)(uintptr_t)0ULL)){
 f3383(v24,p1,v29,v65,p4,p5);
 }
@@ -155645,7 +155660,7 @@ r41_0=false;
 v49=r41_0;
 if(v49){
 EX_LD(v54,p2,24);
-v56=ex_c_strings[933];
+v56=ex_c_strings[935];
 EX_ST(&a57,0,v58);
 EX_ST(&a57,4,v56);
 EX_LD(v61,&a57,0);
@@ -155654,7 +155669,7 @@ EX_ST(&a64,0,v65);
 EX_ST(&a64,4,v29);
 EX_LD(v68,&a64,0);
 EX_ST(&a55,20,v68);
-v70=ex_c_strings[1230];
+v70=ex_c_strings[1232];
 EX_ST(&a71,0,v58);
 EX_ST(&a71,4,v70);
 EX_LD(v75,&a71,0);
@@ -155663,7 +155678,7 @@ EX_ST(&a78,0,v58);
 EX_ST(&a78,4,p3);
 EX_LD(v82,&a78,0);
 EX_ST(&a55,60,v82);
-v84=ex_c_strings[1231];
+v84=ex_c_strings[1233];
 EX_ST(&a85,0,v58);
 EX_ST(&a85,4,v84);
 EX_LD(v89,&a85,0);
@@ -155756,7 +155771,7 @@ v86=r76_0;
 if(v86){
 EX_LD(v91,v51,32);
 EX_LD(v93,v91,24);
-v95=ex_c_strings[933];
+v95=ex_c_strings[935];
 EX_ST(&a96,0,v97);
 EX_ST(&a96,4,v95);
 EX_LD(v100,&a96,0);
@@ -155766,7 +155781,7 @@ EX_ST(&a105,0,v106);
 EX_ST(&a105,4,v104);
 EX_LD(v109,&a105,0);
 EX_ST(&a94,20,v109);
-v111=ex_c_strings[1232];
+v111=ex_c_strings[1234];
 EX_ST(&a112,0,v97);
 EX_ST(&a112,4,v111);
 EX_LD(v116,&a112,0);
@@ -155795,13 +155810,13 @@ goto L_cont_40;
 }
 L_end_40:;
 EX_LD(v149,p2,208);
-v151=f3386(p0,p1,v149,ex_c_strings[714]);
+v151=f3386(p0,p1,v149,ex_c_strings[716]);
 if((v151==(void*)(uintptr_t)0ULL)){
 memset(&v155,0,sizeof(v155));
 return v155;
 }
 EX_LD(v164,p2,216);
-v166=f3386(p0,p1,v164,ex_c_strings[983]);
+v166=f3386(p0,p1,v164,ex_c_strings[985]);
 if((v166==(void*)(uintptr_t)0ULL)){
 memset(&v170,0,sizeof(v170));
 return v170;
@@ -155814,7 +155829,7 @@ r184_0=v181;
 r184_0=v177;
 }
 v473=r184_0;
-v195=f3386(p0,p1,v473,ex_c_strings[722]);
+v195=f3386(p0,p1,v473,ex_c_strings[724]);
 if((v195==(void*)(uintptr_t)0ULL)){
 memset(&v199,0,sizeof(v199));
 return v199;
@@ -155841,7 +155856,7 @@ v264=f1641(p0,v258,v134);
 v270=f1641(p0,v258,v77);
 EX_LD(v273,&a14,0);
 v279=f1609(p0,5);
-f3382(v12,v273,v218,v250,ex_c_strings[1229],v279);
+f3382(v12,v273,v218,v250,ex_c_strings[1231],v279);
 EX_LD(v282,v151,0);
 if((v282!=1)){
 EX_LD(v287,v195,0);
@@ -155852,7 +155867,7 @@ r285_0=v134;
 v293=r285_0;
 if(v293){
 EX_LD(v296,&a14,0);
-f3382(v12,v296,v218,v250,ex_c_strings[1233],v195);
+f3382(v12,v296,v218,v250,ex_c_strings[1235],v195);
 }
 v306=f1609(p0,2);
 EX_LD(v309,v151,0);
@@ -155900,15 +155915,15 @@ r373_0=v367;
 }
 v486=r373_0;
 EX_LD(v379,&a14,0);
-v385=f3384(p1,v379,ex_c_strings[1234],v264,ex_c_strings[1235],v486,v479);
+v385=f3384(p1,v379,ex_c_strings[1236],v264,ex_c_strings[1237],v486,v479);
 EX_LD(v389,&a14,0);
 memset(&v393,0,sizeof(v393));
 v396=f1609(p0,1);
-v397=f3384(p1,v389,ex_c_strings[1236],v264,ex_c_strings[63],v393,v396);
+v397=f3384(p1,v389,ex_c_strings[1238],v264,ex_c_strings[63],v393,v396);
 EX_LD(v401,&a14,0);
 memset(&v405,0,sizeof(v405));
 v408=f1609(p0,2);
-v409=f3384(p1,v401,ex_c_strings[1237],v270,ex_c_strings[63],v405,v408);
+v409=f3384(p1,v401,ex_c_strings[1239],v270,ex_c_strings[63],v405,v408);
 EX_ST(v218,104,v385);
 EX_ST(v218,112,v397);
 EX_ST(v218,120,v409);
@@ -156316,7 +156331,7 @@ ex_s v29;
 i32 v28,v33,v34;
 void *v45,*v47,*v49;
 EX_LD(v28,p5,0);
-v29=f3367(p0,ex_c_strings[1238],v28);
+v29=f3367(p0,ex_c_strings[1240],v28);
 EX_LD(v33,p5,0);
 v34=(i32)((u32)v33+(u32)1);
 EX_ST(p5,0,v34);
@@ -156334,7 +156349,7 @@ ex_t90 v33;
 i32 v22,v27,v28;
 void *v39,*v41,*v44,*v46,*v48,*v50;
 EX_LD(v22,p5,0);
-v23=f3367(p0,ex_c_strings[1239],v22);
+v23=f3367(p0,ex_c_strings[1241],v22);
 EX_LD(v27,p5,0);
 v28=(i32)((u32)v27+(u32)1);
 EX_ST(p5,0,v28);
@@ -156443,7 +156458,7 @@ v144=r135_0;
 if(v144){
 EX_LD(v149,v103,88);
 EX_LD(v151,v149,24);
-f1605(p0,v151,ex_c_strings[1240]);
+f1605(p0,v151,ex_c_strings[1242]);
 return false;
 }
 }
@@ -156493,7 +156508,7 @@ v248=r239_0;
 if(v248){
 EX_LD(v253,v194,40);
 EX_LD(v255,v253,24);
-f1605(p0,v255,ex_c_strings[1240]);
+f1605(p0,v255,ex_c_strings[1242]);
 return false;
 }
 }
@@ -156605,13 +156620,13 @@ return true;
 EX_LD(v482,v471,186);
 if(v482){
 EX_LD(v487,p2,8);
-f1605(p0,v487,ex_c_strings[1241]);
+f1605(p0,v487,ex_c_strings[1243]);
 return false;
 }
 EX_LD(v494,v471,185);
 if(v494){
 EX_LD(v499,p2,8);
-f1605(p0,v499,ex_c_strings[1242]);
+f1605(p0,v499,ex_c_strings[1244]);
 return false;
 }
 EX_LD(v507,v471,112);
@@ -156654,7 +156669,7 @@ f3394(p1,v554,p3,p4,p5,p6,v560,v744);
 EX_LD(v565,v471,120);
 if((v565!=(void*)(uintptr_t)0ULL)){
 EX_LD(v574,p6,0);
-v575=f3367(p1,ex_c_strings[1243],v574);
+v575=f3367(p1,ex_c_strings[1245],v574);
 EX_LD(v579,p6,0);
 v580=(i32)((u32)v579+(u32)1);
 EX_ST(p6,0,v580);
@@ -156667,10 +156682,10 @@ v598=f2809(v596,v575);
 v602=f2809(((u8*)p5+96),ex_c_strings[63]);
 }else{
 EX_LD(v608,p6,0);
-v609=f3367(p1,ex_c_strings[1244],v608);
+v609=f3367(p1,ex_c_strings[1246],v608);
 EX_ST(&a604,0,v609);
 EX_LD(v615,p6,0);
-v618=f3367(p1,ex_c_strings[1245],(i32)((u32)v615+(u32)1));
+v618=f3367(p1,ex_c_strings[1247],(i32)((u32)v615+(u32)1));
 EX_ST(&a611,0,v618);
 EX_LD(v622,p6,0);
 v623=(i32)((u32)v622+(u32)2);
@@ -156753,7 +156768,7 @@ bool v30;
 void *v9,*v11,*v26;
 EX_LD(v9,p0,16);
 v11=f3089(v9,11);
-v18=f3366(p1,71,ex_c_strings[721]);
+v18=f3366(p1,71,ex_c_strings[723]);
 EX_ST(v11,8,v18);
 v22=ex_c_strings[63];
 EX_ST(v11,32,v22);
@@ -156853,9 +156868,9 @@ EX_LD(v32,p0,16);
 v34=f3097(v32,4);
 f1361(v34);
 EX_ST(v34,8,p1);
-v44=ex_c_strings[1246];
+v44=ex_c_strings[1248];
 EX_ST(v34,32,v44);
-v51=f3366(p1,2,ex_c_strings[1246]);
+v51=f3366(p1,2,ex_c_strings[1248]);
 EX_ST(v34,48,v51);
 v57=f3402(p0,p2);
 EX_ST(v34,88,v57);
@@ -156870,7 +156885,7 @@ v81=((u8*)v78+32);
 EX_LD(v84,p0,16);
 v91=f3372(v84,p1,p3);
 EX_LD(v94,p0,16);
-v97=f3369(v94,p1,ex_c_strings[1246]);
+v97=f3369(v94,p1,ex_c_strings[1248]);
 v98=f3378(v84,p1,v91,v97);
 v99=f2800(v81,v98);
 EX_LD(v104,p0,16);
@@ -157030,7 +157045,7 @@ EX_LD(v42,p0,48);
 EX_LD(v43,v42,0);
 if((v43!=1)){
 EX_LD(v50,p0,16);
-v57=f3372(v50,p1,ex_c_strings[1233]);
+v57=f3372(v50,p1,ex_c_strings[1235]);
 v59=f3378(v50,p1,v57,v236);
 f3398(p0,v59);
 f3406(p0,0);
@@ -157048,9 +157063,9 @@ EX_LD(v96,p0,16);
 v98=f3097(v96,4);
 f1361(v98);
 EX_ST(v98,8,p1);
-v108=ex_c_strings[1247];
+v108=ex_c_strings[1249];
 EX_ST(v98,32,v108);
-v115=f3366(p1,2,ex_c_strings[1247]);
+v115=f3366(p1,2,ex_c_strings[1249]);
 EX_ST(v98,48,v115);
 EX_LD(v121,p0,16);
 EX_LD(v125,p0,64);
@@ -157065,7 +157080,7 @@ EX_LD(v146,p0,16);
 v150=f3379(v146,p1,-1);
 f3398(p0,v150);
 EX_LD(v155,p0,16);
-v162=f3369(v155,p1,ex_c_strings[1247]);
+v162=f3369(v155,p1,ex_c_strings[1249]);
 v163=f3380(v155,p1,v162);
 f3398(p0,v163);
 }else{
@@ -157143,7 +157158,7 @@ v69=f3397(p0);
 v74=f3051(v15,8);
 EX_ST(v74,24,p1);
 v87=f3372(v15,p1,v22);
-v89=f3371(v15,p1,v87,ex_c_strings[984]);
+v89=f3371(v15,p1,v87,ex_c_strings[986]);
 EX_ST(v74,48,v89);
 v92=((u8*)v74+56);
 f2531(v92,v15);
@@ -157187,14 +157202,14 @@ f3401(p0,v65);
 v165=f3051(v15,8);
 EX_ST(v165,24,p1);
 v178=f3372(v15,p1,v22);
-v180=f3371(v15,p1,v178,ex_c_strings[983]);
+v180=f3371(v15,p1,v178,ex_c_strings[985]);
 EX_ST(v165,48,v180);
 v183=((u8*)v165+56);
 f2531(v183,v15);
 EX_LD(v188,p0,56);
 EX_LD(v189,v188,0);
 if((v189!=1)){
-v198=f3369(v15,p1,ex_c_strings[1235]);
+v198=f3369(v15,p1,ex_c_strings[1237]);
 v199=f2794(v183,v198);
 }
 EX_LD(v204,p0,64);
@@ -157215,9 +157230,9 @@ EX_ST(v230,8,p1);
 v239=f3097(v15,4);
 f1361(v239);
 EX_ST(v239,8,p1);
-v249=ex_c_strings[1248];
+v249=ex_c_strings[1250];
 EX_ST(v239,32,v249);
-v256=f3366(p1,2,ex_c_strings[1248]);
+v256=f3366(p1,2,ex_c_strings[1250]);
 EX_ST(v239,48,v256);
 v261=f776(v165);
 EX_ST(v239,88,v261);
@@ -157227,7 +157242,7 @@ EX_LD(v275,v239,88);
 EX_ST(v230,40,v275);
 v280=f3377(v15,p1);
 v283=((u8*)v280+32);
-v289=f3369(v15,p1,ex_c_strings[1248]);
+v289=f3369(v15,p1,ex_c_strings[1250]);
 v290=f3380(v15,p1,v289);
 v291=f2800(v283,v290);
 EX_ST(v230,48,v280);
@@ -157237,7 +157252,7 @@ EX_LD(v301,v47,0);
 if((v301!=1)){
 if((p3!=(void*)(uintptr_t)0ULL)){
 v320=f3372(v15,p1,v22);
-v322=f3371(v15,p1,v320,ex_c_strings[1233]);
+v322=f3371(v15,p1,v320,ex_c_strings[1235]);
 v323=f3378(v15,p1,p3,v322);
 f3398(p0,v323);
 }
@@ -157251,9 +157266,9 @@ EX_ST(v340,8,p1);
 v349=f3097(v15,4);
 f1361(v349);
 EX_ST(v349,8,p1);
-v359=ex_c_strings[1248];
+v359=ex_c_strings[1250];
 EX_ST(v349,32,v359);
-v366=f3366(p1,2,ex_c_strings[1248]);
+v366=f3366(p1,2,ex_c_strings[1250]);
 EX_ST(v349,48,v366);
 v371=f776(v165);
 EX_ST(v349,88,v371);
@@ -157264,7 +157279,7 @@ EX_ST(v340,40,v385);
 v390=f3377(v15,p1);
 if((p3!=(void*)(uintptr_t)0ULL)){
 v399=((u8*)v390+32);
-v406=f3369(v15,p1,ex_c_strings[1248]);
+v406=f3369(v15,p1,ex_c_strings[1250]);
 v407=f3378(v15,p1,p3,v406);
 v408=f2800(v399,v407);
 }
@@ -157272,7 +157287,7 @@ v411=((u8*)v390+32);
 v415=f3379(v15,p1,v69);
 v416=f2800(v411,v415);
 v420=f3089(v15,11);
-v427=f3366(p1,71,ex_c_strings[721]);
+v427=f3366(p1,71,ex_c_strings[723]);
 EX_ST(v420,8,v427);
 v431=ex_c_strings[63];
 EX_ST(v420,32,v431);
@@ -157829,7 +157844,7 @@ v174=f825(v164);
 EX_LD(v176,v174,48);
 f3407(p0,v19,v176);
 v184=f3372(v14,v19,v160);
-v188=f3369(v14,v19,ex_c_strings[1235]);
+v188=f3369(v14,v19,ex_c_strings[1237]);
 v189=f3378(v14,v19,v184,v188);
 f3398(p0,v189);
 }else{
@@ -157878,7 +157893,7 @@ v308=!v307;
 if(v308){
 EX_LD(v316,v287,32);
 v317=f3402(p0,v316);
-v321=f3369(v14,v19,ex_c_strings[1235]);
+v321=f3369(v14,v19,ex_c_strings[1237]);
 v322=f3378(v14,v19,v317,v321);
 f3398(p0,v322);
 }
@@ -158222,7 +158237,7 @@ EX_LD(v147,v143,0);
 v148=f1681(p1,v147);
 if((v148!=(void*)(uintptr_t)0ULL)){
 EX_LD(v154,&a35,0);
-v156=ex_c_strings[1137];
+v156=ex_c_strings[1139];
 EX_ST(&a157,0,v158);
 EX_ST(&a157,4,v156);
 EX_LD(v161,&a157,0);
@@ -158232,7 +158247,7 @@ EX_ST(&a165,0,v158);
 EX_ST(&a165,4,v164);
 EX_LD(v169,&a165,0);
 EX_ST(&a155,20,v169);
-v171=ex_c_strings[1138];
+v171=ex_c_strings[1140];
 EX_ST(&a172,0,v158);
 EX_ST(&a172,4,v171);
 EX_LD(v176,&a172,0);
@@ -158315,7 +158330,7 @@ r270_0=v47;
 v277=r270_0;
 if(v277){
 EX_LD(v280,&a35,0);
-f1605(p0,v280,ex_c_strings[1249]);
+f1605(p0,v280,ex_c_strings[1251]);
 return v47;
 }
 f2537(v285,v33);
@@ -158373,7 +158388,7 @@ v378=f3212(v374,v376,v354);
 if(v378){
 EX_LD(v381,&a35,0);
 EX_LD(v383,&a35,0);
-f1607(p0,v381,ex_c_strings[1250],v383);
+f1607(p0,v381,ex_c_strings[1252],v383);
 return v47;
 }
 }
@@ -158454,7 +158469,7 @@ v500=f3095(v33,7);
 EX_LD(v504,&a35,0);
 EX_ST(v500,8,v504);
 EX_LD(v509,&a35,0);
-v511=f3372(v33,v509,ex_c_strings[1229]);
+v511=f3372(v33,v509,ex_c_strings[1231]);
 EX_ST(v500,32,v511);
 v514=((u8*)v500+40);
 f2353(v514,v33);
@@ -158481,7 +158496,7 @@ EX_LD(v551,&a35,0);
 v552=f3377(v33,v551);
 v555=((u8*)v552+32);
 EX_LD(v557,&a35,0);
-v559=f3381(v33,v557,ex_c_strings[1251]);
+v559=f3381(v33,v557,ex_c_strings[1253]);
 v560=f2800(v555,v559);
 memset(&v565,0,sizeof(v565));
 f3385(v33,v514,v13,v565,v552);
@@ -158503,7 +158518,7 @@ v604=((u8*)v601+32);
 v606=f897(v581);
 v607=f2800(v604,v606);
 EX_LD(v611,&a35,0);
-v613=f3381(v33,v611,ex_c_strings[1252]);
+v613=f3381(v33,v611,ex_c_strings[1254]);
 v614=f2800(v604,v613);
 v618=f772(v601);
 EX_ST(v65,80,v618);
@@ -158515,7 +158530,7 @@ v634=f3095(v33,7);
 EX_LD(v638,&a35,0);
 EX_ST(v634,8,v638);
 EX_LD(v643,&a35,0);
-v645=f3372(v33,v643,ex_c_strings[1229]);
+v645=f3372(v33,v643,ex_c_strings[1231]);
 EX_ST(v634,32,v645);
 v648=((u8*)v634+40);
 f2353(v648,v33);
@@ -158582,7 +158597,7 @@ EX_LD(v753,&a35,0);
 v754=f3377(v33,v753);
 v757=((u8*)v754+32);
 EX_LD(v759,&a35,0);
-v766=f3372(v33,v759,ex_c_strings[1229]);
+v766=f3372(v33,v759,ex_c_strings[1231]);
 EX_LD(v768,&a35,0);
 v770=f3373(v33,v768,0LL);
 v771=f3376(v33,v759,41,v766,v770);
@@ -158602,7 +158617,7 @@ v801=((u8*)v782+56);
 f2551(v801,v33);
 memset(&a806,0,40);
 EX_LD(v808,&a35,0);
-v811=f3366(v808,2,ex_c_strings[1229]);
+v811=f3366(v808,2,ex_c_strings[1231]);
 EX_ST(&a806,0,v811);
 EX_LD(v814,&a35,0);
 v816=f3373(v33,v814,0LL);
@@ -158621,11 +158636,11 @@ v838=r830_0;
 if(v838){
 v843=f3083(v33,25);
 EX_LD(v847,&a35,0);
-v850=f3366(v847,76,ex_c_strings[1253]);
+v850=f3366(v847,76,ex_c_strings[1255]);
 EX_ST(v843,24,v850);
 memset(&a854,0,40);
 EX_LD(v856,&a35,0);
-v859=f3366(v856,2,ex_c_strings[1233]);
+v859=f3366(v856,2,ex_c_strings[1235]);
 EX_ST(&a854,0,v859);
 v862=f892(v843);
 EX_ST(&a854,24,v862);
@@ -158675,7 +158690,7 @@ goto L_end_929;
 }
 v939=f3083(v33,25);
 EX_LD(v943,&a35,0);
-v946=f3366(v943,76,ex_c_strings[1253]);
+v946=f3366(v943,76,ex_c_strings[1255]);
 EX_ST(v939,24,v946);
 memset(&a950,0,40);
 v955=f2442(v926,v1129);
@@ -160394,7 +160409,7 @@ v334=_ct0;
 goto L_cont_131;
 }
 L_end_131:;
-ex_c_panic(ex_c_strings[1254]);
+ex_c_panic(ex_c_strings[1256]);
 ex_c_trap("unreachable");
 }
 EX_LD(v191,v18,0);
@@ -160664,7 +160679,7 @@ v270=f3435(p0,v262,v268,p2);
 return v270;
 }
 }
-ex_c_panic(ex_c_strings[1255]);
+ex_c_panic(ex_c_strings[1257]);
 ex_c_trap("unreachable");
 }
 
@@ -160830,7 +160845,7 @@ EX_LD(v28,v24,104);
 if((v28>=0)){
 EX_LD(v35,v24,48);
 if((v35==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1256]);
+ex_c_panic(ex_c_strings[1258]);
 ex_c_trap("unreachable");
 }
 v48=f3463(p0,v35,v47);
@@ -161252,7 +161267,7 @@ r29_0=v43;
 }
 v184=r29_0;
 if((v184==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1257]);
+ex_c_panic(ex_c_strings[1259]);
 ex_c_trap("unreachable");
 }
 EX_LD(v58,v184,16);
@@ -161637,7 +161652,7 @@ v230=r225_0;
 r63_0=v230;
 goto L_end_63;
 }
-ex_c_panic(ex_c_strings[1258]);
+ex_c_panic(ex_c_strings[1260]);
 ex_c_trap("unreachable");
 }
 L_end_63:;
@@ -162014,7 +162029,7 @@ void *v11,*v16,*v29,*v47,*v54,*v75,*v81,*v110,*v117,*v142,*v164,*v210,*v218;
 v11=f794(p1);
 EX_LD(v16,v11,104);
 if((v16==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1259]);
+ex_c_panic(ex_c_strings[1261]);
 ex_c_trap("unreachable");
 }
 v29=((u8*)v11+80);
@@ -162037,7 +162052,7 @@ v75=f2727(v29,v251);
 EX_LD(v80,v75,0);
 v81=f1835(p0,v80);
 if((v81==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1260]);
+ex_c_panic(ex_c_strings[1262]);
 ex_c_trap("unreachable");
 }
 EX_LD(v93,v81,16);
@@ -162547,7 +162562,7 @@ if((bool)(v666|(v78==18))){
 v674=f3452(p0,p1,p2);
 return v674;
 }
-ex_c_panic(ex_c_strings[1261]);
+ex_c_panic(ex_c_strings[1263]);
 ex_c_trap("unreachable");
 }
 ex_c_trap("unreachable");
@@ -165410,7 +165425,7 @@ EX_LD(v22,p2,28);
 v24=f2726(v19,((i32)v22));
 EX_LD(v25,v24,0);
 if((v25==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1262]);
+ex_c_panic(ex_c_strings[1264]);
 ex_c_trap("unreachable");
 }
 v37=f3509(p0,v25);
@@ -165813,7 +165828,7 @@ void *v15,*v35,*v42,*v43,*v61,*v65,*v68,*v82,*v93,*v97,*v111,*v114;
 EX_LD(v13,p2,28);
 v15=f3512(p0,v13,false);
 if((v15==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1263]);
+ex_c_panic(ex_c_strings[1265]);
 ex_c_trap("unreachable");
 }
 EX_LD(v28,v15,4);
@@ -167422,7 +167437,7 @@ if((v29==(u8)58U)){
 EX_LD(v1313,p2,28);
 v1315=f3512(p0,v1313,true);
 if((v1315==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1264]);
+ex_c_panic(ex_c_strings[1266]);
 ex_c_trap("unreachable");
 }
 EX_LD(v1328,v1315,12);
@@ -168133,7 +168148,7 @@ EX_LD(v62,p1,0);
 v65=f3536(v62,v14,p2,&a19);
 v66=!v65;
 if(v66){
-ex_c_panic(ex_c_strings[1265]);
+ex_c_panic(ex_c_strings[1267]);
 ex_c_trap("unreachable");
 }
 EX_LD(v75,p1,16);
@@ -169915,13 +169930,13 @@ v91=(u64)(v235/100ULL);
 v95=(i32)((u32)v234-(u32)2);
 if((i64)v95<0||(u64)(i64)v95>=24ULL)ex_c_trap("index out of bounds");
 v100=(u8*)&a68+(intptr_t)((u64)v95)*(intptr_t)1;
-v104=ex_c_slice_ptr(ex_c_strings[1266],(i64)((i64)v87),1U);
+v104=ex_c_slice_ptr(ex_c_strings[1268],(i64)((i64)v87),1U);
 EX_LD(v105,v104,0);
 EX_ST(v100,0,v105);
 v109=(i32)((u32)v95+(u32)1);
 if((i64)v109<0||(u64)(i64)v109>=24ULL)ex_c_trap("index out of bounds");
 v112=(u8*)&a68+(intptr_t)((u64)v109)*(intptr_t)1;
-v118=ex_c_slice_ptr(ex_c_strings[1266],(i64)((i64)(u64)(v87+1ULL)),1U);
+v118=ex_c_slice_ptr(ex_c_strings[1268],(i64)((i64)(u64)(v87+1ULL)),1U);
 EX_LD(v119,v118,0);
 EX_ST(v112,0,v119);
 {
@@ -169947,13 +169962,13 @@ v143=(u64)(v239*2ULL);
 v147=(i32)((u32)v238-(u32)2);
 if((i64)v147<0||(u64)(i64)v147>=24ULL)ex_c_trap("index out of bounds");
 v152=(u8*)&a68+(intptr_t)((u64)v147)*(intptr_t)1;
-v156=ex_c_slice_ptr(ex_c_strings[1266],(i64)((i64)v143),1U);
+v156=ex_c_slice_ptr(ex_c_strings[1268],(i64)((i64)v143),1U);
 EX_LD(v157,v156,0);
 EX_ST(v152,0,v157);
 v161=(i32)((u32)v147+(u32)1);
 if((i64)v161<0||(u64)(i64)v161>=24ULL)ex_c_trap("index out of bounds");
 v164=(u8*)&a68+(intptr_t)((u64)v161)*(intptr_t)1;
-v170=ex_c_slice_ptr(ex_c_strings[1266],(i64)((i64)(u64)(v143+1ULL)),1U);
+v170=ex_c_slice_ptr(ex_c_strings[1268],(i64)((i64)(u64)(v143+1ULL)),1U);
 EX_LD(v171,v170,0);
 EX_ST(v164,0,v171);
 r125_0=v147;
@@ -170602,7 +170617,7 @@ return ex_c_strings[72];
 static void f3573(void* p0,u32 p1){
 void *v7;
 v7=((u8*)p0+40);
-f3555(v7,ex_c_strings[1267]);
+f3555(v7,ex_c_strings[1269]);
 f3560(v7,p1);
 return;
 }
@@ -170629,7 +170644,7 @@ EX_LD(v14,v12,32);
 memset(&v15,0,sizeof(v15));
 if((v14!=v15)){
 EX_LD(v27,v12,24);
-v29=f499(ex_c_strings[1268]);
+v29=f499(ex_c_strings[1270]);
 if(!v14)ex_c_trap("null C function pointer call");
 ((void(*)(void*,ex_t17))(uintptr_t)v14)(v27,v29);
 EX_LD(v33,p0,24);
@@ -170662,20 +170677,20 @@ f3555(v11,v33);
 goto L_end_14;
 }
 if((p1==(u8)2U)){
-f3555(v11,ex_c_strings[1269]);
+f3555(v11,ex_c_strings[1271]);
 f3559(v11,((i64)((i8)p2)));
 goto L_end_14;
 }
 }else{
 if((p1==(u8)3U)){
-f3555(v11,ex_c_strings[1270]);
+f3555(v11,ex_c_strings[1272]);
 f3559(v11,((i64)((i16)p2)));
 goto L_end_14;
 }
 if((p1==(u8)4U)){
 v66=((i32)p2);
 if((v66==(-2147483647-1))){
-f3555(v11,ex_c_strings[1271]);
+f3555(v11,ex_c_strings[1273]);
 }else{
 f3559(v11,((i64)v66));
 }
@@ -170683,10 +170698,10 @@ goto L_end_14;
 }
 if((p1==(u8)5U)){
 if((p2==9223372036854775808ULL)){
-f3555(v11,ex_c_strings[1272]);
+f3555(v11,ex_c_strings[1274]);
 }else{
 f3559(v11,((i64)p2));
-f3555(v11,ex_c_strings[1273]);
+f3555(v11,ex_c_strings[1275]);
 }
 goto L_end_14;
 }
@@ -170694,37 +170709,37 @@ goto L_end_14;
 }else{
 if((p1<(u8)8U)){
 if((p1==(u8)6U)){
-f3555(v11,ex_c_strings[1274]);
+f3555(v11,ex_c_strings[1276]);
 f3558(v11,((u64)((u8)p2)));
-f3555(v11,ex_c_strings[1275]);
+f3555(v11,ex_c_strings[1277]);
 goto L_end_14;
 }
 if((p1==(u8)7U)){
-f3555(v11,ex_c_strings[1276]);
+f3555(v11,ex_c_strings[1278]);
 f3558(v11,((u64)((u16)p2)));
-f3555(v11,ex_c_strings[1275]);
+f3555(v11,ex_c_strings[1277]);
 goto L_end_14;
 }
 }else{
 if((p1==(u8)8U)){
 f3558(v11,((u64)((u32)p2)));
-f3555(v11,ex_c_strings[1275]);
+f3555(v11,ex_c_strings[1277]);
 goto L_end_14;
 }
 if((p1==(u8)9U)){
 f3558(v11,p2);
-f3555(v11,ex_c_strings[1277]);
+f3555(v11,ex_c_strings[1279]);
 goto L_end_14;
 }
 if((p1==(u8)12U)){
-f3555(v11,ex_c_strings[1278]);
+f3555(v11,ex_c_strings[1280]);
 f3558(v11,p2);
-f3555(v11,ex_c_strings[1277]);
+f3555(v11,ex_c_strings[1279]);
 goto L_end_14;
 }
 }
 }
-f3555(v11,ex_c_strings[1279]);
+f3555(v11,ex_c_strings[1281]);
 }
 L_end_14:;
 return;
@@ -170831,7 +170846,7 @@ static void f3580(void* p0,void* p1,void* p2){
 u32 v20,v28;
 void *v11;
 v11=((u8*)p0+40);
-f3555(v11,ex_c_strings[1280]);
+f3555(v11,ex_c_strings[1282]);
 EX_LD(v20,p2,16);
 f3582(p0,p1,v20);
 f3555(v11,ex_c_strings[70]);
@@ -170858,7 +170873,7 @@ if((p3==(u8)1U)){
 f3555(v14,ex_c_strings[92]);
 EX_LD(v39,p2,16);
 f3582(p0,p1,v39);
-f3555(v14,ex_c_strings[1281]);
+f3555(v14,ex_c_strings[1283]);
 return;
 }
 f3555(v14,ex_c_strings[92]);
@@ -170870,7 +170885,7 @@ r51_0=false;
 }
 v57=r51_0;
 if(v57){
-f3555(v14,ex_c_strings[1278]);
+f3555(v14,ex_c_strings[1280]);
 }else{
 v64=f1744(p3);
 if(v64){
@@ -170882,7 +170897,7 @@ v72=r65_0;
 if(v72){
 v76=f2073(p3);
 f3574(p0,v76);
-f3555(v14,ex_c_strings[1282]);
+f3555(v14,ex_c_strings[1284]);
 }else{
 v84=f2073(p3);
 f3574(p0,v84);
@@ -170943,12 +170958,12 @@ EX_LD(v85,v16,0);
 if((v85==(u8)7U)){
 if((v24==(u8)12U)){
 v94=((u8*)p0+40);
-f3555(v94,ex_c_strings[1283]);
+f3555(v94,ex_c_strings[1285]);
 EX_LD(v101,v16,28);
 f3560(v94,v101);
 }else{
 v105=((u8*)p0+40);
-f3555(v105,ex_c_strings[1284]);
+f3555(v105,ex_c_strings[1286]);
 EX_LD(v112,v16,28);
 f3560(v105,v112);
 f3555(v105,ex_c_strings[97]);
@@ -171008,9 +171023,9 @@ return;
 static void f3584(void* p0,void* p1,u32 p2){
 void *v10;
 v10=((u8*)p0+40);
-f3555(v10,ex_c_strings[1285]);
+f3555(v10,ex_c_strings[1287]);
 f3582(p0,p1,p2);
-f3557(v10,ex_c_strings[1286]);
+f3557(v10,ex_c_strings[1288]);
 return;
 }
 
@@ -171024,9 +171039,9 @@ v15=f2773(v8,(i32)((u32)v12-(u32)1));
 EX_LD(v19,v15,12);
 if(v19){
 v22=((u8*)p0+40);
-f3555(v22,ex_c_strings[1287]);
+f3555(v22,ex_c_strings[1289]);
 f3560(v22,p1);
-f3557(v22,ex_c_strings[1288]);
+f3557(v22,ex_c_strings[1290]);
 }
 EX_LD(v38,p0,96);
 v39=(i32)((u32)v38-(u32)1);
@@ -171037,9 +171052,9 @@ return;
 static void f3586(void* p0,u32 p1,u32 p2){
 void *v10;
 v10=((u8*)p0+40);
-f3555(v10,ex_c_strings[1289]);
+f3555(v10,ex_c_strings[1291]);
 f3560(v10,p1);
-f3555(v10,ex_c_strings[1167]);
+f3555(v10,ex_c_strings[1169]);
 f3560(v10,p2);
 return;
 }
@@ -171048,7 +171063,7 @@ static void f3587(void* p0,ex_s p1,u32 p2){
 ex_s a4;
 void *v10;
 v10=((u8*)p0+40);
-f3555(v10,ex_c_strings[1290]);
+f3555(v10,ex_c_strings[1292]);
 f3555(v10,p1);
 f3560(v10,p2);
 f3557(v10,ex_c_strings[98]);
@@ -171087,7 +171102,7 @@ L_end_22:;
 if(p4){
 EX_ST(p3,12,v60);
 EX_LD(v66,p3,4);
-f3587(p0,ex_c_strings[1287],v66);
+f3587(p0,ex_c_strings[1289],v66);
 }
 return;
 }
@@ -171157,7 +171172,7 @@ v11=((u8*)p0+40);
 EX_LD(v17,p2,28);
 v19=f3589(p0,v17,true);
 if((v19==(void*)(uintptr_t)0ULL)){
-f3575(p0,ex_c_strings[573]);
+f3575(p0,ex_c_strings[575]);
 return;
 }
 EX_LD(v33,v19,8);
@@ -171186,7 +171201,7 @@ v81=f3569(p1,p2,v166);
 v86=f1759(p1,v81);
 EX_LD(v88,v86,8);
 f2086(p0,v88);
-f3555(v11,ex_c_strings[1291]);
+f3555(v11,ex_c_strings[1293]);
 f3560(v11,v166);
 f3555(v11,ex_c_strings[100]);
 f3582(p0,p1,v81);
@@ -171208,7 +171223,7 @@ goto L_end_116;
 v128=f2786(v53,((i32)v170));
 EX_LD(v129,v128,0);
 f3573(p0,v129);
-f3555(v11,ex_c_strings[1292]);
+f3555(v11,ex_c_strings[1294]);
 f3560(v11,v170);
 f3557(v11,ex_c_strings[98]);
 v143=(u32)(v170+1U);
@@ -171222,7 +171237,7 @@ L_end_116:;
 f3557(v11,ex_c_strings[95]);
 }
 EX_LD(v154,v19,4);
-f3587(p0,ex_c_strings[1293],v154);
+f3587(p0,ex_c_strings[1295],v154);
 return;
 }
 
@@ -171260,18 +171275,18 @@ f3582(p0,p1,v53);
 f3557(v17,ex_c_strings[98]);
 return;
 }
-f3555(v17,ex_c_strings[1294]);
+f3555(v17,ex_c_strings[1296]);
 EX_LD(v66,p2,20);
 f3582(p0,p1,v66);
-f3555(v17,ex_c_strings[1295]);
+f3555(v17,ex_c_strings[1297]);
 if(v23){
-r73_0=ex_c_strings[1296];
+r73_0=ex_c_strings[1298];
 }else{
-r73_0=ex_c_strings[1297];
+r73_0=ex_c_strings[1299];
 }
 v78=r73_0;
 f3555(v17,v78);
-f3557(v17,ex_c_strings[1298]);
+f3557(v17,ex_c_strings[1300]);
 f3583(p0,p3);
 v88=f2073(p4);
 v91=f1745(p4);
@@ -171282,22 +171297,22 @@ EX_LD(v104,p2,20);
 f3582(p0,p1,v104);
 f3555(v17,ex_c_strings[75]);
 f3574(p0,v88);
-f3555(v17,ex_c_strings[1299]);
+f3555(v17,ex_c_strings[1301]);
 f3574(p0,v95);
 EX_LD(v122,p2,16);
 f3582(p0,p1,v122);
-f3555(v17,ex_c_strings[1300]);
+f3555(v17,ex_c_strings[1302]);
 f3574(p0,v95);
-f3555(v17,ex_c_strings[1301]);
+f3555(v17,ex_c_strings[1303]);
 v135=f2075(p4);
 f3560(v17,(u32)(v135-1U));
-f3555(v17,ex_c_strings[1302]);
+f3555(v17,ex_c_strings[1304]);
 if(v23){
 EX_LD(v148,p2,16);
 f3582(p0,p1,v148);
 }else{
 f3574(p0,v88);
-f3555(v17,ex_c_strings[1279]);
+f3555(v17,ex_c_strings[1281]);
 }
 f3555(v17,ex_c_strings[61]);
 }
@@ -171308,7 +171323,7 @@ f3582(p0,p1,v172);
 f3555(v17,v32);
 EX_LD(v181,p2,20);
 f3582(p0,p1,v181);
-f3557(v17,ex_c_strings[382]);
+f3557(v17,ex_c_strings[384]);
 return;
 }
 
@@ -171348,11 +171363,11 @@ if(v62){
 f3555(v17,ex_c_strings[92]);
 EX_LD(v71,p2,16);
 f3582(p0,p1,v71);
-f3555(v17,ex_c_strings[1303]);
+f3555(v17,ex_c_strings[1305]);
 f3574(p0,v21);
-f3557(v17,ex_c_strings[1304]);
+f3557(v17,ex_c_strings[1306]);
 }else{
-f3557(v17,ex_c_strings[1305]);
+f3557(v17,ex_c_strings[1307]);
 }
 return;
 }
@@ -171374,15 +171389,15 @@ r115_0=ex_c_strings[85];
 v120=r115_0;
 f3555(v17,v120);
 f3558(v17,v45);
-f3557(v17,ex_c_strings[1306]);
+f3557(v17,ex_c_strings[1308]);
 return;
 }
-f3555(v17,ex_c_strings[1307]);
+f3555(v17,ex_c_strings[1309]);
 EX_LD(v136,p2,20);
 f3582(p0,p1,v136);
 f3555(v17,ex_c_strings[79]);
 f3560(v17,v25);
-f3555(v17,ex_c_strings[1308]);
+f3555(v17,ex_c_strings[1310]);
 EX_LD(v148,p2,0);
 if((v148==(u8)33U)){
 v153=f1745(p4);
@@ -171395,11 +171410,11 @@ if(v157){
 f3555(v17,ex_c_strings[92]);
 EX_LD(v166,p2,16);
 f3582(p0,p1,v166);
-f3555(v17,ex_c_strings[1303]);
+f3555(v17,ex_c_strings[1305]);
 f3574(p0,v21);
-f3555(v17,ex_c_strings[1309]);
+f3555(v17,ex_c_strings[1311]);
 }else{
-f3555(v17,ex_c_strings[1279]);
+f3555(v17,ex_c_strings[1281]);
 }
 f3555(v17,ex_c_strings[61]);
 f3574(p0,v21);
@@ -171413,15 +171428,15 @@ EX_LD(v205,p2,16);
 f3582(p0,p1,v205);
 EX_LD(v209,p2,0);
 if((v209==(u8)32U)){
-r212_0=ex_c_strings[1310];
+r212_0=ex_c_strings[1312];
 }else{
-r212_0=ex_c_strings[1311];
+r212_0=ex_c_strings[1313];
 }
 v217=r212_0;
 f3555(v17,v217);
 EX_LD(v223,p2,20);
 f3582(p0,p1,v223);
-f3557(v17,ex_c_strings[382]);
+f3557(v17,ex_c_strings[384]);
 return;
 }
 
@@ -171444,35 +171459,35 @@ v14=((u8*)p0+40);
 EX_LD(v19,p2,1);
 v25=((u8)(v19&(u8)3U)!=(u8)0U);
 f3583(p0,p3);
-f3555(v14,ex_c_strings[1312]);
+f3555(v14,ex_c_strings[1314]);
 if(v25){
-f3555(v14,ex_c_strings[1313]);
+f3555(v14,ex_c_strings[1315]);
 EX_LD(v42,p2,16);
 f3582(p0,p1,v42);
 f3555(v14,ex_c_strings[99]);
 EX_LD(v50,p2,40);
 f3559(v14,((i64)v50));
-f3555(v14,ex_c_strings[1314]);
+f3555(v14,ex_c_strings[1316]);
 }else{
 EX_LD(v61,p2,16);
 f3582(p0,p1,v61);
-f3555(v14,ex_c_strings[1315]);
+f3555(v14,ex_c_strings[1317]);
 EX_LD(v70,p2,16);
 f3582(p0,p1,v70);
-f3555(v14,ex_c_strings[1316]);
+f3555(v14,ex_c_strings[1318]);
 }
 EX_LD(v78,p2,20);
 if((v78!=4294967295U)){
-f3555(v14,ex_c_strings[1317]);
+f3555(v14,ex_c_strings[1319]);
 EX_LD(v89,p2,20);
 f3582(p0,p1,v89);
 f3555(v14,ex_c_strings[99]);
 }else{
-f3555(v14,ex_c_strings[1318]);
+f3555(v14,ex_c_strings[1320]);
 }
 EX_LD(v101,p2,24);
 if((v101!=4294967295U)){
-f3555(v14,ex_c_strings[1317]);
+f3555(v14,ex_c_strings[1319]);
 EX_LD(v112,p2,24);
 f3582(p0,p1,v112);
 f3555(v14,ex_c_strings[99]);
@@ -171480,16 +171495,16 @@ f3555(v14,ex_c_strings[99]);
 if(v25){
 EX_LD(v123,p2,40);
 f3559(v14,((i64)v123));
-f3555(v14,ex_c_strings[1314]);
+f3555(v14,ex_c_strings[1316]);
 }else{
 EX_LD(v134,p2,16);
 f3582(p0,p1,v134);
-f3555(v14,ex_c_strings[1316]);
+f3555(v14,ex_c_strings[1318]);
 }
 }
 EX_LD(v144,p2,28);
 f3560(v14,v144);
-f3557(v14,ex_c_strings[1306]);
+f3557(v14,ex_c_strings[1308]);
 return;
 }
 
@@ -171546,7 +171561,7 @@ v17=((u8*)p0+40);
 EX_LD(v23,p2,28);
 v25=f2082(p0,((i32)v23));
 if((v25==(void*)(uintptr_t)0ULL)){
-f3575(p0,ex_c_strings[571]);
+f3575(p0,ex_c_strings[573]);
 return;
 }
 if((p4!=(u8)0U)){
@@ -171560,13 +171575,13 @@ EX_ST(&a47,0,v50);
 EX_LD(v53,v25,0);
 v55=ex_c_slice_eq(v53,ex_c_strings[41],1U,4U);
 if(v55){
-v57=ex_c_strings[1319];
+v57=ex_c_strings[1321];
 EX_ST(&a47,0,v57);
 }
 EX_LD(v61,v25,0);
 v63=ex_c_slice_eq(v61,ex_c_strings[42],1U,4U);
 if(v63){
-v65=ex_c_strings[1320];
+v65=ex_c_strings[1322];
 EX_ST(&a47,0,v65);
 }
 EX_LD(v68,&a47,0);
@@ -171586,7 +171601,7 @@ EX_ST(&a47,0,v85);
 EX_LD(v88,&a47,0);
 EX_LD(v89,&a47,8);
 if((v89==0LL)){
-f3575(p0,ex_c_strings[1321]);
+f3575(p0,ex_c_strings[1323]);
 return;
 }
 EX_LD(v98,&a47,0);
@@ -171596,7 +171611,7 @@ f2088(p0,v25);
 }
 f3555(v17,ex_c_strings[92]);
 f3595(p0,p1,p2,true);
-f3557(v17,ex_c_strings[382]);
+f3557(v17,ex_c_strings[384]);
 return;
 }
 
@@ -171615,36 +171630,36 @@ v28=f2081(p0,v27);
 EX_LD(v29,v28,0);
 v31=(v29==(u8)12U);
 if(v31){
-f3555(v17,ex_c_strings[1322]);
+f3555(v17,ex_c_strings[1324]);
 EX_LD(v42,p2,16);
 f3582(p0,p1,v42);
-f3557(v17,ex_c_strings[1323]);
+f3557(v17,ex_c_strings[1325]);
 }else{
-f3555(v17,ex_c_strings[1294]);
+f3555(v17,ex_c_strings[1296]);
 EX_LD(v55,p2,16);
 f3582(p0,p1,v55);
-f3555(v17,ex_c_strings[1324]);
+f3555(v17,ex_c_strings[1326]);
 EX_LD(v64,p2,16);
 f3582(p0,p1,v64);
 f3555(v17,ex_c_strings[79]);
 EX_LD(v72,p0,16);
 EX_LD(v75,v72,80);
 f3559(v17,((i64)v75));
-f3555(v17,ex_c_strings[1325]);
+f3555(v17,ex_c_strings[1327]);
 EX_LD(v85,p2,16);
 f3582(p0,p1,v85);
-f3557(v17,ex_c_strings[1326]);
+f3557(v17,ex_c_strings[1328]);
 }
 if((p4!=(u8)0U)){
 f3583(p0,p3);
 }
-f3555(v17,ex_c_strings[1327]);
+f3555(v17,ex_c_strings[1329]);
 EX_LD(v105,p2,8);
 f2086(p0,v105);
-f3555(v17,ex_c_strings[1328]);
+f3555(v17,ex_c_strings[1330]);
 EX_LD(v112,p2,2);
 if((v112==(u16)0U)){
-f3555(v17,ex_c_strings[305]);
+f3555(v17,ex_c_strings[307]);
 }else{
 v126=((u32)v112);
 v197=0U;
@@ -171672,18 +171687,18 @@ goto L_cont_127;
 L_end_127:;
 }
 if(v31){
-f3555(v17,ex_c_strings[1329]);
+f3555(v17,ex_c_strings[1331]);
 EX_LD(v168,p2,16);
 f3582(p0,p1,v168);
-f3555(v17,ex_c_strings[1330]);
+f3555(v17,ex_c_strings[1332]);
 }else{
-f3555(v17,ex_c_strings[1331]);
+f3555(v17,ex_c_strings[1333]);
 EX_LD(v181,p2,16);
 f3582(p0,p1,v181);
-f3555(v17,ex_c_strings[1332]);
+f3555(v17,ex_c_strings[1334]);
 }
 f3595(p0,p1,p2,true);
-f3557(v17,ex_c_strings[382]);
+f3557(v17,ex_c_strings[384]);
 return;
 }
 
@@ -172189,10 +172204,10 @@ EX_ST(&a338,12,v24);
 EX_LD(v348,&a338,0);
 v349=f2859(v337,v348);
 v352=((u8*)p0+40);
-f3555(v352,ex_c_strings[1333]);
+f3555(v352,ex_c_strings[1335]);
 EX_LD(v359,&a26,0);
 f3582(p0,p1,v359);
-f3557(v352,ex_c_strings[377]);
+f3557(v352,ex_c_strings[379]);
 EX_LD(v368,&a32,16);
 v673=0;
 for(;;){
@@ -172208,7 +172223,7 @@ L_cont_386:;
 if((v678>=v385)){
 goto L_end_386;
 }
-f3555(v352,ex_c_strings[1334]);
+f3555(v352,ex_c_strings[1336]);
 EX_LD(v397,&a29,0);
 EX_LD(v399,v378,0);
 v402=f2787(&a33,(i32)((u32)v399+(u32)v678));
@@ -172226,7 +172241,7 @@ L_end_386:;
 f3557(v352,ex_c_strings[94]);
 EX_LD(v421,v378,8);
 f3604(p0,p1,v421);
-f3557(v352,ex_c_strings[1335]);
+f3557(v352,ex_c_strings[1337]);
 v429=(i32)((u32)v673+(u32)1);
 {
 i32 _ct0=v429;
@@ -172317,7 +172332,7 @@ goto L_cont_478;
 L_end_478:;
 v691=r478_0;
 if(v691){
-f3557(v352,ex_c_strings[1336]);
+f3557(v352,ex_c_strings[1338]);
 v698=v473;
 for(;;){
 L_cont_545:;
@@ -172361,7 +172376,7 @@ v698=_ct0;
 goto L_cont_545;
 }
 L_end_545:;
-f3557(v352,ex_c_strings[1335]);
+f3557(v352,ex_c_strings[1337]);
 }
 f3557(v352,ex_c_strings[95]);
 f3585(p0,p2);
@@ -172588,19 +172603,19 @@ goto L_end_28;
 }
 if((v27==(u8)3U)){
 if((v24==(u8)10U)){
-f3555(v11,ex_c_strings[1337]);
+f3555(v11,ex_c_strings[1339]);
 EX_LD(v70,v16,40);
 f3561(v11,v70,8);
-f3555(v11,ex_c_strings[1338]);
-f3573(p0,p2);
-f3557(v11,ex_c_strings[1339]);
-}else{
 f3555(v11,ex_c_strings[1340]);
+f3573(p0,p2);
+f3557(v11,ex_c_strings[1341]);
+}else{
+f3555(v11,ex_c_strings[1342]);
 EX_LD(v89,v16,40);
 f3561(v11,v89,16);
-f3555(v11,ex_c_strings[1341]);
+f3555(v11,ex_c_strings[1343]);
 f3573(p0,p2);
-f3557(v11,ex_c_strings[1342]);
+f3557(v11,ex_c_strings[1344]);
 }
 goto L_end_28;
 }
@@ -172609,25 +172624,25 @@ if((v27==(u8)4U)){
 f3583(p0,p2);
 EX_LD(v113,v16,40);
 if((v113!=0ULL)){
-r116_0=ex_c_strings[1343];
+r116_0=ex_c_strings[1345];
 }else{
-r116_0=ex_c_strings[1344];
+r116_0=ex_c_strings[1346];
 }
 v121=r116_0;
 f3557(v11,v121);
 goto L_end_28;
 }
 if((v27==(u8)5U)){
-f3555(v11,ex_c_strings[1345]);
+f3555(v11,ex_c_strings[1347]);
 f3573(p0,p2);
-f3555(v11,ex_c_strings[1346]);
+f3555(v11,ex_c_strings[1348]);
 f3584(p0,p1,p2);
 goto L_end_28;
 }
 if((v27==(u8)6U)){
-f3555(v11,ex_c_strings[1347]);
+f3555(v11,ex_c_strings[1349]);
 f3573(p0,p2);
-f3555(v11,ex_c_strings[1348]);
+f3555(v11,ex_c_strings[1350]);
 EX_LD(v156,v16,28);
 f3560(v11,v156);
 f3584(p0,p1,p2);
@@ -172640,16 +172655,16 @@ if((v27==(u8)7U)){
 f3583(p0,p2);
 v176=(v24==(u8)12U);
 if(v176){
-f3555(v11,ex_c_strings[1283]);
+f3555(v11,ex_c_strings[1285]);
 }else{
-f3555(v11,ex_c_strings[1284]);
+f3555(v11,ex_c_strings[1286]);
 }
 EX_LD(v189,v16,28);
 f3560(v11,v189);
 if(v176){
 r195_0=ex_c_strings[98];
 }else{
-r195_0=ex_c_strings[367];
+r195_0=ex_c_strings[369];
 }
 v200=r195_0;
 f3557(v11,v200);
@@ -172660,18 +172675,18 @@ if((v24==(u8)12U)){
 EX_LD(v214,v16,28);
 v216=f2082(p0,((i32)v214));
 if((v216==(void*)(uintptr_t)0ULL)){
-f3575(p0,ex_c_strings[1349]);
+f3575(p0,ex_c_strings[1351]);
 return;
 }
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1350]);
+f3555(v11,ex_c_strings[1352]);
 f2088(p0,v216);
 f3557(v11,ex_c_strings[98]);
 }else{
 f3583(p0,p2);
 EX_LD(v245,v16,28);
 f3560(v11,v245);
-f3557(v11,ex_c_strings[1351]);
+f3557(v11,ex_c_strings[1353]);
 }
 goto L_end_28;
 }
@@ -172685,7 +172700,7 @@ goto L_end_28;
 }
 if((v27==(u8)10U)){
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1352]);
+f3555(v11,ex_c_strings[1354]);
 EX_LD(v282,v16,28);
 f3560(v11,v282);
 f3557(v11,ex_c_strings[98]);
@@ -172693,10 +172708,10 @@ goto L_end_28;
 }
 if((v27==(u8)11U)){
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1353]);
+f3555(v11,ex_c_strings[1355]);
 EX_LD(v300,v16,28);
 f3560(v11,v300);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 }
@@ -172712,13 +172727,13 @@ goto L_end_28;
 }
 if((v27==(u8)13U)){
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1313]);
+f3555(v11,ex_c_strings[1315]);
 EX_LD(v342,v16,16);
 f3582(p0,p1,v342);
-f3555(v11,ex_c_strings[1354]);
+f3555(v11,ex_c_strings[1356]);
 EX_LD(v351,v16,20);
 f3582(p0,p1,v351);
-f3555(v11,ex_c_strings[1355]);
+f3555(v11,ex_c_strings[1357]);
 EX_LD(v359,v16,28);
 f3560(v11,v359);
 f3557(v11,ex_c_strings[98]);
@@ -172726,7 +172741,7 @@ goto L_end_28;
 }
 }else{
 if((v27==(u8)15U)){
-f3555(v11,ex_c_strings[1356]);
+f3555(v11,ex_c_strings[1358]);
 EX_LD(v376,v16,16);
 f3582(p0,p1,v376);
 f3555(v11,ex_c_strings[99]);
@@ -172735,11 +172750,11 @@ f3560(v11,v384);
 f3555(v11,ex_c_strings[99]);
 EX_LD(v393,v16,20);
 f3582(p0,p1,v393);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 if((v27==(u8)16U)){
-f3555(v11,ex_c_strings[1357]);
+f3555(v11,ex_c_strings[1359]);
 EX_LD(v409,v16,16);
 f3582(p0,p1,v409);
 f3555(v11,ex_c_strings[99]);
@@ -172748,17 +172763,17 @@ f3582(p0,p1,v418);
 f3555(v11,ex_c_strings[99]);
 EX_LD(v426,v16,28);
 f3560(v11,v426);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 if((v27==(u8)17U)){
-f3555(v11,ex_c_strings[1358]);
+f3555(v11,ex_c_strings[1360]);
 EX_LD(v442,v16,16);
 f3582(p0,p1,v442);
-f3555(v11,ex_c_strings[1359]);
+f3555(v11,ex_c_strings[1361]);
 EX_LD(v450,v16,28);
 f3560(v11,v450);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 }
@@ -172768,12 +172783,12 @@ if((v27==(u8)19U)){
 f3583(p0,p2);
 EX_LD(v471,v16,16);
 f3582(p0,p1,v471);
-f3555(v11,ex_c_strings[1360]);
+f3555(v11,ex_c_strings[1362]);
 f3573(p0,p2);
 f3555(v11,ex_c_strings[70]);
 EX_LD(v485,v16,28);
 f3560(v11,v485);
-f3555(v11,ex_c_strings[1361]);
+f3555(v11,ex_c_strings[1363]);
 EX_LD(v494,v16,20);
 f3582(p0,p1,v494);
 EX_LD(v500,v16,20);
@@ -172786,12 +172801,12 @@ v510=f1745(v24);
 if(v510){
 v514=f2073(v24);
 f3574(p0,v514);
-f3555(v11,ex_c_strings[1362]);
+f3555(v11,ex_c_strings[1364]);
 v521=f2074(v24);
 f3574(p0,v521);
 EX_LD(v527,v16,16);
 f3582(p0,p1,v527);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 }else{
 f3555(v11,ex_c_strings[71]);
 EX_LD(v540,v16,16);
@@ -172803,28 +172818,28 @@ goto L_end_28;
 }else{
 if((v27==(u8)26U)){
 if((v24==(u8)10U)){
-r557_0=ex_c_strings[1363];
+r557_0=ex_c_strings[1365];
 }else{
-r557_0=ex_c_strings[1364];
+r557_0=ex_c_strings[1366];
 }
 v562=r557_0;
 EX_LD(v565,v16,16);
-f3605(p0,p1,p2,v562,v565,ex_c_strings[382]);
+f3605(p0,p1,p2,v562,v565,ex_c_strings[384]);
 goto L_end_28;
 }
 if((v27==(u8)27U)){
 EX_LD(v578,v16,16);
-f3605(p0,p1,p2,ex_c_strings[1365],v578,ex_c_strings[98]);
+f3605(p0,p1,p2,ex_c_strings[1367],v578,ex_c_strings[98]);
 goto L_end_28;
 }
 if((v27==(u8)31U)){
 f3583(p0,p2);
 v590=f2073(v24);
 f3574(p0,v590);
-f3555(v11,ex_c_strings[1366]);
+f3555(v11,ex_c_strings[1368]);
 EX_LD(v599,v16,16);
 f3582(p0,p1,v599);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 }
@@ -172853,26 +172868,26 @@ goto L_end_28;
 }
 }else{
 if((v27==(u8)42U)){
-f3555(v11,ex_c_strings[1367]);
+f3555(v11,ex_c_strings[1369]);
 EX_LD(v673,v16,16);
 f3582(p0,p1,v673);
-f3555(v11,ex_c_strings[1368]);
+f3555(v11,ex_c_strings[1370]);
 EX_LD(v682,v16,16);
 f3582(p0,p1,v682);
 f3555(v11,ex_c_strings[79]);
 EX_LD(v690,v16,40);
 f3558(v11,v690);
-f3557(v11,ex_c_strings[1369]);
+f3557(v11,ex_c_strings[1371]);
 goto L_end_28;
 }
 if((v27==(u8)43U)){
 f3573(p0,p2);
-f3555(v11,ex_c_strings[1370]);
+f3555(v11,ex_c_strings[1372]);
 EX_LD(v709,v16,16);
 f3582(p0,p1,v709);
 f3555(v11,ex_c_strings[98]);
 f3573(p0,p2);
-f3555(v11,ex_c_strings[1371]);
+f3555(v11,ex_c_strings[1373]);
 EX_LD(v724,v16,20);
 f3582(p0,p1,v724);
 f3557(v11,ex_c_strings[98]);
@@ -172887,27 +172902,27 @@ goto L_end_28;
 if((v27<(u8)47U)){
 if((v27==(u8)45U)){
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1372]);
+f3555(v11,ex_c_strings[1374]);
 EX_LD(v757,v16,16);
 f3582(p0,p1,v757);
-f3555(v11,ex_c_strings[1373]);
+f3555(v11,ex_c_strings[1375]);
 EX_LD(v766,v16,20);
 f3582(p0,p1,v766);
 f3555(v11,ex_c_strings[99]);
 EX_LD(v774,v16,28);
 f3560(v11,v774);
-f3557(v11,ex_c_strings[1306]);
+f3557(v11,ex_c_strings[1308]);
 goto L_end_28;
 }
 if((v27==(u8)46U)){
 EX_LD(v789,v16,16);
-f3605(p0,p1,p2,ex_c_strings[63],v789,ex_c_strings[1374]);
+f3605(p0,p1,p2,ex_c_strings[63],v789,ex_c_strings[1376]);
 goto L_end_28;
 }
 }else{
 if((v27==(u8)47U)){
 f3583(p0,p2);
-f3555(v11,ex_c_strings[1375]);
+f3555(v11,ex_c_strings[1377]);
 EX_LD(v807,v16,16);
 f3582(p0,p1,v807);
 f3555(v11,ex_c_strings[99]);
@@ -172916,10 +172931,10 @@ f3582(p0,p1,v816);
 f3555(v11,ex_c_strings[99]);
 EX_LD(v824,v16,28);
 f3560(v11,v824);
-f3555(v11,ex_c_strings[1376]);
+f3555(v11,ex_c_strings[1378]);
 EX_LD(v832,v16,1);
 f3560(v11,((u32)v832));
-f3557(v11,ex_c_strings[1306]);
+f3557(v11,ex_c_strings[1308]);
 goto L_end_28;
 }
 if((v27==(u8)48U)){
@@ -172936,24 +172951,24 @@ goto L_end_28;
 if((v27<(u8)55U)){
 if((v27<v865)){
 if((v27==(u8)50U)){
-f3575(p0,ex_c_strings[1377]);
+f3575(p0,ex_c_strings[1379]);
 goto L_end_28;
 }
 if((v27==(u8)51U)){
 EX_LD(v880,v16,28);
 if((v880==0U)){
-f3555(v11,ex_c_strings[1378]);
+f3555(v11,ex_c_strings[1380]);
 EX_LD(v891,v16,16);
 f3582(p0,p1,v891);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 }else{
-f3555(v11,ex_c_strings[1379]);
+f3555(v11,ex_c_strings[1381]);
 EX_LD(v904,v16,16);
 f3582(p0,p1,v904);
 f3555(v11,ex_c_strings[198]);
 EX_LD(v912,v16,28);
 f3560(v11,v912);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 }
 goto L_end_28;
 }
@@ -172967,10 +172982,10 @@ EX_ST(&a925,8,v931);
 EX_ST(&a925,12,v933);
 EX_LD(v935,&a925,0);
 v936=f2859(v924,v935);
-f3555(v11,ex_c_strings[1294]);
+f3555(v11,ex_c_strings[1296]);
 EX_LD(v944,v16,16);
 f3582(p0,p1,v944);
-f3557(v11,ex_c_strings[1380]);
+f3557(v11,ex_c_strings[1382]);
 EX_LD(v953,v16,48);
 f3604(p0,p1,v953);
 EX_LD(v957,v16,52);
@@ -172983,7 +172998,7 @@ r960_0=v933;
 }
 v970=r960_0;
 if(v970){
-f3557(v11,ex_c_strings[1381]);
+f3557(v11,ex_c_strings[1383]);
 EX_LD(v979,v16,52);
 f3604(p0,p1,v979);
 }
@@ -173034,10 +173049,10 @@ EX_ST(&a1057,8,v1065);
 EX_ST(&a1057,12,v933);
 EX_LD(v1069,&a1057,0);
 v1070=f2859(v1056,v1069);
-f3557(v11,ex_c_strings[1382]);
-f3555(v11,ex_c_strings[1293]);
+f3557(v11,ex_c_strings[1384]);
+f3555(v11,ex_c_strings[1295]);
 f3560(v11,p2);
-f3557(v11,ex_c_strings[1288]);
+f3557(v11,ex_c_strings[1290]);
 EX_LD(v1087,v16,48);
 f3604(p0,p1,v1087);
 f3557(v11,ex_c_strings[95]);
@@ -173081,7 +173096,7 @@ if((v27==(u8)56U)){
 v1168=((u8*)p0+80);
 EX_LD(v1170,p0,96);
 if((v1170==0)){
-f3575(p0,ex_c_strings[575]);
+f3575(p0,ex_c_strings[577]);
 return;
 }
 EX_LD(v1186,p0,96);
@@ -173093,7 +173108,7 @@ if((v27==(u8)57U)){
 EX_LD(v1200,v16,28);
 v1202=f3589(p0,v1200,v933);
 if((v1202==(void*)(uintptr_t)0ULL)){
-f3575(p0,ex_c_strings[576]);
+f3575(p0,ex_c_strings[578]);
 return;
 }
 f3588(p0,p1,v16,v1202,true);
@@ -173114,17 +173129,17 @@ r1236_0=v933;
 }
 v1245=r1236_0;
 if(v1245){
-f3555(v11,ex_c_strings[1383]);
+f3555(v11,ex_c_strings[1385]);
 EX_LD(v1254,v16,16);
 f3582(p0,p1,v1254);
 f3557(v11,ex_c_strings[98]);
 }else{
-f3557(v11,ex_c_strings[1384]);
+f3557(v11,ex_c_strings[1386]);
 }
 goto L_end_28;
 }
 if((v27==(u8)60U)){
-f3557(v11,ex_c_strings[1385]);
+f3557(v11,ex_c_strings[1387]);
 goto L_end_28;
 }
 }
@@ -173139,9 +173154,9 @@ v1284=(v27==(u8)14U);
 if((bool)(v1284|(v27==(u8)18U))){
 EX_LD(v1291,v16,0);
 if((v1291==(u8)14U)){
-r1294_0=ex_c_strings[1386];
+r1294_0=ex_c_strings[1388];
 }else{
-r1294_0=ex_c_strings[1387];
+r1294_0=ex_c_strings[1389];
 }
 v1299=r1294_0;
 f3555(v11,v1299);
@@ -173152,7 +173167,7 @@ f3582(p0,p1,v1311);
 f3555(v11,ex_c_strings[99]);
 EX_LD(v1319,v16,28);
 f3560(v11,v1319);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 v1326=(v27==(u8)20U);
@@ -173193,7 +173208,7 @@ v1403=r1389_0;
 f3555(v11,v1403);
 EX_LD(v1409,v16,20);
 f3582(p0,p1,v1409);
-f3557(v11,ex_c_strings[382]);
+f3557(v11,ex_c_strings[384]);
 goto L_end_28;
 }
 v1416=(v27==(u8)32U);
@@ -173219,7 +173234,7 @@ return;
 
 static void f3607(void* p0,u32 p1){
 f2086(p0,p1);
-f3555(((u8*)p0+40),ex_c_strings[544]);
+f3555(((u8*)p0+40),ex_c_strings[546]);
 return;
 }
 
@@ -173240,13 +173255,13 @@ v24=(u8*)v20+(intptr_t)v11*(intptr_t)4;
 EX_LD(v25,v24,0);
 if((v25==0)){
 if(v17){
-f3555(v12,ex_c_strings[1388]);
+f3555(v12,ex_c_strings[1390]);
 }else{
 v38=f2081(p0,p1);
 EX_LD(v39,v38,0);
 v40=f2073(v39);
 f3555(v12,v40);
-f3555(v12,ex_c_strings[544]);
+f3555(v12,ex_c_strings[546]);
 }
 }else{
 f3555(v12,ex_c_strings[99]);
@@ -173355,7 +173370,7 @@ r96_0=v509;
 }
 v535=r96_0;
 v122=f3608(p0,v71);
-f3555(v122,ex_c_strings[539]);
+f3555(v122,ex_c_strings[541]);
 f3560(v122,((u32)v510));
 f3609(p0,v71);
 r84_0=v535;
@@ -173406,7 +173421,7 @@ r192_0=v539;
 }
 v545=r192_0;
 v218=f3608(p0,v167);
-f3555(v218,ex_c_strings[1267]);
+f3555(v218,ex_c_strings[1269]);
 f3560(v218,((u32)v510));
 f3609(p0,v167);
 r180_0=v545;
@@ -173471,9 +173486,9 @@ r306_0=v554;
 }
 v560=r306_0;
 v332=f3608(p0,v281);
-f3555(v332,ex_c_strings[1289]);
+f3555(v332,ex_c_strings[1291]);
 f3560(v332,((u32)v510));
-f3555(v332,ex_c_strings[1167]);
+f3555(v332,ex_c_strings[1169]);
 f3560(v332,v555);
 f3609(p0,v281);
 r294_0=v560;
@@ -173569,7 +173584,7 @@ v470=f3567(p0,v466);
 if(v470){
 goto L_end_460;
 }
-f3555(v8,ex_c_strings[370]);
+f3555(v8,ex_c_strings[372]);
 f3583(p0,v466);
 v483=f1759(p1,v466);
 EX_LD(v485,v483,28);
@@ -173777,24 +173792,24 @@ return;
 static ex_s f3629(u32 p0){
 {
 if((p0==0U)){
-return ex_c_strings[1389];
-}
-if((p0==1U)){
-return ex_c_strings[1390];
-}
-if((p0==2U)){
 return ex_c_strings[1391];
 }
-if((p0==3U)){
+if((p0==1U)){
 return ex_c_strings[1392];
 }
-if((p0==4U)){
+if((p0==2U)){
 return ex_c_strings[1393];
 }
-if((p0==5U)){
+if((p0==3U)){
 return ex_c_strings[1394];
 }
+if((p0==4U)){
 return ex_c_strings[1395];
+}
+if((p0==5U)){
+return ex_c_strings[1396];
+}
+return ex_c_strings[1397];
 }
 ex_c_trap("unreachable");
 }
@@ -174398,36 +174413,36 @@ static ex_s f3648(u32 p0){
 if((p0<4U)){
 if((p0<2U)){
 if((p0==0U)){
-return ex_c_strings[1396];
+return ex_c_strings[1398];
 }
 if((p0==1U)){
-return ex_c_strings[1397];
+return ex_c_strings[1399];
 }
 }else{
 if((p0==2U)){
-return ex_c_strings[1398];
+return ex_c_strings[1400];
 }
 if((p0==3U)){
-return ex_c_strings[1399];
+return ex_c_strings[1401];
 }
 }
 }else{
 if((p0<6U)){
 if((p0==4U)){
-return ex_c_strings[745];
+return ex_c_strings[747];
 }
 if((p0==5U)){
-return ex_c_strings[744];
+return ex_c_strings[746];
 }
 }else{
 if((p0==6U)){
-return ex_c_strings[1400];
+return ex_c_strings[1402];
 }
 if((p0==7U)){
-return ex_c_strings[1401];
+return ex_c_strings[1403];
 }
 if((p0==8U)){
-return ex_c_strings[1402];
+return ex_c_strings[1404];
 }
 }
 }
@@ -175396,7 +175411,7 @@ v133=_ct0;
 goto L_cont_17;
 }
 L_end_17:;
-f3660(p0,ex_c_strings[1403]);
+f3660(p0,ex_c_strings[1405]);
 v135=0;
 v136=p2;
 for(;;){
@@ -175561,7 +175576,7 @@ memset(&v69,0,sizeof(v69));
 EX_ST(&a59,24,v69);
 EX_LD(v71,&a59,0);
 EX_ST(&a58,0,v71);
-f3660(&a58,ex_c_strings[1404]);
+f3660(&a58,ex_c_strings[1406]);
 f138(&a58,(u8)10U);
 f3669(&a58,ex_c_strings[73],v56);
 EX_LD(v82,p0,16);
@@ -175604,7 +175619,7 @@ goto L_end_143;
 v153=f2912(p0,v289);
 EX_ST(&a154,0,v153);
 EX_LD(v156,&a154,0);
-f3660(&a58,ex_c_strings[1405]);
+f3660(&a58,ex_c_strings[1407]);
 f3660(&a58,v156);
 f138(&a58,(u8)0U);
 f3660(&a58,v156);
@@ -175632,7 +175647,7 @@ v199=f2912(p0,v291);
 EX_ST(&a196,0,v199);
 EX_LD(v202,&a196,0);
 v203=f3671(v202);
-f3669(&a58,ex_c_strings[1406],v203);
+f3669(&a58,ex_c_strings[1408],v203);
 f3661(&a58,(u16)0U);
 f3661(&a58,(u16)65535U);
 f3661(&a58,(u16)0U);
@@ -179872,9 +179887,9 @@ v21=ex_c_strings[8];
 EX_ST(&a4,128,v21);
 v23=ex_c_strings[9];
 EX_ST(&a4,144,v23);
-v25=ex_c_strings[1407];
+v25=ex_c_strings[1409];
 EX_ST(&a4,160,v25);
-v27=ex_c_strings[1408];
+v27=ex_c_strings[1410];
 EX_ST(&a4,176,v27);
 v29=ex_c_strings[10];
 EX_ST(&a4,192,v29);
@@ -179882,7 +179897,7 @@ v31=ex_c_strings[11];
 EX_ST(&a4,208,v31);
 v33=ex_c_strings[12];
 EX_ST(&a4,224,v33);
-v35=ex_c_strings[1409];
+v35=ex_c_strings[1411];
 EX_ST(&a4,240,v35);
 EX_LD(v37,&a4,0);
 EX_ST(&a3,0,v37);
@@ -179902,28 +179917,28 @@ if(v59){
 if((v250<7)){
 if((v250<3)){
 if((v250==0)){
-return ex_c_strings[323];
+return ex_c_strings[325];
 }
 if((v250==1)){
-return ex_c_strings[324];
+return ex_c_strings[326];
 }
 if((v250==2)){
-return ex_c_strings[325];
+return ex_c_strings[327];
 }
 }else{
 if((v250<5)){
 if((v250==3)){
-return ex_c_strings[326];
+return ex_c_strings[328];
 }
 if((v250==4)){
-return ex_c_strings[327];
+return ex_c_strings[329];
 }
 }else{
 if((v250==5)){
-return ex_c_strings[328];
+return ex_c_strings[330];
 }
 if((v250==6)){
-return ex_c_strings[329];
+return ex_c_strings[331];
 }
 }
 }
@@ -179931,38 +179946,38 @@ return ex_c_strings[329];
 if((v250<11)){
 if((v250<9)){
 if((v250==7)){
-return ex_c_strings[331];
+return ex_c_strings[333];
 }
 if((v250==8)){
-return ex_c_strings[332];
+return ex_c_strings[334];
 }
 }else{
 if((v250==9)){
-return ex_c_strings[333];
+return ex_c_strings[335];
 }
 if((v250==10)){
-return ex_c_strings[1410];
+return ex_c_strings[1412];
 }
 }
 }else{
 if((v250<13)){
 if((v250==11)){
-return ex_c_strings[1411];
+return ex_c_strings[1413];
 }
 if((v250==12)){
-return ex_c_strings[336];
+return ex_c_strings[338];
 }
 }else{
 if((v250==13)){
-return ex_c_strings[337];
+return ex_c_strings[339];
 }
 if((v250==14)){
-return ex_c_strings[338];
+return ex_c_strings[340];
 }
 }
 }
 }
-return ex_c_strings[1412];
+return ex_c_strings[1414];
 }
 }
 v172=p0.length;
@@ -179978,7 +179993,7 @@ r178_0=false;
 v189=r178_0;
 if(v189){
 v196=ex_c_slice_sub(p0.data,p0.length,(i64)v174,(i64)v172,1U);
-v198=ex_c_slice_eq(v196,ex_c_strings[322],1U,4U);
+v198=ex_c_slice_eq(v196,ex_c_strings[324],1U,4U);
 r190_0=v198;
 }else{
 r190_0=false;
@@ -179998,15 +180013,15 @@ goto L_cont_43;
 L_end_43:;
 v214=ex_c_slice_eq(p0,ex_c_strings[47],1U,4U);
 if(v214){
-return ex_c_strings[1413];
+return ex_c_strings[1415];
 }
 v220=ex_c_slice_eq(p0,ex_c_strings[48],1U,4U);
 if(v220){
-return ex_c_strings[1414];
+return ex_c_strings[1416];
 }
 v226=ex_c_slice_eq(p0,ex_c_strings[39],1U,4U);
 if(v226){
-return ex_c_strings[330];
+return ex_c_strings[332];
 }
 v232=ex_c_slice_eq(p0,ex_c_strings[40],1U,4U);
 if(v232){
@@ -180014,7 +180029,7 @@ return ex_c_strings[39];
 }
 v238=ex_c_slice_eq(p0,ex_c_strings[49],1U,4U);
 if(v238){
-return ex_c_strings[335];
+return ex_c_strings[337];
 }
 v244=ex_c_slice_eq(p0,ex_c_strings[50],1U,4U);
 if(v244){
@@ -181276,7 +181291,7 @@ memset(&a778,0,24);
 EX_ST(&a778,0,v780);
 EX_ST(&a778,3,v153);
 EX_LD(v787,p0,24);
-v789=f3808(v787,ex_c_strings[1415]);
+v789=f3808(v787,ex_c_strings[1417]);
 EX_ST(&a778,8,v789);
 EX_ST(&a778,1,v124);
 EX_ST(&a778,2,v124);
@@ -181380,7 +181395,7 @@ memset(&a1005,0,24);
 EX_ST(&a1005,0,v780);
 EX_ST(&a1005,3,v153);
 EX_LD(v1014,p0,24);
-v1016=f3808(v1014,ex_c_strings[1416]);
+v1016=f3808(v1014,ex_c_strings[1418]);
 EX_ST(&a1005,8,v1016);
 EX_ST(&a1005,1,v124);
 EX_ST(&a1005,2,v124);
@@ -181541,7 +181556,7 @@ memset(&a1347,0,24);
 EX_ST(&a1347,0,v780);
 EX_ST(&a1347,3,v153);
 EX_LD(v1356,p0,24);
-v1358=f3808(v1356,ex_c_strings[748]);
+v1358=f3808(v1356,ex_c_strings[750]);
 EX_ST(&a1347,8,v1358);
 EX_ST(&a1347,1,v124);
 EX_ST(&a1347,2,v124);
@@ -181586,7 +181601,7 @@ memset(&a1449,0,24);
 EX_ST(&a1449,0,v780);
 EX_ST(&a1449,3,v153);
 EX_LD(v1458,p0,24);
-v1460=f3808(v1458,ex_c_strings[1417]);
+v1460=f3808(v1458,ex_c_strings[1419]);
 EX_ST(&a1449,8,v1460);
 EX_ST(&a1449,1,v124);
 EX_ST(&a1449,2,v124);
@@ -181655,7 +181670,7 @@ memset(&a1596,0,24);
 EX_ST(&a1596,0,v780);
 EX_ST(&a1596,3,v153);
 EX_LD(v1605,p0,24);
-v1607=f3808(v1605,ex_c_strings[1418]);
+v1607=f3808(v1605,ex_c_strings[1420]);
 EX_ST(&a1596,8,v1607);
 EX_ST(&a1596,1,v124);
 EX_ST(&a1596,2,v124);
@@ -186118,7 +186133,7 @@ EX_LD(v6732,p0,24);
 if((v6717==v6089)){
 r6736_0=ex_c_strings[49];
 }else{
-r6736_0=ex_c_strings[335];
+r6736_0=ex_c_strings[337];
 }
 v6741=r6736_0;
 v6742=f3808(v6732,v6741);
@@ -190308,7 +190323,7 @@ memset(&a751,0,24);
 EX_ST(&a751,0,v753);
 EX_ST(&a751,3,v352);
 EX_LD(v760,p0,24);
-v762=f3808(v760,ex_c_strings[1419]);
+v762=f3808(v760,ex_c_strings[1421]);
 EX_ST(&a751,8,v762);
 EX_ST(&a751,1,v83);
 EX_ST(&a751,2,v83);
@@ -202432,7 +202447,7 @@ goto L_cont_311;
 L_end_311:;
 if((v4342>=4096U)){
 f151(v12,v651,v4342);
-v364=f3808(p0,ex_c_strings[746]);
+v364=f3808(p0,ex_c_strings[748]);
 f3809(p0,v364);
 f166(v12,v164,(u8)41U,4,v651);
 }else{
@@ -204587,7 +204602,7 @@ v46=LoadCursorA(v41,((void*)(uintptr_t)32512ULL));
 EX_ST(&a20,40,v46);
 v54=((void*)(uintptr_t)6ULL);
 EX_ST(&a20,48,v54);
-v57=(void*)ex_c_str_1420;
+v57=(void*)ex_c_str_1422;
 EX_ST(&a20,64,v57);
 v59=RegisterClassExA(&a20);
 if((v59==(u16)0U)){
@@ -204648,7 +204663,7 @@ v160=(i32)((u32)v157-(u32)v159);
 memset(&v161,0,sizeof(v161));
 memset(&v162,0,sizeof(v162));
 memset(&v164,0,sizeof(v164));
-v165=CreateWindowExA(0U,(void*)ex_c_str_1420,&a69,v135,(-2147483647-1),(-2147483647-1),v155,v160,v161,v162,v14,v164);
+v165=CreateWindowExA(0U,(void*)ex_c_str_1422,&a69,v135,(-2147483647-1),(-2147483647-1),v155,v160,v161,v162,v14,v164);
 memset(&v168,0,sizeof(v168));
 if((v165==v168)){
 memset(&v171,0,sizeof(v171));
@@ -204685,14 +204700,14 @@ EX_C_EXPORT void evox_os_fiber_start(void* p0){
 u32 v15;
 void *v20;
 if((p0==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1421]);
+ex_c_panic(ex_c_strings[1423]);
 ex_c_trap("unreachable");
 }
 EX_LD(v15,p0,0);
 EX_LD(v20,p0,8);
 if(v15==0||v15>=3934U||!ex_c_fn_table[v15])ex_c_trap("invalid indirect call");
 ((void(*)(void*))ex_c_fn_table[v15])(v20);
-ex_c_panic(ex_c_strings[1422]);
+ex_c_panic(ex_c_strings[1424]);
 ex_c_trap("unreachable");
 }
 
@@ -204700,7 +204715,7 @@ EX_C_EXPORT u32 evox_os_thread_start(void* p0){
 u32 v15;
 void *v20;
 if((p0==(void*)(uintptr_t)0ULL)){
-ex_c_panic(ex_c_strings[1423]);
+ex_c_panic(ex_c_strings[1425]);
 ex_c_trap("unreachable");
 }
 EX_LD(v15,p0,0);
@@ -206253,13 +206268,13 @@ memset(&v53,0,sizeof(v53));
 return v53;
 } break;
 default: {
-ex_c_panic(ex_c_strings[1251]);
+ex_c_panic(ex_c_strings[1253]);
 ex_c_trap("unreachable");
 } break;
 }
 goto L_cont_3;
 }
-ex_c_panic(ex_c_strings[1252]);
+ex_c_panic(ex_c_strings[1254]);
 ex_c_trap("unreachable");
 }
 
@@ -206341,13 +206356,13 @@ EX_ST(p0,0,v22);
 goto L_cont_3;
 } break;
 default: {
-ex_c_panic(ex_c_strings[1251]);
+ex_c_panic(ex_c_strings[1253]);
 ex_c_trap("unreachable");
 } break;
 }
 goto L_cont_3;
 }
-ex_c_panic(ex_c_strings[1252]);
+ex_c_panic(ex_c_strings[1254]);
 ex_c_trap("unreachable");
 }
 
@@ -206834,7 +206849,7 @@ EX_LD(v92,v91,0);
 v94=f1609(v92,15);
 memset(&a98,0,72);
 memset(&a100,0,24);
-v102=ex_c_strings[1065];
+v102=ex_c_strings[1067];
 EX_ST(&a100,0,v102);
 EX_ST(&a100,16,v176);
 EX_LD(v106,p0,8);
@@ -206858,7 +206873,7 @@ EX_LD(v131,&a98,0);
 v132=f2812(v52,v131);
 v134=((u8*)v77+8);
 memset(&a135,0,32);
-v137=ex_c_strings[1065];
+v137=ex_c_strings[1067];
 EX_ST(&a135,0,v137);
 EX_ST(&a135,16,v94);
 EX_ST(&a135,24,v186);
@@ -207640,12 +207655,12 @@ goto L_cont_3;
 }
 }
 }
-ex_c_panic(ex_c_strings[1251]);
+ex_c_panic(ex_c_strings[1253]);
 ex_c_trap("unreachable");
 }
 goto L_cont_3;
 }
-ex_c_panic(ex_c_strings[1252]);
+ex_c_panic(ex_c_strings[1254]);
 ex_c_trap("unreachable");
 }
 

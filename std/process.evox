@@ -1,0 +1,331 @@
+// Child processes with redirected input and output. Currently implemented for Windows.
+import "std:mem" as mem
+
+pub enum Stderr { Discard, Merge }
+pub enum PipeStatus { Open, Closed, Failed }
+pub enum WaitStatus { Exited, Pending, Failed }
+
+pub struct ExitStatus {
+	state : WaitStatus;
+	code : u32; // valid only after exit
+}
+
+pub struct Options {
+	directory : []const u8; // empty uses the parent's directory
+	stdin_pipe : bool; // otherwise the child sees EOF
+	stderr : Stderr;
+	process_tree : bool; // terminate also stops descendants
+	pipe_size : u32; // zero uses the system default
+}
+
+// Owns the process and pipe handles. Close once when finished.
+pub struct Child {
+	handle : cptr;
+	job : cptr;
+	input : cptr;
+	output : cptr;
+}
+
+extern struct SecurityAttributes {
+	size : u32;
+	descriptor : cptr;
+	inherit : i32;
+}
+
+extern struct StartupInfo {
+	size : u32;
+	reserved : cptr;
+	desktop : cptr;
+	title : cptr;
+	position_and_size : [7]u32;
+	flags : u32;
+	show : u16;
+	reserved_size : u16;
+	reserved_bytes : cptr;
+	input : cptr;
+	output : cptr;
+	error : cptr;
+}
+
+extern struct StartupInfoEx {
+	info : StartupInfo;
+	attributes : cptr;
+}
+
+extern struct ProcessInfo {
+	process : cptr;
+	thread : cptr;
+	process_id : u32;
+	thread_id : u32;
+}
+
+extern "kernel32.dll" fn CreatePipe(read : *cptr, write : *cptr, attributes : *SecurityAttributes, size : u32) : i32;
+extern "kernel32.dll" fn SetHandleInformation(handle : cptr, mask : u32, flags : u32) : i32;
+extern "kernel32.dll" fn CreateFileA(name : cstr, access : u32, share : u32, attributes : *SecurityAttributes,
+	disposition : u32, flags : u32, template : cptr) : cptr;
+extern "kernel32.dll" fn InitializeProcThreadAttributeList(list : cptr, count : u32, flags : u32, size : *u64) : i32;
+extern "kernel32.dll" fn UpdateProcThreadAttribute(list : cptr, flags : u32, attribute : u64, value : cptr, size : u64, previous : cptr, returned : cptr) : i32;
+extern "kernel32.dll" fn DeleteProcThreadAttributeList(list : cptr) : void;
+extern "kernel32.dll" fn CreateProcessA(application : cptr, command : cptr, process_attributes : cptr, thread_attributes : cptr,
+	inherit : i32, flags : u32, environment : cptr, directory : cptr, startup : *StartupInfoEx, process : *ProcessInfo) : i32;
+extern "kernel32.dll" fn CreateJobObjectA(attributes : cptr, name : cptr) : cptr;
+extern "kernel32.dll" fn AssignProcessToJobObject(job : cptr, process : cptr) : i32;
+extern "kernel32.dll" fn ResumeThread(thread : cptr) : u32;
+extern "kernel32.dll" fn TerminateJobObject(job : cptr, code : u32) : i32;
+extern "kernel32.dll" fn TerminateProcess(process : cptr, code : u32) : i32;
+extern "kernel32.dll" fn CloseHandle(handle : cptr) : i32;
+extern "kernel32.dll" fn WaitForSingleObject(handle : cptr, milliseconds : u32) : u32;
+extern "kernel32.dll" fn GetExitCodeProcess(process : cptr, code : *u32) : i32;
+extern "kernel32.dll" fn GetLastError() : u32;
+extern "kernel32.dll" fn PeekNamedPipe(pipe : cptr, buffer : cptr, size : u32, read : cptr, available : *u32, left : cptr) : i32;
+extern "kernel32.dll" fn ReadFile(file : cptr, buffer : *byte, size : u32, read : *u32, overlapped : cptr) : i32;
+extern "kernel32.dll" fn WriteFile(file : cptr, buffer : *const u8, size : u32, written : *u32, overlapped : cptr) : i32;
+
+def COMMAND_CAPACITY : isize = 32767; // includes the terminating zero
+def INHERIT_HANDLE : u32 = 1;
+def NO_WINDOW : u32 = 0x08000000;
+def SUSPENDED : u32 = 4;
+def EXTENDED_STARTUP : u32 = 0x00080000;
+def USE_STD_HANDLES : u32 = 0x100;
+def HANDLE_LIST : u64 = 0x00020002;
+
+fn release(handle : cptr) : bool {
+	return handle == null or CloseHandle(handle) != 0;
+}
+
+fn release_owned(handle : *cptr) : bool {
+	if not release(handle.*) { return false; }
+	handle.* = null;
+	return true;
+}
+
+// True while the child owns an open process handle, including after exit.
+pub fn is_open(child : *const Child) : bool { return child.handle != null; }
+
+pub fn close_input(child : *Child) : bool {
+	return release_owned(&child.input);
+}
+
+pub fn close(child : *Child) : bool {
+	const input = close_input(child);
+	const output = release(child.output);
+	const handle = release(child.handle);
+	const job = release(child.job);
+	child.* = zero;
+	return input and output and handle and job;
+}
+
+pub fn terminate(child : *const Child, code : u32) : bool {
+	if child.job != null { return TerminateJobObject(child.job, code) != 0; }
+	return child.handle != null and TerminateProcess(child.handle, code) != 0;
+}
+
+pub fn wait_status(child : *const Child, milliseconds : u32) : ExitStatus {
+	if child.handle == null { return ExitStatus { .Failed, 0 }; }
+	const result = WaitForSingleObject(child.handle, milliseconds);
+	if result == 258 { return ExitStatus { .Pending, 0 }; }
+	if result != 0 { return ExitStatus { .Failed, 0 }; }
+	var code : u32 = 0;
+	if GetExitCodeProcess(child.handle, &code) == 0 { return ExitStatus { .Failed, 0 }; }
+	return ExitStatus { .Exited, code };
+}
+
+// Null on timeout or failure. Use wait_status to tell them apart.
+pub fn wait(child : *const Child, milliseconds : u32) : ?u32 {
+	const status = wait_status(child, milliseconds);
+	if status.state == .Exited { return status.code; }
+	return null;
+}
+
+pub fn poll(child : *const Child) : ?u32 { return wait(child, 0); }
+
+// Writes the whole message to the child's input. May wait for the child to read.
+pub fn write(child : *const Child, data : []const u8) : bool {
+	if child.input == null { return false; }
+	if data.length == 0 { return true; }
+	if data.length > 0xffffffff { return false; }
+	var written : u32 = 0;
+	return WriteFile(child.input, &data[0], data.length as u32, &written, null) != 0 and written as isize == data.length;
+}
+
+fn pipe_error() : PipeStatus {
+	const code = GetLastError();
+	if code == 109 or code == 232 or code == 233 { return .Closed; }
+	return .Failed;
+}
+
+// Reads available output up to the optional limit.
+// The chunk is valid only during the call to consume.
+pub fn drain_status(child : *const Child, limit : ?isize, consume : closure(chunk : []const u8) : void) : PipeStatus {
+	if child.output == null { return .Failed; }
+	var taken : isize = 0;
+	var buffer : [4096]byte = zero;
+	while true {
+		var size : u32 = 4096;
+		if const cap = limit {
+			const left = cap - taken;
+			if left <= 0 { return .Open; }
+			if left < size as isize { size = left as u32; }
+		}
+		var available : u32 = 0;
+		if PeekNamedPipe(child.output, null, 0, null, &available, null) == 0 { return pipe_error(); }
+		if available == 0 { return .Open; }
+		if available < size { size = available; }
+		var read : u32 = 0;
+		if ReadFile(child.output, &buffer[0], size, &read, null) == 0 { return pipe_error(); }
+		if read == 0 { return .Closed; }
+		consume(buffer[0:read as isize] as []const u8);
+		taken += read as isize;
+	}
+	return .Open;
+}
+
+pub fn drain(child : *const Child, limit : ?isize, consume : closure(chunk : []const u8) : void) : bool {
+	return drain_status(child, limit, consume) == .Open;
+}
+
+fn terminated(text : []const u8) : []u8 {
+	const bytes = mem.alloc(text.length + 1, 1) as []u8;
+	if bytes.length == 0 { return bytes; }
+	for i in 0..text.length {
+		if text[i] == 0 {
+			mem.free(bytes as []byte);
+			return null;
+		}
+		bytes[i] = text[i];
+	}
+	bytes[text.length] = 0;
+	return bytes;
+}
+
+fn start(application : cptr, command : []u8, options : Options) : ?Child {
+	var directory : []u8 = null;
+	var cwd : cptr = null;
+	if options.directory.length > 0 {
+		directory = terminated(options.directory);
+		if directory.length == 0 { return null; }
+		cwd = (&directory[0]) as cptr;
+	}
+	defer if directory.length > 0 { mem.free(directory as []byte); }
+
+	var child : Child = zero;
+	var success = false;
+	defer if not success { _ = close(&child); }
+	var inheritable = SecurityAttributes { sizeof(SecurityAttributes) as u32, null, 1 };
+	var child_input : cptr = null;
+	var child_output : cptr = null;
+	if CreatePipe(&child_input, &child.input, &inheritable, options.pipe_size) == 0 { return null; }
+	defer _ = release(child_input);
+	if options.stdin_pipe {
+		if SetHandleInformation(child.input, INHERIT_HANDLE, 0) == 0 { return null; }
+	} else if not close_input(&child) { return null; }
+	if CreatePipe(&child.output, &child_output, &inheritable, options.pipe_size) == 0 { return null; }
+	defer _ = release(child_output);
+	if SetHandleInformation(child.output, INHERIT_HANDLE, 0) == 0 { return null; }
+
+	var sink : cptr = null;
+	if options.stderr == .Discard {
+		sink = CreateFileA("NUL", 0x40000000, 3, &inheritable, 3, 0, null);
+		if sink == (0xffffffffffffffff as cptr) { return null; }
+	}
+	defer _ = release(sink);
+	const error = options.stderr == .Merge ? child_output : sink;
+
+	var attribute_size : u64 = 0;
+	_ = InitializeProcThreadAttributeList(null, 1, 0, &attribute_size);
+	if attribute_size == 0 { return null; }
+	const attributes = mem.alloc(attribute_size as isize, alignof(cptr));
+	if attributes.length == 0 { return null; }
+	defer mem.free(attributes);
+	const list = (&attributes[0]) as cptr;
+	if InitializeProcThreadAttributeList(list, 1, 0, &attribute_size) == 0 { return null; }
+	defer DeleteProcThreadAttributeList(list);
+	var handles : [3]cptr = [child_input, child_output, error];
+	const count : u64 = options.stderr == .Merge ? 2 : 3;
+	if UpdateProcThreadAttribute(list, 0, HANDLE_LIST, (&handles[0]) as cptr, count * sizeof(cptr) as u64, null, null) == 0 { return null; }
+
+	var startup : StartupInfoEx = zero;
+	startup.info.size = sizeof(StartupInfoEx) as u32;
+	startup.info.flags = USE_STD_HANDLES;
+	startup.info.input = child_input;
+	startup.info.output = child_output;
+	startup.info.error = error;
+	startup.attributes = list;
+	var process : ProcessInfo = zero;
+	if options.process_tree {
+		child.job = CreateJobObjectA(null, null);
+		if child.job == null { return null; }
+	}
+	const flags = NO_WINDOW | EXTENDED_STARTUP | (options.process_tree ? SUSPENDED : 0 as u32);
+	if CreateProcessA(application, (&command[0]) as cptr, null, null, 1, flags, null, cwd, &startup, &process) == 0 { return null; }
+	child.handle = process.process;
+	defer _ = release(process.thread);
+	if options.process_tree {
+		if AssignProcessToJobObject(child.job, child.handle) == 0 or ResumeThread(process.thread) == 0xffffffff {
+			_ = TerminateProcess(child.handle, 1);
+			return null;
+		}
+	}
+	const input_closed = release_owned(&child_input);
+	const output_closed = release_owned(&child_output);
+	const sink_closed = release_owned(&sink);
+	const thread_closed = release_owned(&process.thread);
+	if not (input_closed and output_closed and sink_closed and thread_closed) {
+		_ = terminate(&child, 1);
+		return null;
+	}
+	success = true;
+	return child;
+}
+
+// Windows command line in the system code page. Use for an existing shell command line.
+pub fn spawn_command(command : []const u8, options : Options) : ?Child {
+	if command.length == 0 or command.length >= COMMAND_CAPACITY { return null; }
+	const line = terminated(command);
+	if line.length == 0 { return null; }
+	defer mem.free(line as []byte);
+	return start(null, line, options);
+}
+
+fn put(line : []u8, at : *isize, c : u8, count : isize) : bool {
+	if count > line.length - at.* { return false; }
+	for i in 0..count { line[at.* + i] = c; }
+	at.* += count;
+	return true;
+}
+
+// Quote a Windows argv item, doubling backslashes before quotes and the closing quote.
+fn quote(line : []u8, at : *isize, arg : []const u8) : bool {
+	if not put(line, at, '"' as u8, 1) { return false; }
+	var slashes : isize = 0;
+	for c in arg {
+		if c == 0 { return false; }
+		if c == '\\' {
+			slashes += 1;
+			continue;
+		}
+		if c == '"' { slashes = slashes * 2 + 1; }
+		if not put(line, at, '\\' as u8, slashes) or not put(line, at, c, 1) { return false; }
+		slashes = 0;
+	}
+	return put(line, at, '\\' as u8, slashes * 2) and put(line, at, '"' as u8, 1);
+}
+
+// Runs an executable with literal arguments. Paths and arguments use the system code page.
+pub fn spawn(executable : []const u8, args : []const []const u8, options : Options) : ?Child {
+	if executable.length == 0 or executable.length >= COMMAND_CAPACITY { return null; }
+	for c in executable { if c == '"' { return null; } }
+	const application = terminated(executable);
+	if application.length == 0 { return null; }
+	defer mem.free(application as []byte);
+	const line = mem.alloc(COMMAND_CAPACITY, 1) as []u8;
+	if line.length == 0 { return null; }
+	defer mem.free(line as []byte);
+	var at : isize = 0;
+	if not quote(line, &at, executable) { return null; }
+	for arg in args {
+		if arg.length >= COMMAND_CAPACITY or not put(line, &at, ' ' as u8, 1) or not quote(line, &at, arg) { return null; }
+	}
+	if not put(line, &at, 0 as u8, 1) { return null; }
+	return start((&application[0]) as cptr, line, options);
+}
