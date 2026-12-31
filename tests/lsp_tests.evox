@@ -210,6 +210,13 @@ pub fn lsp_tests() : void {
 	lsp_said(&server, "LspDefinitionInGeneric", "util.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":11}}}");
 	lsp_change(&server, util, "pub fn twice(v : i32) : i32 { return v * 2; }");
 
+	// import roots of the evox.conf above the file, paths relative to it
+	lsp_open(&server, "file:///c%3A/evox_lsp_test/evox.conf", "// roots\ndir = lib:sub/modules\n");
+	lsp_open(&server, "file:///c%3A/evox_lsp_test/sub/modules/thing.evox", "pub fn three() : i32 { return 3; }");
+	lsp_change(&server, main, "import \"lib:thing\"\nfn main() : i32 { return three(); }");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":1,\"character\":27}");
+	lsp_said(&server, "LspImportRootOfConfig", "sub/modules/thing.evox\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":12}}}");
+
 	// the column is in UTF-16 units: each of the two emojis is two units and four bytes
 	lsp_change(&server, main, "fn main() : void { const s = \"😀😀\"; const b : bool = s; }");
 	lsp_said(&server, "LspColumnsAreUtf16", "\"start\":{\"line\":0,\"character\":37}");

@@ -3891,6 +3891,13 @@ These apply to `run`, `build` and `check`.
 
 A file imported by different paths is loaded once.
 
+The roots of a project can be written in an `evox.conf` file instead, one `dir = name:path` line for each, with paths relative to the file. Lines starting with `//` are comments. It is looked for in the folder of the script and then in those above it, and the first one found is used. The language server reads it too. A `--dir` of the same name takes its place.
+
+```
+// where "engine:..." imports are found
+dir = engine:../lunex/src
+```
+
 ### Language server
 
 `evoxc lsp` speaks the Language Server Protocol on stdin and stdout. It reports errors as you type, goes to definitions, completes names and members, shows the parameters of calls and formats files. [editors/vscode](editors/vscode/README.md) is a VS Code extension for it.
