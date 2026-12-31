@@ -97,6 +97,35 @@ pub fn wasm_tests() : void {
 		fn main() : void {}
 	"), "rejected a sleep which nothing calls");
 
+	current_test = "wasm_std_fs";
+	report("wasm_std_fs", emits("
+		import \"std:fs\" as fs
+		fn main() : i32 {
+			var found = fs.file_exists(\"a\") ? 1 : 0;
+			if const file = fs.open_file(\"a\") { fs.close_file(file); found += 1; }
+			if const d = fs.open_directory(\"\") {
+				var dir = d;
+				defer fs.close_directory(&dir);
+				var entry : fs.Entry = zero;
+				while fs.next_entry(&dir, &entry) { found += 1; }
+			}
+			return found;
+		}
+	"), "not emitted");
+
+	current_test = "wasm_rejects_create_directory";
+	report("wasm_rejects_create_directory", not emits("
+		import \"std:fs\" as fs
+		export fn run() : void { fs.create_directory(\"a\"); }
+	"), "emitted create_directory");
+
+	current_test = "wasm_unused_create_directory";
+	report("wasm_unused_create_directory", emits("
+		import \"std:fs\" as fs
+		fn make_dir() : void { fs.create_directory(\"a\"); }
+		fn main() : void {}
+	"), "rejected create_directory which nothing calls");
+
 	current_test = "wasm_rejects_main";
 	report("wasm_rejects_main", not emits("fn main(a : f32) : void {}"), "emitted an unsupported main");
 }

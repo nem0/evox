@@ -17,12 +17,10 @@ extern "user32.dll" fn GetDC(window : cptr) : cptr;
 extern "user32.dll" fn ReleaseDC(window : cptr, dc : cptr) : i32;
 extern "user32.dll" fn GetClientRect(window : cptr, rect : *RECT) : i32;
 extern "user32.dll" fn DrawTextA(dc : cptr, text : cstr, length : i32, rect : *RECT, format : u32) : i32;
-extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
 
 def DT_CENTER = 0x0001;
 def DT_VCENTER = 0x0004;
 def DT_SINGLELINE = 0x0020;
-def MB_ICONERROR = 0x0010;
 
 fn paint_window(window : cptr) : void {
 	const dc = GetDC(window);
@@ -35,7 +33,7 @@ fn paint_window(window : cptr) : void {
 
 export fn main() : i32 {
 	var window = os.open_window("Evox WinAPI window", 800, 600, .Resizable) else {
-		_ = MessageBoxA(null, "Window creation failed", "Evox WinAPI", MB_ICONERROR);
+		os.message_box("Evox WinAPI", "Window creation failed", .Error);
 		return 1;
 	};
 

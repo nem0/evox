@@ -11,6 +11,11 @@ pub enum WindowStyle {
 	Fixed // the user can't resize or maximize it
 }
 
+pub enum MessageKind {
+	Info,
+	Error
+}
+
 pub struct Window {
 	handle : cptr; // the HWND on Windows, to render into
 }
@@ -66,6 +71,11 @@ pub fn open_window(title : []const u8, width : i32, height : i32, style : Window
 }
 
 pub fn close_window(window : Window) : void { platform.close_window(window.handle); }
+
+pub fn is_minimized(window : Window) : bool { return platform.is_minimized(window.handle); }
+
+// Shows a modal message to the user (or writes it to stderr / output where there is no GUI).
+pub def message_box = platform.message_box;
 
 // Takes the next pending event. False when there is none; never waits.
 pub def poll_event = platform.poll_event;
@@ -169,6 +179,14 @@ pub def free_library = platform.free_library;
 // e.g. `extern fn(i32) : void`, this is not checked.
 pub fn get_symbol(library : Library, name : cstr, F : comptime type) : ?F {
 	const address = platform.get_symbol_raw(library, name);
+	if address == null { return null; }
+	return address as F;
+}
+
+// A symbol exported by the running executable itself, null if there is none with that name.
+// `F` must be its type, e.g. `cptr` or `*MyHeader`, this is not checked.
+pub fn executable_symbol(name : cstr, F : comptime type) : ?F {
+	const address = platform.executable_symbol_raw(name);
 	if address == null { return null; }
 	return address as F;
 }

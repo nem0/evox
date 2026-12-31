@@ -358,6 +358,22 @@ fn complete_struct(c : *Checker, sym : *Symbol) : bool {
 	return true;
 }
 
+pub fn complete_struct_type(c : *Checker, st : *StructResolvedType) : bool {
+	var previous : ?*DeferredStruct = null;
+	var next = c.deferred;
+	while true {
+		const deferred = next else return true;
+		if deferred.sym.resolved_type.kind == .Meta and cast(deferred.sym.resolved_type, MetaType).inner == as_type(st) {
+			if const before = previous { before.next = deferred.next; }
+			else { c.deferred = deferred.next; }
+			return resolve_deferred(c, deferred);
+		}
+		previous = deferred;
+		next = deferred.next;
+	}
+	return true;
+}
+
 fn complete_deferred_structs(c : *Checker) : bool {
 	var ok = true;
 	while true {
@@ -469,6 +485,9 @@ fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:hotpatch" { return embed("../../std/hotpatch.evox"); }
 	if path == "std:strings" { return embed("../../std/strings.evox"); }
 	if path == "std:fs" { return embed("../../std/fs.evox"); }
+	if path == "std:fs/windows" { return embed("../../std/fs/windows.evox"); }
+	if path == "std:fs/linux" { return embed("../../std/fs/linux.evox"); }
+	if path == "std:fs/wasm" { return embed("../../std/fs/wasm.evox"); }
 	return "";
 }
 

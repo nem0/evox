@@ -204,6 +204,9 @@ pub fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	match base_type.kind {
 		case .Struct:
 			const st = cast(base_type, StructResolvedType);
+			if c.deferred != null and st.fields.size == 0 {
+				if not complete_struct_type(c, st) { return null; }
+			}
 			const field_index = find_field(st, member.name.value);
 			if field_index < 0 {
 				if const out = lookup { out.missing = true; }

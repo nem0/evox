@@ -3173,7 +3173,7 @@ fn main() : i32 {
 
 ## Files
 
-`std:fs` reads, writes and lists files. It works only in programs made by `evoxc build`, on Windows.
+`std:fs` reads, writes and lists files. Its platform-specific code lives in `std:fs/windows`, `std:fs/linux`, and `std:fs/wasm`. It works only in programs made by `evoxc build`.
 
 ```cpp
 import "std:fs" as fs

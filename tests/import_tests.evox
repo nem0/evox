@@ -1145,6 +1145,35 @@ fn main() : i32 {
 	return target.os == .Linux ? 99 : 0;
 }
 	");
+
+	target_os = 1;
+	compiles("TargetLinuxStdFsCompiles", "
+import \"std:target\" as target
+import \"std:fs\" as fs
+import \"std:mem\" as mem
+
+fn main() : i32 {
+	fs.create_directories(\"a/b/\");
+	_ = fs.write_file(\"a/b/c\", \"hello\");
+	_ = fs.file_exists(\"a/b/c\");
+	const data = fs.read_file(\"a/b/c\");
+	if data.length > 0 { mem.free(data); }
+	if const file = fs.open_file(\"a/b/c\") {
+		defer fs.close_file(file);
+		_ = fs.file_size(file);
+		var buf : [4]byte = zero;
+		_ = fs.read_at(file, 0, buf[:]);
+	}
+	{
+		var dir = fs.open_directory(\"a\") else return 0;
+		defer fs.close_directory(&dir);
+		var entry : fs.Entry = zero;
+		while fs.next_entry(&dir, &entry) {}
+	}
+	_ = fs.set_current_directory(\".\");
+	return target.os == .Linux ? 99 : 0;
+}
+	");
 }
 
 const private_library = "

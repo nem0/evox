@@ -1,0 +1,152 @@
+// Win32 implementation of std:fs.
+// Paths are shorter than MAX_PATH bytes and use '/' or '\'.
+
+import "std:fs" as fs
+
+extern "kernel32.dll" fn CreateFileA(name : *const u8, access : u32, share : u32, security : cptr, disposition : u32, flags : u32, template : cptr) : cptr;
+extern "kernel32.dll" fn ReadFile(file : cptr, buffer : *byte, size : u32, read : *u32, overlapped : *OVERLAPPED) : i32;
+extern "kernel32.dll" fn WriteFile(file : cptr, buffer : *const u8, size : u32, written : *u32, overlapped : cptr) : i32;
+extern "kernel32.dll" fn GetFileSizeEx(file : cptr, size : *u64) : i32;
+extern "kernel32.dll" fn CloseHandle(handle : cptr) : i32;
+extern "kernel32.dll" fn GetFileAttributesA(name : *const u8) : u32;
+extern "kernel32.dll" fn CreateDirectoryA(name : *const u8, security : cptr) : i32;
+extern "kernel32.dll" fn SetCurrentDirectoryA(name : *const u8) : i32;
+extern "kernel32.dll" fn FindFirstFileA(pattern : *const u8, data : *FindData) : cptr;
+extern "kernel32.dll" fn FindNextFileA(handle : cptr, data : *FindData) : i32;
+extern "kernel32.dll" fn FindClose(handle : cptr) : i32;
+
+def MAX_PATH = 260;
+def GENERIC_READ : u32 = 0x80000000;
+def GENERIC_WRITE : u32 = 0x40000000;
+def FILE_SHARE_READ = 1;
+def CREATE_ALWAYS = 2;
+def OPEN_EXISTING = 3;
+def FILE_ATTRIBUTE_DIRECTORY = 0x10;
+def FILE_ATTRIBUTE_NORMAL = 0x80;
+def INVALID_FILE_ATTRIBUTES : u32 = 0xffffffff;
+def INVALID_HANDLE_VALUE : u64 = 0xffffffffffffffff;
+
+extern struct OVERLAPPED {
+	internal : u64;
+	internal_high : u64;
+	offset : u32;
+	offset_high : u32;
+	event : cptr;
+}
+
+// WIN32_FIND_DATAA
+extern struct FindData {
+	attributes : u32;
+	times : [6]u32;
+	size : [2]u32;
+	reserved : [2]u32;
+	name : [260]u8;
+	alternate_name : [14]u8;
+}
+
+// zero terminated, as the system wants it
+struct Path {
+	data : [MAX_PATH]u8;
+}
+
+fn terminated(text : []const u8) : Path {
+	if text.length >= MAX_PATH { panic("Path too long"); }
+	var path : Path = zero;
+	for i in 0..text.length { path.data[i] = text[i]; }
+	return path;
+}
+
+pub struct File {
+	handle : cptr;
+}
+
+pub fn open_file(path : []const u8) : ?File {
+	var name = terminated(path);
+	const handle = CreateFileA(&name.data[0], GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);
+	if handle as u64 == INVALID_HANDLE_VALUE { return null; }
+	return File { handle };
+}
+
+pub fn close_file(file : File) : void { _ = CloseHandle(file.handle); }
+
+pub fn file_size(file : File) : u64 {
+	var size : u64 = 0;
+	if GetFileSizeEx(file.handle, &size) == 0 { return 0; }
+	return size;
+}
+
+pub fn read_at(file : File, offset : u64, buffer : []byte) : bool {
+	if buffer.length == 0 { return true; }
+	// on a synchronous handle OVERLAPPED only says where to read
+	var at : OVERLAPPED = zero;
+	at.offset = offset as u32;
+	at.offset_high = (offset >> 32) as u32;
+	var read : u32 = 0;
+	if ReadFile(file.handle, &buffer[0], buffer.length as u32, &read, &at) == 0 { return false; }
+	return read as isize == buffer.length;
+}
+
+pub fn write_file(path : []const u8, data : []const u8) : bool {
+	var name = terminated(path);
+	const file = CreateFileA(&name.data[0], GENERIC_WRITE, 0, null, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null);
+	if file as u64 == INVALID_HANDLE_VALUE { return false; }
+	defer _ = CloseHandle(file);
+	if data.length == 0 { return true; }
+	var written : u32 = 0;
+	return WriteFile(file, &data[0], data.length as u32, &written, null) != 0 and written as isize == data.length;
+}
+
+pub fn file_exists(path : []const u8) : bool {
+	var name = terminated(path);
+	const attributes = GetFileAttributesA(&name.data[0]);
+	return attributes != INVALID_FILE_ATTRIBUTES and (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+pub fn create_directory(path : []const u8) : void {
+	var name = terminated(path);
+	_ = CreateDirectoryA(&name.data[0], null);
+}
+
+pub fn set_current_directory(path : []const u8) : bool {
+	var name = terminated(path);
+	return SetCurrentDirectoryA(&name.data[0]) != 0;
+}
+
+pub struct Directory {
+	handle : cptr;
+	data : FindData;
+	pending : bool; // `data` holds an entry which was not returned yet
+}
+
+pub fn open_directory(path : []const u8) : ?Directory {
+	var pattern = terminated(path);
+	var length = path.length;
+	if length + 3 > MAX_PATH { panic("Path too long"); }
+	if length > 0 and path[length - 1] != '/' and path[length - 1] != '\\' {
+		pattern.data[length] = '/';
+		length += 1;
+	}
+	pattern.data[length] = '*';
+	var directory : Directory = zero;
+	directory.handle = FindFirstFileA(&pattern.data[0], &directory.data);
+	if directory.handle as u64 == INVALID_HANDLE_VALUE { return null; }
+	directory.pending = true;
+	return directory;
+}
+
+pub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {
+	while true {
+		if not directory.pending and FindNextFileA(directory.handle, &directory.data) == 0 { return false; }
+		directory.pending = false;
+		var length : isize = 0;
+		while length < MAX_PATH and directory.data.name[length] != 0 { length += 1; }
+		const name : []const u8 = directory.data.name[0:length];
+		if name == "." or name == ".." { continue; }
+		entry.name = name;
+		entry.is_directory = (directory.data.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+		return true;
+	}
+	return false;
+}
+
+pub fn close_directory(directory : *Directory) : void { _ = FindClose(directory.handle); }

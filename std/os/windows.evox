@@ -100,6 +100,8 @@ extern "user32.dll" fn WaitMessage() : i32;
 extern "user32.dll" fn TranslateMessage(message : *const MSG) : i32;
 extern "user32.dll" fn DispatchMessageA(message : *const MSG) : i64;
 extern "user32.dll" fn LoadCursorA(instance : cptr, cursor_name : cptr) : cptr;
+extern "user32.dll" fn IsIconic(window : cptr) : i32;
+extern "user32.dll" fn MessageBoxA(window : cptr, text : cptr, caption : cptr, flags : u32) : i32;
 
 def STACK_SIZE_IS_RESERVATION = 0x10000;
 def INFINITE = 0xffffffff;
@@ -114,6 +116,8 @@ def SW_SHOWDEFAULT = 10;
 def PM_REMOVE = 0x0001;
 def IDC_ARROW = 32512;
 def COLOR_WINDOW = 5;
+def MB_ICONERROR : u32 = 0x0010;
+def MB_ICONINFORMATION : u32 = 0x0040;
 
 def WM_DESTROY = 0x0002;
 def WM_SIZE = 0x0005;
@@ -234,6 +238,12 @@ pub fn free_library(library : Library) : void { _ = FreeLibrary(library.handle);
 
 pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
 
+pub fn executable_symbol_raw(name : cstr) : cptr {
+	const exe = GetModuleHandleA(null);
+	if exe == null { return null; }
+	return GetProcAddress(exe, name);
+}
+
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
 	const instance = GetModuleHandleA(null);
 	if not g_registered {
@@ -267,6 +277,19 @@ pub fn open_window(title : []const u8, width : i32, height : i32, window_style :
 }
 
 pub fn close_window(window : cptr) : void { _ = DestroyWindow(window); }
+
+pub fn is_minimized(window : cptr) : bool { return IsIconic(window) != 0; }
+
+pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {
+	var title_buf : [256]u8 = zero;
+	const title_len = title.length < 255 ? title.length : 255;
+	for i in 0..title_len { title_buf[i] = title[i]; }
+	var text_buf : [1024]u8 = zero;
+	const text_len = text.length < 1023 ? text.length : 1023;
+	for i in 0..text_len { text_buf[i] = text[i]; }
+	const flags = kind == .Error ? MB_ICONERROR : MB_ICONINFORMATION;
+	_ = MessageBoxA(null, (&text_buf[0]) as cptr, (&title_buf[0]) as cptr, flags);
+}
 
 pub fn poll_event(event : *os.Event) : bool {
 	var message : MSG = zero;

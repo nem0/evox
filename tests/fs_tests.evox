@@ -1,0 +1,46 @@
+import "../tests/harness"
+import "std:fs" as fs
+import "std:mem" as mem
+
+fn t_FsReadWriteAndList() : void {
+	fs.create_directories("build/fs_test_tmp/sub/");
+	check(fs.write_file("build/fs_test_tmp/hello.txt", "hello world"), "write_file failed");
+	check(fs.file_exists("build/fs_test_tmp/hello.txt"), "file_exists false for file");
+	check(not fs.file_exists("build/fs_test_tmp/sub"), "file_exists true for directory");
+	check(not fs.file_exists("build/fs_test_tmp/missing.txt"), "file_exists true for missing");
+
+	const data = fs.read_file("build/fs_test_tmp/hello.txt");
+	defer if data.length > 0 { mem.free(data); }
+	check(data.length == 11, "read_file length");
+	check((data as []const u8) == "hello world", "read_file content");
+
+	if const file = fs.open_file("build/fs_test_tmp/hello.txt") {
+		defer fs.close_file(file);
+		check(fs.file_size(file) == 11, "file_size");
+		var slice : [5]byte = zero;
+		check(fs.read_at(file, 6, slice[:]), "read_at failed");
+		check((slice[:] as []const u8) == "world", "read_at content");
+	} else {
+		check(false, "open_file failed");
+	}
+
+	var saw_file = false;
+	var saw_dir = false;
+	{
+		var dir = fs.open_directory("build/fs_test_tmp") else { check(false, "open_directory failed"); return; };
+		defer fs.close_directory(&dir);
+		var entry : fs.Entry = zero;
+		while fs.next_entry(&dir, &entry) {
+			if entry.name == "hello.txt" and not entry.is_directory { saw_file = true; }
+			if entry.name == "sub" and entry.is_directory { saw_dir = true; }
+		}
+	}
+	check(saw_file, "directory listing missed file");
+	check(saw_dir, "directory listing missed subdir");
+}
+
+pub fn fs_tests() : void {
+	begin("FsReadWriteAndList");
+	t_FsReadWriteAndList();
+	end();
+}

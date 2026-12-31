@@ -35,6 +35,7 @@ import "../tests/panic_tests"
 import "../tests/atomic_tests"
 import "../tests/cond_tests"
 import "../tests/tls_tests"
+import "../tests/fs_tests"
 import "../tests/operator_tests"
 import "../tests/pointer_tests"
 import "../tests/shadowing_tests"
@@ -66,6 +67,7 @@ export fn main() : i32 {
 	atomic_tests();
 	cond_tests();
 	tls_tests();
+	fs_tests();
 	compound_assignment_tests();
 	evaluation_order_tests();
 	debugger_tests();

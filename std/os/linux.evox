@@ -82,10 +82,23 @@ pub fn load_library(path : cstr) : ?Library {
 
 pub fn free_library(library : Library) : void { _ = dlclose(library.handle); }
 pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
+pub fn executable_symbol_raw(name : cstr) : cptr { return dlsym(null, name); }
 
 // Windowing stubs (X11/Wayland not implemented yet).
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
 pub fn close_window(window : cptr) : void {}
+pub fn is_minimized(window : cptr) : bool { return false; }
+pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {
+	_ = kind;
+	if title.length > 0 {
+		_ = write(2, &title[0], title.length as u64);
+		var sep : [2]u8 = [':', ' '];
+		_ = write(2, &sep[0], 2);
+	}
+	if text.length > 0 { _ = write(2, &text[0], text.length as u64); }
+	var nl : [1]u8 = ['\n'];
+	_ = write(2, &nl[0], 1);
+}
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }
 
@@ -290,6 +303,7 @@ pub fn tls_set(index : u32, value : cptr) : void { _ = pthread_setspecific(index
 
 extern fn open(path : cstr, flags : i32) : i32;
 extern fn read(fd : i32, buffer : *u8, count : u64) : i64;
+extern fn write(fd : i32, buffer : *const u8, count : u64) : i64;
 extern fn close(fd : i32) : i32;
 
 fn read_cmdline_chunk(fd : i32, stack_buf : []u8, heap : *[]u8, used : *isize) : bool {

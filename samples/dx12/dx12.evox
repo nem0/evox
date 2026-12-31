@@ -157,14 +157,10 @@ extern "kernel32.dll" fn CreateEventA(attributes : cptr, manual_reset : i32, ini
 extern "kernel32.dll" fn WaitForSingleObject(handle : cptr, milliseconds : u32) : u32;
 extern "kernel32.dll" fn CloseHandle(handle : cptr) : i32;
 
-// user32
-extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
-
 // dxgi, d3d12
 extern "dxgi.dll" fn CreateDXGIFactory1(iid : *const GUID, factory : *?*IDXGIFactory4) : i32;
 extern "d3d12.dll" fn D3D12CreateDevice(adapter : cptr, minimum_feature_level : u32, iid : *const GUID, device : *?*ID3D12Device) : i32;
 
-def MB_ICONERROR = 0x0010;
 def INFINITE = 0xFFFFFFFF;
 
 def D3D_FEATURE_LEVEL_11_0 = 0xB000;
@@ -183,8 +179,8 @@ fn release(object : *$T) : void {
 	_ = object.vtbl.unknown.Release(object as cptr);
 }
 
-fn report(text : cstr) : void {
-	_ = MessageBoxA(null, text, "Evox DX12", MB_ICONERROR);
+fn report(text : []const u8) : void {
+	os.message_box("Evox DX12", text, .Error);
 }
 
 fn create_factory() : ?*IDXGIFactory4 {

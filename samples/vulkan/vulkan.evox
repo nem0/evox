@@ -187,15 +187,6 @@ extern struct Color {
 
 // kernel32
 extern "kernel32.dll" fn GetModuleHandleA(module_name : cptr) : cptr;
-extern "kernel32.dll" fn LoadLibraryA(path : cstr) : cptr;
-extern "kernel32.dll" fn GetProcAddress(library : cptr, name : cstr) : cptr;
-extern "kernel32.dll" fn FreeLibrary(library : cptr) : i32;
-
-// user32
-extern "user32.dll" fn IsIconic(window : cptr) : i32;
-extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
-
-def MB_ICONERROR = 0x0010;
 
 def STYPE_INSTANCE_CREATE_INFO = 1;
 def STYPE_DEVICE_QUEUE_CREATE_INFO = 2;
@@ -237,8 +228,8 @@ def MAX_FORMATS = 64;
 def MAX_IMAGES = 8;
 
 // Shows the message and returns the exit code of a failed run.
-fn fail(text : cstr) : i32 {
-	_ = MessageBoxA(null, text, "Evox Vulkan", MB_ICONERROR);
+fn fail(text : []const u8) : i32 {
+	os.message_box("Evox Vulkan", text, .Error);
 	return 1;
 }
 
@@ -257,12 +248,13 @@ export fn main() : i32 {
 	// deferred first, so the window outlives the surface that uses it
 	defer os.close_window(window);
 
-	const library = LoadLibraryA("vulkan-1.dll");
-	if library == null { return fail("vulkan-1.dll not found"); }
-	defer { _ = FreeLibrary(library); }
+	const library = os.load_library("vulkan-1.dll") else { return fail("vulkan-1.dll not found"); };
+	defer os.free_library(library);
 
 	// every other function is loaded through vkGetInstanceProcAddr
-	const load = GetProcAddress(library, "vkGetInstanceProcAddr") as extern fn(cptr, cstr) : cptr;
+	const raw_load = os.get_symbol(library, "vkGetInstanceProcAddr", cptr)
+		else { return fail("vkGetInstanceProcAddr not found"); };
+	const load = raw_load as extern fn(cptr, cstr) : cptr;
 
 	const vkCreateInstance = load(null, "vkCreateInstance")
 		as extern fn(*const VkInstanceCreateInfo, cptr, *cptr) : i32;
@@ -472,7 +464,7 @@ export fn main() : i32 {
 		}
 		if quit { break; }
 		// a minimized window has nothing to present to
-		if IsIconic(window.handle) != 0 {
+		if os.is_minimized(window) {
 			if os.wait_event(&event) and is_quit(event) {
 				quit = true;
 				break;

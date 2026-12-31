@@ -5,6 +5,7 @@
 // report failure are declared as `extern "unsupported"`, which the wasm backend rejects.
 
 import "std:os" as os
+import "std:io" as io
 
 // the clock of the host, in nanoseconds
 extern "evox" fn ticks_ns() : u64;
@@ -29,9 +30,15 @@ pub fn executable_path(body : closure(path : []const u8) : void) : bool { return
 pub fn load_library(path : cstr) : ?Library { return null; }
 pub fn free_library(library : Library) : void {}
 pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return null; }
+pub fn executable_symbol_raw(name : cstr) : cptr { return null; }
 
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
 pub fn close_window(window : cptr) : void {}
+pub fn is_minimized(window : cptr) : bool { return false; }
+pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {
+	_ = kind;
+	io.print(title, ": ", text);
+}
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }
 

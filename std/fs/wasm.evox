@@ -1,0 +1,29 @@
+// WebAssembly implementation of std:fs.
+//
+// There is no filesystem. Calls that can report failure fail here; calls that can neither work
+// nor report failure are declared as `extern "unsupported"`, which the wasm backend rejects.
+
+import "std:fs" as fs
+
+extern "unsupported" fn create_directory_unsupported() : void;
+
+pub struct File {
+	handle : cptr;
+}
+
+pub fn open_file(path : []const u8) : ?File { return null; }
+pub fn close_file(file : File) : void {}
+pub fn file_size(file : File) : u64 { return 0; }
+pub fn read_at(file : File, offset : u64, buffer : []byte) : bool { return false; }
+pub fn write_file(path : []const u8, data : []const u8) : bool { return false; }
+pub fn file_exists(path : []const u8) : bool { return false; }
+pub fn create_directory(path : []const u8) : void { create_directory_unsupported(); }
+pub fn set_current_directory(path : []const u8) : bool { return false; }
+
+pub struct Directory {
+	handle : cptr;
+}
+
+pub fn open_directory(path : []const u8) : ?Directory { return null; }
+pub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool { return false; }
+pub fn close_directory(directory : *Directory) : void {}
