@@ -389,6 +389,8 @@ pub struct DereferenceExpression {
 pub struct AddressOfExpression {
 	base : Expression;
 	subject : *Expression;
+	// inserted by the checker: `subject` is a temporary passed to a `*const T` parameter
+	of_temporary : bool;
 }
 pub struct PointerTypeExpression {
 	base : Expression;

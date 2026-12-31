@@ -13,6 +13,7 @@ extern struct PthreadAttr {
 	opaque : [56]u8;
 }
 
+extern fn readlink(path : cstr, buffer : cptr, size : u64) : i64;
 extern fn dlopen(filename : cstr, flags : i32) : cptr;
 extern fn dlclose(handle : cptr) : i32;
 extern fn dlsym(handle : cptr, symbol : cstr) : cptr;
@@ -62,6 +63,13 @@ def FUTEX_WAKE_PRIVATE : i32 = 129;
 
 pub struct Library {
 	handle : cptr;
+}
+
+pub fn executable_path(out : []u8) : isize {
+	if out.length == 0 { return 0; }
+	const length = readlink("/proc/self/exe", (&out[0]) as cptr, out.length as u64) as isize;
+	// a path which was cut off fills the whole buffer
+	return length > 0 and length < out.length ? length : 0 as isize;
 }
 
 pub fn load_library(path : cstr) : ?Library {

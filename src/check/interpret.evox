@@ -255,18 +255,54 @@ fn resolve_comptime_lvalue(c : *Checker, unit : *Unit, expr : *Expression, frame
 			if br.args.size != 1 { return false; }
 			var container : LValue = undefined;
 			if not resolve_comptime_lvalue(c, unit, br.subject, frame, &container) { return false; }
-			if container.value_type.kind != .ARRAY { return false; }
-			const array = cast(container.value_type, ArrayResolvedType);
+			var data = container.bytes;
+			var element_type = unresolved_type();
+			var length : i64 = 0;
+			if container.value_type.kind == .ARRAY {
+				const array = cast(container.value_type, ArrayResolvedType);
+				element_type = array.element_type;
+				length = array.size;
+			}
+			else if container.value_type.kind == .SLICE {
+				const slice = read_slice(container.bytes);
+				element_type = cast(container.value_type, SliceResolvedType).element_type;
+				length = slice.length;
+				if length > 0 { data = byte_at(slice.data, 0); }
+			}
+			else { return false; }
 			const index = evaluate(c, unit, br.args.get(0), frame);
 			if index.kind != .VALUE { return false; }
 			if not is_integer_or_untyped(index.value_type) { return false; }
 			const at = comptime_to_i64(bytes_of(index), index.value_type.kind);
-			if at < 0 or at >= array.size { return false; }
-			out_value.bytes = offset_of(container.bytes, (at as u64) * (type_byte_size(array.element_type) as u64));
-			out_value.value_type = array.element_type;
+			if at < 0 or at >= length { return false; }
+			out_value.bytes = offset_of(data, (at as u64) * (type_byte_size(element_type) as u64));
+			out_value.value_type = element_type;
 			return true;
 		case: return false;
 	}
+}
+
+// Where the elements of the array value of `source` are. A local is read as a copy, a slice of it
+// has to be of the local itself.
+pub fn array_data(c : *Checker, unit : *Unit, source : *Expression, value : ComptimeValue, frame : ?*ComptimeFrame) : *u8 {
+	if const locals = frame {
+		var place : LValue = undefined;
+		if resolve_comptime_lvalue(c, unit, source, locals, &place) and place.value_type.kind == .ARRAY { return place.bytes; }
+	}
+	return bytes_of(value);
+}
+
+// The value of `source` as it is stored in a `target`. An array which goes where a slice is
+// expected needs a slice header, its bytes are not one.
+pub fn convert_to_slice(c : *Checker, unit : *Unit, source : *Expression, value : ComptimeValue, target : *ResolvedType, frame : ?*ComptimeFrame) : ComptimeValue {
+	if target.kind != .SLICE or value.kind != .VALUE or value.value_type.kind != .ARRAY { return value; }
+	const array = cast(value.value_type, ArrayResolvedType);
+	const data = array_data(c, unit, source, value, frame);
+	var header = reserve_comptime_bytes(c, 16) else { return no_value(); };
+	write_slice(header, data as cptr, array.size);
+	// the header can be stored in a local which outlives this step of a loop
+	c.keeps_temporaries = true;
+	return value_of(target, header);
 }
 
 fn apply_compound(c : *Checker, token : Token, op : TokenType, t : *ResolvedType, lhs : *u8, rhs : *u8) : bool {
@@ -316,7 +352,7 @@ fn apply_compound(c : *Checker, token : Token, op : TokenType, t : *ResolvedType
 
 fn eval_assign(c : *Checker, unit : *Unit, assign : *AssignStatement, frame : *ComptimeFrame) : ComptimeValue {
 	const token = assign.base.token;
-	const value = evaluate(c, unit, assign.rhs, frame);
+	var value = evaluate(c, unit, assign.rhs, frame);
 	if failed(value) { return value; }
 	if assign.discard { return void_value(); }
 
@@ -332,6 +368,8 @@ fn eval_assign(c : *Checker, unit : *Unit, assign : *AssignStatement, frame : *C
 		write_type(target.bytes, value.value_type);
 		return void_value();
 	}
+	value = convert_to_slice(c, unit, assign.rhs, value, lhs_type, frame);
+	if failed(value) { return value; }
 	if not can_implicitly_convert(value.value_type, lhs_type) {
 		_ = error_type(c, assign.lhs.token, "Cannot assign comptime value to variable of type ", lhs_type);
 		return no_value();
@@ -450,7 +488,9 @@ pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame 
 				add_frame_local(frame, decl.name, value_of(decl.expression.resolved_type, bytes));
 				return void_value();
 			}
-			const result = evaluate(c, unit, decl.expression, frame);
+			var result = evaluate(c, unit, decl.expression, frame);
+			if failed(result) { return result; }
+			result = convert_to_slice(c, unit, decl.expression, result, decl.resolved_type, frame);
 			if failed(result) { return result; }
 			add_frame_local(frame, decl.name, result);
 			return void_value();

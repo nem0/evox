@@ -54,6 +54,7 @@ extern struct WinSystemInfo {
 }
 
 extern "kernel32.dll" fn GetModuleHandleA(module_name : cptr) : cptr;
+extern "kernel32.dll" fn GetModuleFileNameA(module : cptr, name : cptr, size : u32) : u32;
 extern "kernel32.dll" fn GetSystemInfo(info : *WinSystemInfo) : void;
 extern "kernel32.dll" fn VirtualAlloc(address : cptr, size : u64, alloc_type : u32, protect : u32) : cptr;
 extern "kernel32.dll" fn VirtualProtect(address : cptr, size : u64, new_protect : u32, old_protect : *u32) : i32;
@@ -300,6 +301,13 @@ pub fn ticks_per_second() : u64 {
 		g_qpc_initialized = true;
 	}
 	return g_qpc_frequency as u64;
+}
+
+pub fn executable_path(out : []u8) : isize {
+	if out.length == 0 { return 0; }
+	const length = GetModuleFileNameA(null, (&out[0]) as cptr, out.length as u32) as isize;
+	// a path which was cut off fills the whole buffer
+	return length < out.length ? length : 0 as isize;
 }
 
 pub fn page_size() : u64 {

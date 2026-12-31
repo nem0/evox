@@ -2007,6 +2007,29 @@ fn main() : void {
 }
 ```
 
+A temporary struct, array or tuple can be passed directly to a `*const T` or
+`?*const T` parameter. The temporary can be a literal, a function result or the
+result of an overloaded operator:
+
+```cpp
+fn begin_pass(desc : *const PassDesc) : void {}
+
+begin_pass({ .swapchain = true });
+begin_pass(make_desc());
+```
+
+- the pointer is valid until the function containing the call returns
+- the same expression reuses its storage every time it is evaluated, for
+  example in each iteration of a loop
+- in a coroutine, do not use the pointer after a `yield` or `await`
+- in a template call, the pointee type must be known from the parameter or an
+  earlier argument, as in `fn f(T : comptime type, p : *const T)`; a temporary
+  does not infer `$T` in a `*const $T` parameter
+- `*T` parameters do not accept temporaries, since writes through them would be
+  lost
+- this applies only to call arguments; a variable still needs `&`, and
+  `var p : *const T = { ... };` is an error
+
 To modify a value, first assign it to a mutable variable:
 
 ```cpp
@@ -4171,7 +4194,7 @@ core:vec3: line 28, column 14: Arithmetic operands must have the same type
 	fn findClosestButton() : ClosestButton {
 * type-safe c->evox function call
 
-* do temporaries survive until the end of statement? e.g. foo(bar().view())
+* do temporaries survive until the end of statement? e.g. foo(bar().view()) (those passed to `*const T` live until the function returns)
 * jit/llvm/AOT?
 * AST API in evox?
 * getter/setter?

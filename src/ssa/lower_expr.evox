@@ -686,7 +686,14 @@ fn lower_expr_inner(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 			const zero_type = lower_type(l, expr.resolved_type);
 			return as_result(l, emit_const_zero(l, zero_type), zero_type, as_rvalue);
 		case .ADDRESSOF:
-			const address = lower_expr(l, cast(expr, AddressOfExpression).subject, false);
+			const address_of = cast(expr, AddressOfExpression);
+			var address : u32 = undefined;
+			if address_of.of_temporary {
+				// copied to a slot of its own, which lives as long as the function's frame
+				const value = lower_expr(l, address_of.subject, true);
+				address = materialize_to_ptr(l, value, lower_type(l, address_of.subject.resolved_type));
+			}
+			else { address = lower_expr(l, address_of.subject, false); }
 			return as_result(l, address, ssa.TYPE_PTR, as_rvalue);
 		case .DEREFERENCE:
 			const deref = cast(expr, DereferenceExpression);

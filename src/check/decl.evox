@@ -96,6 +96,35 @@ fn prepare_call_arguments(c : *Checker, unit : *Unit, call : *CallExpression, pa
 	return true;
 }
 
+// A temporary struct, array or tuple can be passed to a `*const T` or `?*const T` parameter. The
+// argument is replaced by the address of the temporary. Returns false after reporting an error.
+fn address_temporary_argument(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, index : i32, param_type : *ResolvedType) : bool {
+	if not is_resolved(param_type) { return true; }
+	var target = param_type;
+	if target.kind == .NULLABLE { target = cast(target, NullableResolvedType).inner; }
+	if target.kind != .POINTER { return true; }
+	const pointer = cast(target, PointerResolvedType);
+	const kind = pointer.inner.kind;
+	if not pointer.is_const or (kind != .STRUCT and kind != .ARRAY and kind != .TUPLE) { return true; }
+
+	const arg = call.args.get(index);
+	match arg.kind {
+		case .STRUCT_LITERAL, .ARRAY_LITERAL, .TUPLE_LITERAL, .CALL, .BINARY, .UNARY: {}
+		case: return true;
+	}
+	var value_type = check_expr_for_target(c, unit, ctx, arg, pointer.inner) else { return false; };
+	// a call which already returns a pointer, or a value of another type, is converted as usual
+	if not types_equal(value_type, pointer.inner) { return true; }
+	if not require_materializable(c, arg, "a runtime function argument") { return false; }
+
+	const address = new_expr_in(unit.arena, AddressOfExpression, .ADDRESSOF);
+	address.base.token = arg.token;
+	address.subject = arg;
+	address.of_temporary = true;
+	call.args.at(index).* = cast(address, Expression);
+	return true;
+}
+
 pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, fn_type : *FunctionResolvedType, resolved_fn : ?*FunctionExpression, ufcs_param_offset : i32) : ?*Expression {
 	if not prepare_call_arguments(c, unit, call, fn_type.params.size, fn_type.is_variadic, ufcs_param_offset) { return null; }
 
@@ -116,8 +145,9 @@ pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCon
 		const param_index = ufcs_param_offset + i;
 		const param = fn_type.params.at(param_index);
 		const param_type = param.value_type;
-		const arg = call.args.get(i);
 		if param.is_comptime { continue; }
+		if not address_temporary_argument(c, unit, ctx, call, i, param_type) { return null; }
+		const arg = call.args.get(i);
 
 		var arg_type = check_expr_for_target(c, unit, ctx, arg, param_type) else { return null; };
 		// A compile-time type value can be materialized when the destination is a runtime `type`.
@@ -586,8 +616,6 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 	for i in 0..call.args.size {
 		const param_index = ufcs_param_offset + i;
 		const param = function.params.at(param_index);
-		const arg = call.args.get(i);
-
 		var expected = no_type();
 		var is_type_param = false;
 		if param.is_comptime and param.type_expr.kind == .TYPE_LITERAL {
@@ -598,6 +626,13 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 			expected = eval_type(c, template_unit, param.type_expr, no_context(), bindings);
 			c.suppress_errors -= 1;
 		}
+
+		if not param.is_comptime {
+			if const wanted = expected {
+				if not address_temporary_argument(c, unit, ctx, call, i, wanted) { return null; }
+			}
+		}
+		const arg = call.args.get(i);
 
 		if param.is_comptime {
 			// Check even without a target: eval_comptime needs a checked expression.

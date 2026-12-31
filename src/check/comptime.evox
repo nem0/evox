@@ -630,14 +630,18 @@ fn eval_call(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionChe
 	}
 	// General path: interpret the body, binding folded arguments as locals.
 	if function.params.size != call.args.size { return no_value(); }
-	if as_function_type(function.base.resolved_type) == null { return no_value(); }
+	const signature = as_function_type(function.base.resolved_type) else return no_value();
 
 	const callee_frame = new_frame(unit);
 	const args = alloc_zeroed(unit.arena, List(ComptimeValue));
 	args.init(unit.arena);
 	for i in 0..call.args.size {
-		const arg = eval_comptime(c, unit, call.args.get(i), ctx, bindings, frame, no_type());
+		var arg = eval_comptime(c, unit, call.args.get(i), ctx, bindings, frame, no_type());
 		if failed(arg) { return no_value(); }
+		if i < signature.params.size {
+			arg = convert_to_slice(c, unit, call.args.get(i), arg, signature.params.at(i).value_type, frame);
+			if failed(arg) { return no_value(); }
+		}
 		_ = args.push(arg);
 		const param = function.params.at(i);
 		add_frame_local(callee_frame, param.name.value, arg);
@@ -1317,7 +1321,7 @@ fn eval_slice(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCh
 		const array = cast(container, ArrayResolvedType);
 		element_type = array.element_type;
 		length = array.size;
-		data = bytes_of(base_value) as cptr;
+		data = array_data(c, unit, sl.subject, base_value, frame) as cptr;
 	}
 	else {
 		const slice_type = cast(container, SliceResolvedType);

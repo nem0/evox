@@ -347,6 +347,11 @@ fn check_bracket_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, 
 
 fn check_address_of_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const address = cast(expr, AddressOfExpression);
+	if address.of_temporary {
+		// checked again with its call
+		var value = check_expr(c, unit, ctx, address.subject, address.subject.resolved_type) else { return null; };
+		return resolved(expr, get_pointer_type(c, value.resolved_type, true), .RUNTIME);
+	}
 	var writable = false;
 	var base = check_assignable_expr(c, unit, ctx, address.subject, &writable) else { return null; };
 	return resolved(expr, get_pointer_type(c, base.resolved_type, not writable), .RUNTIME);

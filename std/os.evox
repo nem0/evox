@@ -83,6 +83,11 @@ pub coro events() yields Event : void {
 pub fn ticks() : u64 { return platform.ticks(); }
 pub fn ticks_per_second() : u64 { return platform.ticks_per_second(); }
 
+// The path of the running executable, in the system's code page on Windows. Returns its length
+// in `out`, 0 if it does not fit or there is none, as on wasm. No zero byte is counted, and none
+// is promised after it.
+pub fn executable_path(out : []u8) : isize { return platform.executable_path(out); }
+
 // Virtual memory page size in bytes.
 pub fn page_size() : u64 { return platform.page_size(); }
 

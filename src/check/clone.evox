@@ -203,6 +203,7 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 		case .ADDRESSOF:
 			const address_copy = new_expr_in(arena, AddressOfExpression, src.kind);
 			address_copy.subject = clone_expression(c, unit, cast(src, AddressOfExpression).subject, bindings);
+			address_copy.of_temporary = cast(src, AddressOfExpression).of_temporary;
 			out = cast(address_copy, Expression);
 		case .AWAIT:
 			const await_copy = new_expr_in(arena, AwaitExpression, src.kind);

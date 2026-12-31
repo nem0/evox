@@ -25,6 +25,7 @@ pub struct Library {
 	handle : cptr;
 }
 
+pub fn executable_path(out : []u8) : isize { return 0; }
 pub fn load_library(path : cstr) : ?Library { return null; }
 pub fn free_library(library : Library) : void {}
 pub fn get_symbol(library : Library, name : cstr) : cptr { return null; }
