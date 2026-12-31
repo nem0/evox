@@ -1,6 +1,82 @@
 import "../tests/harness"
 
 pub fn array_tests() : void {
+	returns("GrowableArrayAllocator", "
+import \"std:allocator\" as allocator
+import \"std:array\" as array
+
+struct Tracking {
+	allocations : i32;
+	releases : i32;
+	live_bytes : isize;
+	alignment : isize;
+}
+
+fn alloc(self : *Tracking, size : isize, align : isize) : []byte {
+	self.allocations += 1;
+	self.live_bytes += size;
+	self.alignment = align;
+	return allocator.heap().alloc(size, align);
+}
+
+fn free(self : *Tracking, memory : []byte, align : isize) : void {
+	if align != self.alignment { panic(\"incorrect release alignment\"); }
+	self.releases += 1;
+	self.live_bytes -= memory.length;
+	allocator.heap().free(memory, align);
+}
+
+fn main() : i32 {
+	var heap_array : array.Array(i64) = zero;
+	array.push(&heap_array, 42);
+	if heap_array.items[0] != 42 { return 1; }
+	array.free(&heap_array);
+
+	var tracking : Tracking = zero;
+	var values = array.with_allocator(i64, &tracking);
+	for i in 0..40 { array.push(&values, i as i64); }
+	if values.items.length != 40 or tracking.allocations < 2 { return 2; }
+	if tracking.alignment != alignof(i64) { return 3; }
+	if tracking.releases != tracking.allocations - 1 { return 4; }
+	if tracking.live_bytes != values.capacity * sizeof(i64) { return 5; }
+	for i in 0..values.items.length { if values.items[i] != i as i64 { return 6; } }
+
+	// shrinking keeps the buffer, also down to nothing
+	const allocations = tracking.allocations;
+	array.resize(&values, 0);
+	if values.items.length != 0 or values.capacity < 40 { return 11; }
+	array.resize(&values, 40);
+	if values.items[39] != 39 or tracking.allocations != allocations { return 12; }
+	array.resize(&values, 1000);
+	if values.items.length != 1000 or values.items[39] != 39 { return 13; }
+	array.resize(&values, 0);
+
+	array.free(&values);
+	array.free(&values);
+	if values.capacity != 0 or values.items.length != 0 { return 7; }
+	if tracking.live_bytes != 0 or tracking.releases != tracking.allocations { return 8; }
+	array.push(&values, 42);
+	if tracking.releases != tracking.allocations - 1 { return 9; }
+	array.free(&values);
+	if tracking.live_bytes != 0 or tracking.releases != tracking.allocations { return 10; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("GrowableArrayIteratesElementsOnly", "
+import \"std:array\" as array
+
+fn main() : i32 {
+	var values : array.Array(i32) = zero;
+	defer array.free(&values);
+	array.push(&values, 40);
+	array.push(&values, 2);
+	var total : i32 = 0;
+	for v in values.items { total += v; }
+	return total;
+}
+	", "main", 42);
+
 	compiles("ArrayOfEnums", "
 		enum State {
 			Idle,

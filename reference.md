@@ -3087,6 +3087,24 @@ fn free(memory : []byte) : void
 - the returned `[]byte` can be reinterpreted as a typed slice with `as` (see [Casts](#casts)); the length rescales by the element's `sizeof`.
 
 
+### Allocators and growable arrays
+
+`std:allocator` defines the `Allocator` interface and provides `heap()`, an allocator backed by `std:mem`. An implementation supplies `alloc(size : isize, align : isize) : []byte` and `free(memory : []byte, align : isize) : void`. For a positive size and power-of-two alignment, allocation returns an aligned slice of exactly the requested size or an empty slice on failure. Release receives the original slice and the requested alignment. An allocator handle borrows its implementation, which must outlive arrays using it.
+
+`std:array` provides `Array(T)`, `reserve`, `resize`, `push`, and `free`. A zero-initialized array uses the heap. Use `array.with_allocator(T, storage)` to start with a custom allocator.
+
+```cpp
+import "std:array" as array
+
+fn main() : void {
+	var values : array.Array(i32) = zero;
+	defer array.free(&values);
+	array.push(&values, 42);
+}
+```
+
+`items` holds the elements, so `items.length` is their number and indexing is bounds checked. `capacity` is the number of allocated slots. `reserve` grows the capacity without changing `items`. `resize` sets the number of elements; added elements are not initialized. Change `items` only through these functions, not by assigning to it. Growth invalidates pointers and slices into the old buffer. The array owns its backing storage, so transferring ownership requires giving up the old handle. Keep the allocator fixed while the buffer is allocated. `free` releases the buffer and empties the array while retaining the allocator for reuse. Capacity overflow and allocation failure panic.
+
 ## Random seeds
 
 `std:random` is a builtin module like `std:mem`. It has one function:

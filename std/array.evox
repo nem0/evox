@@ -1,0 +1,84 @@
+import "std:allocator" as allocator
+import "std:mem" as mem
+
+// The array owns its backing storage. A zero-initialized array uses the heap.
+pub fn Array(T : comptime type) : type {
+	return struct {
+		items : []T; // the elements; change its length with push or resize
+		capacity : isize; // slots allocated at items
+		storage : ?allocator.Allocator; // keep the same allocator while items is allocated
+	};
+}
+
+pub fn with_allocator(T : comptime type, storage : allocator.Allocator) : Array(T) {
+	var a : Array(T) = zero;
+	a.storage = storage;
+	return a;
+}
+
+fn backing_allocator(storage : ?allocator.Allocator) : allocator.Allocator {
+	const selected = storage else return allocator.heap();
+	return selected;
+}
+
+// Every allocated slot, also those past the end of items.
+fn slots(a : *const Array($T)) : []T {
+	if a.capacity == 0 { return null; }
+	const start = (a.items as []byte) as cptr;
+	return mem.bytes_from_ptr(start, (a.capacity * sizeof(T)) as i64) as []T;
+}
+
+// Growing invalidates slices and pointers into the previous buffer.
+pub fn reserve(a : *Array($T), needed : isize) : void {
+	if needed < 0 { panic("array capacity is negative"); }
+	if needed <= a.capacity { return; }
+	const element_size : isize = sizeof(T);
+	if element_size == 0 { panic("array elements must have a nonzero size"); }
+	const limit : isize = isize::max / element_size;
+	if needed > limit { panic("array capacity is too large"); }
+	var capacity = a.capacity;
+	if capacity == 0 { capacity = limit < 16 ? limit : 16; }
+	while capacity < needed {
+		if capacity > limit / 2 {
+			capacity = needed;
+			break;
+		}
+		capacity *= 2;
+	}
+
+	const storage = backing_allocator(a.storage);
+	const bytes = capacity * element_size;
+	const memory = storage.alloc(bytes, alignof(T));
+	if memory.length != bytes { panic("array allocation failed"); }
+	const grown = memory as []T;
+	const count = a.items.length;
+	for i in 0..count { grown[i] = a.items[i]; }
+	if a.capacity > 0 { storage.free(slots(a) as []byte, alignof(T)); }
+	a.items = grown[0:count];
+	a.capacity = capacity;
+}
+
+// Sets the number of elements. Added elements are not initialized: their slots keep
+// whatever was there.
+pub fn resize(a : *Array($T), count : isize) : void {
+	if count < 0 { panic("array length is negative"); }
+	reserve(a, count);
+	const all = slots(a);
+	a.items = all[0:count];
+}
+
+pub fn push(a : *Array($T), value : T) : void {
+	const count = a.items.length;
+	resize(a, count + 1);
+	a.items[count] = value;
+}
+
+// Releases the backing storage and leaves an empty array with the same allocator.
+pub fn free(a : *Array($T)) : void {
+	if a.capacity > 0 {
+		const storage = backing_allocator(a.storage);
+		storage.free(slots(a) as []byte, alignof(T));
+	}
+	a.items = null;
+	a.capacity = 0;
+}

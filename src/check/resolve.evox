@@ -473,6 +473,8 @@ fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 			case .Wasm: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Wasm;\n";
 		}
 	}
+	if path == "std:allocator" { return embed("../../std/allocator.evox"); }
+	if path == "std:array" { return embed("../../std/array.evox"); }
 	if path == "std:atomic" { return embed("../../std/atomic.evox"); }
 	if path == "std:math" { return embed("../../std/math.evox"); }
 	if path == "std:mem" { return embed("../../std/mem.evox"); }

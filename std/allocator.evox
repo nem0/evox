@@ -1,0 +1,28 @@
+import "std:mem" as mem
+
+// An allocator is a non-owning handle. Its implementation must outlive
+// all allocations made through it.
+pub interface Allocator {
+	// For a positive size and power-of-two alignment, return an aligned
+	// slice of exactly size bytes, or an empty slice on failure.
+	// The contents of the returned memory are allocator-specific.
+	fn alloc(size : isize, align : isize) : []byte;
+
+	// Pass the original slice and the alignment requested at allocation.
+	fn free(memory : []byte, align : isize) : void;
+}
+
+struct Heap {}
+var default_heap : Heap = zero;
+
+fn alloc(self : *Heap, size : isize, align : isize) : []byte {
+	return mem.alloc(size, align);
+}
+
+fn free(self : *Heap, memory : []byte, align : isize) : void {
+	mem.free(memory);
+}
+
+pub fn heap() : Allocator {
+	return &default_heap;
+}
