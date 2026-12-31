@@ -1,6 +1,6 @@
 # Evox DX12 clear example
 
-This Windows x64 sample opens a window, creates a D3D12 device and swapchain, and clears the back buffer to dark blue every frame. It is written entirely in Evox, with no handwritten C or C++. Close the window or press Esc to exit.
+This Windows x64 sample opens a window, creates a D3D12 device and swapchain, and draws a spinning triangle over a dark blue background. The host code is written entirely in Evox, with no handwritten C or C++, and the shaders in `triangle.hlsl` are embedded into the exe and compiled at startup by `d3dcompiler_47.dll`. Close the window or press Esc to exit.
 
 Build `external/evox` with `build.bat`, then run this directory's `build.bat`. No C compiler or Windows SDK is needed. Run `build/dx12_sample.exe`. A D3D12-capable adapter and driver are required.
 
