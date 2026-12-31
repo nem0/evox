@@ -522,6 +522,9 @@ pub fn emit_comptime_bytes(l : *Lowerer, bytes : *u8, size : u32, rt : *Resolved
 		read_bytes(bytes, (&bits) as cptr, size < 8 ? size as i64 : 8);
 		if kind == .BOOL { return emit_const_bool(l, bits != 0); }
 		if ssa.type_is_float(kind) { return emit_const_float(l, tid, bits); }
+		if rt.kind == .FUNCTION and not cast(rt, FunctionResolvedType).is_extern {
+			return emit_const_func(l, bits as u32, ssa.TYPE_U32);
+		}
 		return emit_const_int(l, tid, bits);
 	}
 	const offset = ssa.append_const_data(l.mod, bytes as cptr, size, 16);

@@ -315,8 +315,8 @@ fn lower_call(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 	if const direct = target { if direct.bytecode_index != NO_INDEX { return lower_direct_call(l, expr, call, direct, as_rvalue); } }
 
 	const fn_type = cast(call.callee.resolved_type, FunctionResolvedType);
-	const callee_value = lower_expr(l, call.callee, true);
 	if fn_type.is_closure {
+		const callee_value = lower_expr(l, call.callee, true);
 		const env_ptr = emit_extract(l, callee_value, ssa.TYPE_PTR, 0);
 		const fn_idx = emit_extract(l, callee_value, ssa.TYPE_U32, 8);
 		var args : List(u32) = undefined;
@@ -333,17 +333,9 @@ fn lower_call(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 		if as_rvalue or result_type == ssa.TYPE_VOID { return result; }
 		return materialize_to_ptr(l, result, result_type);
 	}
-	var args : List(u32) = undefined;
-	args.init(l.scratch);
-	for i in 0..call.args.size {
-		const param = fn_type.params.at(i);
-		if param.is_comptime { continue; }
-		_ = args.push(lower_implicit_conversion(l, call.args.get(i), param.value_type));
-	}
-	const result_type = lower_type(l, expr.resolved_type);
 	var op = ssa.Opcode.CALL_INDIRECT;
 	var index : u32 = 0;
-	var callee = callee_value;
+	var callee : u32 = ssa.INVALID_VAL;
 	// A compile-time function value holds the callee's bytecode index: call it directly.
 	const folded = expr_comptime_value(call.callee);
 	if folded.kind == .VALUE {
@@ -352,9 +344,17 @@ fn lower_call(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 		if constant != 0 {
 			op = .CALL_DIRECT;
 			index = constant;
-			callee = ssa.INVALID_VAL;
 		}
 	}
+	if op == .CALL_INDIRECT { callee = lower_expr(l, call.callee, true); }
+	var args : List(u32) = undefined;
+	args.init(l.scratch);
+	for i in 0..call.args.size {
+		const param = fn_type.params.at(i);
+		if param.is_comptime { continue; }
+		_ = args.push(lower_implicit_conversion(l, call.args.get(i), param.value_type));
+	}
+	const result_type = lower_type(l, expr.resolved_type);
 	if op == .CALL_INDIRECT and callee != ssa.INVALID_VAL and ssa.inst_at(l.fn_out, callee).value_type != ssa.TYPE_PTR {
 		l.mod.uses_fn_table = true;
 	}

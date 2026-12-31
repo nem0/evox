@@ -379,6 +379,32 @@ interface Bad {
 }
 	");
 
+	begin("PubDefReexportFunctionAndClosure");
+	file("impl_mod", "
+pub fn add_ten(x : i32) : i32 { return x + 10; }
+pub fn with_val(x : i32, body : closure(i32) : i32) : i32 { return body(x); }
+	");
+	file("facade_mod", "
+import \"impl_mod\" as impl
+pub def add_ten = impl.add_ten;
+pub def with_val = impl.with_val;
+	");
+	load("
+import \"facade_mod\" as api
+
+fn main() : i32 {
+	const f : fn(i32) : i32 = api.add_ten;
+	const a = api.add_ten(5);
+	const b = f(7);
+	const bias : i32 = 10;
+	const c = api.with_val(0) -> v { return v + bias; };
+	return a + b + c;
+}
+	", false);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(42);
+	end();
+
 	begin("OsExecutablePathClosure");
 	var got_len : isize = 0;
 	var ends_with_exe = false;

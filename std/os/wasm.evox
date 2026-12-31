@@ -28,7 +28,7 @@ pub struct Library {
 pub fn executable_path(body : closure(path : []const u8) : void) : bool { return false; }
 pub fn load_library(path : cstr) : ?Library { return null; }
 pub fn free_library(library : Library) : void {}
-pub fn get_symbol(library : Library, name : cstr) : cptr { return null; }
+pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return null; }
 
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
 pub fn close_window(window : cptr) : void {}
@@ -55,23 +55,23 @@ pub fn protect_exec(address : cptr, size : u64) : bool { return false; }
 pub fn free_exec(address : cptr, size : u64) : void {}
 
 // Nothing else can hold the lock, so locking it again would never return.
-pub fn lock(handle : *cptr) : void {
-	if handle.* != null { panic("mutex is already locked"); }
-	handle.* = handle as cptr;
+pub fn lock(m : *os.Mutex) : void {
+	if m.handle != null { panic("mutex is already locked"); }
+	m.handle = (&m.handle) as cptr;
 }
 
-pub fn unlock(handle : *cptr) : void { handle.* = null; }
+pub fn unlock(m : *os.Mutex) : void { m.handle = null; }
 
 // With one thread there is nobody to wake, and nobody to be woken by.
-pub fn cond_wait(condition : *cptr, handle : *cptr) : void { cond_wait_unsupported(); }
+pub fn cond_wait(c : *os.Cond, m : *os.Mutex) : void { cond_wait_unsupported(); }
 
-pub fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool {
+pub fn cond_wait_timeout(c : *os.Cond, m : *os.Mutex, milliseconds : u32) : bool {
 	cond_wait_timeout_unsupported();
 	return false;
 }
 
-pub fn cond_signal(condition : *cptr) : void {}
-pub fn cond_broadcast(condition : *cptr) : void {}
+pub fn cond_signal(c : *os.Cond) : void {}
+pub fn cond_broadcast(c : *os.Cond) : void {}
 
 pub struct Fiber {
 	handle : cptr;
@@ -89,24 +89,24 @@ pub struct Thread {
 
 pub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void) : ?Thread { return null; }
 pub fn join_thread(thread : Thread) : void {}
-pub fn close_thread(thread : Thread) : void {}
+pub fn detach_thread(thread : Thread) : void {}
 pub fn set_thread_affinity(thread : Thread, mask : u64) : bool { return false; }
 
 pub fn sleep(milliseconds : u32) : void { sleep_unsupported(); }
 
-pub fn tls_alloc() : ?u32 {
+pub fn create_tls_key() : ?os.TlsKey {
 	for i in 0..TLS_SLOTS as u32 {
 		if not tls_used[i] {
 			tls_used[i] = true;
-			return i;
+			return os.TlsKey { i };
 		}
 	}
 	return null;
 }
 
-pub fn tls_free(index : u32) : void {
-	tls_used[index] = false;
-	tls_values[index] = null;
+pub fn delete_tls_key(key : os.TlsKey) : void {
+	tls_used[key.index] = false;
+	tls_values[key.index] = null;
 }
 
 pub fn tls_get(index : u32) : cptr { return tls_values[index]; }

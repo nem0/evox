@@ -81,7 +81,7 @@ pub fn load_library(path : cstr) : ?Library {
 }
 
 pub fn free_library(library : Library) : void { _ = dlclose(library.handle); }
-pub fn get_symbol(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
+pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return dlsym(library.handle, name); }
 
 // Windowing stubs (X11/Wayland not implemented yet).
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr { return null; }
@@ -154,53 +154,53 @@ pub fn free_exec(address : cptr, size : u64) : void {
 }
 
 // Zero-initialized futex mutex stored in the 8-byte handle slot (0 = unlocked, 1 = locked, 2 = contended).
-pub fn lock(handle : *cptr) : void {
-	const state = (handle as cptr) as ?*i32 else return;
+pub fn lock(m : *os.Mutex) : void {
+	const state = ((&m.handle) as cptr) as ?*i32 else return;
 	if atomic.compare_exchange(state, 0, 1) { return; }
 	while true {
 		const prev = atomic.exchange(state, 2);
 		if prev == 0 { return; }
-		_ = syscall(SYS_FUTEX, handle as cptr, FUTEX_WAIT_PRIVATE, 2, null, null, 0);
+		_ = syscall(SYS_FUTEX, (&m.handle) as cptr, FUTEX_WAIT_PRIVATE, 2, null, null, 0);
 	}
 }
 
-pub fn unlock(handle : *cptr) : void {
-	const state = (handle as cptr) as ?*i32 else return;
+pub fn unlock(m : *os.Mutex) : void {
+	const state = ((&m.handle) as cptr) as ?*i32 else return;
 	if atomic.exchange(state, 0) == 2 {
-		_ = syscall(SYS_FUTEX, handle as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
+		_ = syscall(SYS_FUTEX, (&m.handle) as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
 	}
 }
 
 // Zero-initialized futex condition variable (sequence counter in the 8-byte handle slot).
-pub fn cond_wait(condition : *cptr, handle : *cptr) : void {
-	const seq = (condition as cptr) as ?*i32 else return;
+pub fn cond_wait(c : *os.Cond, m : *os.Mutex) : void {
+	const seq = ((&c.handle) as cptr) as ?*i32 else return;
 	const before = atomic.load(seq);
-	unlock(handle);
-	_ = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAIT_PRIVATE, before, null, null, 0);
-	lock(handle);
+	unlock(m);
+	_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAIT_PRIVATE, before, null, null, 0);
+	lock(m);
 }
 
-pub fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool {
-	const seq = (condition as cptr) as ?*i32 else return false;
+pub fn cond_wait_timeout(c : *os.Cond, m : *os.Mutex, milliseconds : u32) : bool {
+	const seq = ((&c.handle) as cptr) as ?*i32 else return false;
 	const before = atomic.load(seq);
 	var ts = Timespec { (milliseconds / 1000) as i64, ((milliseconds % 1000) as i64) * 1000000 };
-	unlock(handle);
-	const rc = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAIT_PRIVATE, before, (&ts) as cptr, null, 0);
-	lock(handle);
+	unlock(m);
+	const rc = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAIT_PRIVATE, before, (&ts) as cptr, null, 0);
+	lock(m);
 	// ETIMEDOUT is -110 on Linux
 	return rc != -110;
 }
 
-pub fn cond_signal(condition : *cptr) : void {
-	const seq = (condition as cptr) as ?*i32 else return;
+pub fn cond_signal(c : *os.Cond) : void {
+	const seq = ((&c.handle) as cptr) as ?*i32 else return;
 	_ = atomic.add(seq, 1);
-	_ = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
+	_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAKE_PRIVATE, 1, null, null, 0);
 }
 
-pub fn cond_broadcast(condition : *cptr) : void {
-	const seq = (condition as cptr) as ?*i32 else return;
+pub fn cond_broadcast(c : *os.Cond) : void {
+	const seq = ((&c.handle) as cptr) as ?*i32 else return;
 	_ = atomic.add(seq, 1);
-	_ = syscall(SYS_FUTEX, condition as cptr, FUTEX_WAKE_PRIVATE, 0x7fffffff, null, null, 0);
+	_ = syscall(SYS_FUTEX, (&c.handle) as cptr, FUTEX_WAKE_PRIVATE, 0x7fffffff, null, null, 0);
 }
 
 pub struct Fiber {
@@ -266,7 +266,7 @@ pub fn create_thread(stack_size : u64, data : *$T, entry : fn(data : *T) : void)
 }
 
 pub fn join_thread(thread : Thread) : void { _ = pthread_join(thread.handle, null); }
-pub fn close_thread(thread : Thread) : void { _ = pthread_detach(thread.handle); }
+pub fn detach_thread(thread : Thread) : void { _ = pthread_detach(thread.handle); }
 
 pub fn set_thread_affinity(thread : Thread, mask : u64) : bool {
 	var m = mask;
@@ -278,13 +278,13 @@ pub fn sleep(milliseconds : u32) : void {
 	_ = nanosleep(&ts, null);
 }
 
-pub fn tls_alloc() : ?u32 {
+pub fn create_tls_key() : ?os.TlsKey {
 	var key : u32 = 0;
 	if pthread_key_create(&key, null) != 0 { return null; }
-	return key;
+	return os.TlsKey { key };
 }
 
-pub fn tls_free(index : u32) : void { _ = pthread_key_delete(index); }
+pub fn delete_tls_key(key : os.TlsKey) : void { _ = pthread_key_delete(key.index); }
 pub fn tls_get(index : u32) : cptr { return pthread_getspecific(index); }
 pub fn tls_set(index : u32, value : cptr) : void { _ = pthread_setspecific(index, value); }
 

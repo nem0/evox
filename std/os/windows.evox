@@ -232,7 +232,7 @@ pub fn load_library(path : cstr) : ?Library {
 
 pub fn free_library(library : Library) : void { _ = FreeLibrary(library.handle); }
 
-pub fn get_symbol(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
+pub fn get_symbol_raw(library : Library, name : cstr) : cptr { return GetProcAddress(library.handle, name); }
 
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
 	const instance = GetModuleHandleA(null);
@@ -368,13 +368,13 @@ pub fn free_exec(address : cptr, size : u64) : void {
 	}
 }
 
-pub fn lock(handle : *cptr) : void { AcquireSRWLockExclusive(handle); }
-pub fn unlock(handle : *cptr) : void { ReleaseSRWLockExclusive(handle); }
+pub fn lock(m : *os.Mutex) : void { AcquireSRWLockExclusive(&m.handle); }
+pub fn unlock(m : *os.Mutex) : void { ReleaseSRWLockExclusive(&m.handle); }
 
-pub fn cond_wait(condition : *cptr, handle : *cptr) : void { _ = SleepConditionVariableSRW(condition, handle, INFINITE, 0); }
-pub fn cond_wait_timeout(condition : *cptr, handle : *cptr, milliseconds : u32) : bool { return SleepConditionVariableSRW(condition, handle, milliseconds, 0) != 0; }
-pub fn cond_signal(condition : *cptr) : void { WakeConditionVariable(condition); }
-pub fn cond_broadcast(condition : *cptr) : void { WakeAllConditionVariable(condition); }
+pub fn cond_wait(c : *os.Cond, m : *os.Mutex) : void { _ = SleepConditionVariableSRW(&c.handle, &m.handle, INFINITE, 0); }
+pub fn cond_wait_timeout(c : *os.Cond, m : *os.Mutex, milliseconds : u32) : bool { return SleepConditionVariableSRW(&c.handle, &m.handle, milliseconds, 0) != 0; }
+pub fn cond_signal(c : *os.Cond) : void { WakeConditionVariable(&c.handle); }
+pub fn cond_broadcast(c : *os.Cond) : void { WakeAllConditionVariable(&c.handle); }
 
 pub struct Fiber {
 	handle : cptr;
@@ -465,17 +465,17 @@ pub fn join_thread(thread : Thread) : void {
 	_ = CloseHandle(thread.handle);
 }
 
-pub fn close_thread(thread : Thread) : void { _ = CloseHandle(thread.handle); }
+pub fn detach_thread(thread : Thread) : void { _ = CloseHandle(thread.handle); }
 pub fn set_thread_affinity(thread : Thread, mask : u64) : bool { return SetThreadAffinityMask(thread.handle, mask) != 0; }
 pub fn sleep(milliseconds : u32) : void { Sleep(milliseconds); }
 
-pub fn tls_alloc() : ?u32 {
+pub fn create_tls_key() : ?os.TlsKey {
 	const index = TlsAlloc();
 	if index == TLS_OUT_OF_INDEXES { return null; }
-	return index;
+	return os.TlsKey { index };
 }
 
-pub fn tls_free(index : u32) : void { _ = TlsFree(index); }
+pub fn delete_tls_key(key : os.TlsKey) : void { _ = TlsFree(key.index); }
 pub fn tls_get(index : u32) : cptr { return TlsGetValue(index); }
 pub fn tls_set(index : u32, value : cptr) : void { _ = TlsSetValue(index, value); }
 

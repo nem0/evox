@@ -770,12 +770,19 @@ fn eval_member(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionC
 		}
 		return no_value();
 	}
-	if symbol_of(ref).kind != .COMPTIME {
+	const symbol = symbol_of(ref);
+	if symbol.kind != .COMPTIME {
 		error_name(c, expr.token, "Symbol is not a compile-time value: ", member.name.value);
 		return no_value();
 	}
-	if is_kind(symbol_of(ref).resolved_type, .META) { return type_value(unwrap_meta(symbol_of(ref).resolved_type)); }
-	return symbol_of(ref).comptime_value;
+	if is_kind(symbol.resolved_type, .META) { return type_value(unwrap_meta(symbol.resolved_type)); }
+	if const function = as_function_expression(symbol) {
+		if symbol.resolved_type.kind == .FUNCTION and not is_type_factory(function) {
+			var index = function_index(c, function);
+			return copy_comptime_value(c, symbol.resolved_type, (&index) as cptr, 4);
+		}
+	}
+	return symbol.comptime_value;
 }
 
 fn eval_element(c : *Checker, unit : *Unit, br : *BracketExpression, base_value : ComptimeValue, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ComptimeValue {

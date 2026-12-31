@@ -170,9 +170,11 @@ pub fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 			expr.resolved_type = symbol_of(sym).resolved_type;
 			expr.eval_stage = symbol_of(sym).kind == .COMPTIME ? comptime_stage_for_type(c, expr.resolved_type) : .RUNTIME;
 			member.resolved_symbol = sym.symbol;
-			// Carry the value on the expression so that pinning an untyped numeric re-encodes it.
+			// Carry the value on the expression so that pinning an untyped numeric re-encodes it
+			// and calling a comptime function alias lowers to a direct call.
 			if symbol_of(sym).kind == .COMPTIME and symbol_of(sym).comptime_value.kind == .VALUE
-				and is_resolved(expr.resolved_type) and is_untyped_numeric(expr.resolved_type) {
+				and is_resolved(expr.resolved_type)
+				and (is_untyped_numeric(expr.resolved_type) or expr.resolved_type.kind == .FUNCTION) {
 				set_expr_comptime_value(unit.arena, expr, symbol_of(sym).comptime_value);
 			}
 			if const found = expression_of_kind(symbol_of(sym), .FUNCTION) {
@@ -645,6 +647,10 @@ pub fn check_identifier_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCo
 		if is_integer_type(wanted) and symbol_is_reflection_number(symbol_of(ref)) { return resolved(expr, wanted, .COMPTIME_VALUE); }
 	}
 	expr.resolved_type = symbol_of(ref).resolved_type;
+	if referenced.kind == .COMPTIME and referenced.comptime_value.kind == .VALUE
+		and is_resolved(expr.resolved_type) and expr.resolved_type.kind == .FUNCTION {
+		set_expr_comptime_value(unit.arena, expr, referenced.comptime_value);
+	}
 	if not adopt_runtime_meta(c, unit, expr, hint) {
 		expr.eval_stage = symbol_of(ref).kind == .COMPTIME ? comptime_stage_for_type(c, expr.resolved_type) : .RUNTIME;
 	}
