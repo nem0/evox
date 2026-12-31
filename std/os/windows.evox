@@ -303,11 +303,13 @@ pub fn ticks_per_second() : u64 {
 	return g_qpc_frequency as u64;
 }
 
-pub fn executable_path(out : []u8) : isize {
-	if out.length == 0 { return 0; }
-	const length = GetModuleFileNameA(null, (&out[0]) as cptr, out.length as u32) as isize;
+pub fn executable_path(body : closure(path : []const u8) : void) : bool {
+	var buf : [4096]u8 = undefined;
+	const length = GetModuleFileNameA(null, (&buf[0]) as cptr, 4096) as isize;
 	// a path which was cut off fills the whole buffer
-	return length < out.length ? length : 0 as isize;
+	if length <= 0 or length >= 4096 { return false; }
+	body(buf[0:length]);
+	return true;
 }
 
 pub fn page_size() : u64 {

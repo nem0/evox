@@ -1,4 +1,5 @@
 import "../tests/harness"
+import "std:os" as os
 
 pub fn closure_tests() : void {
 	returns("ClosureZeroParams", "
@@ -377,4 +378,19 @@ interface Bad {
 	fn run(f : closure() : void) : void;
 }
 	");
+
+	begin("OsExecutablePathClosure");
+	var got_len : isize = 0;
+	var ends_with_exe = false;
+	const ok = os.executable_path() -> path {
+		got_len = path.length;
+		if path.length >= 4 {
+			const tail = path[path.length - 4:path.length];
+			ends_with_exe = tail == ".exe" or tail == ".EXE";
+		}
+	};
+	check(ok, "os.executable_path returned false");
+	check(got_len > 4, "executable path too short");
+	check(ends_with_exe, "executable path does not end with .exe");
+	end();
 }

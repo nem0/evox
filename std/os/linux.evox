@@ -65,11 +65,13 @@ pub struct Library {
 	handle : cptr;
 }
 
-pub fn executable_path(out : []u8) : isize {
-	if out.length == 0 { return 0; }
-	const length = readlink("/proc/self/exe", (&out[0]) as cptr, out.length as u64) as isize;
+pub fn executable_path(body : closure(path : []const u8) : void) : bool {
+	var buf : [4096]u8 = undefined;
+	const length = readlink("/proc/self/exe", (&buf[0]) as cptr, 4096) as isize;
 	// a path which was cut off fills the whole buffer
-	return length > 0 and length < out.length ? length : 0 as isize;
+	if length <= 0 or length >= 4096 { return false; }
+	body(buf[0:length]);
+	return true;
 }
 
 pub fn load_library(path : cstr) : ?Library {
