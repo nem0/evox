@@ -13,6 +13,8 @@ extern struct PthreadAttr {
 	opaque : [56]u8;
 }
 
+extern fn getenv(name : cstr) : cptr;
+extern fn strlen(text : cptr) : u64;
 extern fn readlink(path : cstr, buffer : cptr, size : u64) : i64;
 extern fn dlopen(filename : cstr, flags : i32) : cptr;
 extern fn dlclose(handle : cptr) : i32;
@@ -65,6 +67,17 @@ pub struct Library {
 	handle : cptr;
 }
 
+pub fn environment_variable(name : cstr, out : []u8) : isize {
+	const value = getenv(name);
+	if value == null { return 0; }
+	const length = strlen(value) as isize;
+	if length == 0 and out.length == 0 { return 0; }
+	if length >= out.length { return length + 1; }
+	const source = mem.bytes_from_ptr(value, (length + 1) as i64) as []u8;
+	for i in 0..(length + 1) { out[i] = source[i]; }
+	return length;
+}
+
 pub fn executable_path(body : closure(path : []const u8) : void) : bool {
 	var buf : [4096]u8 = undefined;
 	const length = readlink("/proc/self/exe", (&buf[0]) as cptr, 4096) as isize;
@@ -99,6 +112,11 @@ pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind)
 	var nl : [1]u8 = ['\n'];
 	_ = write(2, &nl[0], 1);
 }
+pub fn show_message_box(owner : ?os.Window, title : []const u8, text : []const u8, style : os.MessageBoxStyle) : os.MessageBoxResult {
+	message_box(title, text, .Info);
+	return .Unavailable;
+}
+
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }
 

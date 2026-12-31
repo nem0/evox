@@ -4,6 +4,7 @@
 // The platform specific code is in std:os/<platform>.
 
 import "std:target" as target
+import "std:mem" as mem
 def platform = target.os == .Linux ? import("std:os/linux") : (target.os == .Wasm ? import("std:os/wasm") : import("std:os/windows"));
 
 pub enum WindowStyle {
@@ -15,6 +16,15 @@ pub enum MessageKind {
 	Info,
 	Error
 }
+
+pub enum MessageBoxStyle {
+	Info,
+	Error,
+	YesNo, // No is the default.
+	YesNoCancel
+}
+
+pub enum MessageBoxResult { Ok, Yes, No, Cancel, Unavailable }
 
 pub struct Window {
 	handle : cptr; // the HWND on Windows, to render into
@@ -63,6 +73,27 @@ pub coro args() yields []const u8 : void {
 	await platform.args();
 }
 
+// Passes the environment value to body and returns true. The terminating zero
+// follows the slice and the bytes are valid only during the call. On Windows the
+// value uses the system's code page. Returns false if missing or empty, or on wasm.
+pub fn environment_variable(name : cstr, body : closure(value : []const u8) : void) : bool {
+	var buffer : [512]u8 = undefined;
+	const length = platform.environment_variable(name, buffer);
+	if length == 0 { return false; }
+	if length < buffer.length {
+		body(buffer[0:length]);
+		return true;
+	}
+	const bytes = mem.alloc(length, 1);
+	defer mem.free(bytes);
+	if bytes.length < length { return false; }
+	var value = bytes as []u8;
+	const copied = platform.environment_variable(name, value);
+	if copied == 0 or copied >= value.length { return false; }
+	body(value[0:copied]);
+	return true;
+}
+
 // Opens a visible window with a client area of the given size. Null if the system refuses.
 pub fn open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window {
 	const handle = platform.open_window(title, width, height, style);
@@ -76,6 +107,10 @@ pub fn is_minimized(window : Window) : bool { return platform.is_minimized(windo
 
 // Shows a modal message to the user (or writes it to stderr / output where there is no GUI).
 pub def message_box = platform.message_box;
+
+// Shows a modal message box, optionally owned by a window. Returns Unavailable on failure
+// or when there is no GUI (the message is written to stderr or output instead).
+pub def show_message_box = platform.show_message_box;
 
 // Takes the next pending event. False when there is none; never waits.
 pub def poll_event = platform.poll_event;

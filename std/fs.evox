@@ -39,6 +39,23 @@ pub def write_file = platform.write_file;
 // False for directories.
 pub def file_exists = platform.file_exists;
 
+pub def is_directory = platform.is_directory;
+
+// Writes a zero-terminated absolute path, even if the entry does not exist.
+// Returns its length without the terminator, or 0 on failure or if it does not fit.
+pub def absolute_path_into = platform.absolute_path;
+
+// Passes the absolute path to body and returns true. The path is valid only
+// during the call. Returns false if the path could not be made absolute.
+pub fn absolute_path(path : []const u8, body : closure(absolute : []const u8) : void) : bool {
+	def capacity = target.os == .Windows ? 260 : 4096;
+	var buffer : [capacity]u8 = undefined;
+	const length = absolute_path_into(path, buffer);
+	if length == 0 { return false; }
+	body(buffer[0:length]);
+	return true;
+}
+
 pub def create_directory = platform.create_directory;
 
 // Every directory of the path which is followed by a slash, so "a/b/" creates both and "a/b" only "a".

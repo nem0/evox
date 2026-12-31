@@ -26,6 +26,7 @@ pub struct Library {
 	handle : cptr;
 }
 
+pub fn environment_variable(name : cstr, out : []u8) : isize { return 0; }
 pub fn executable_path(body : closure(path : []const u8) : void) : bool { return false; }
 pub fn load_library(path : cstr) : ?Library { return null; }
 pub fn free_library(library : Library) : void {}
@@ -39,6 +40,11 @@ pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind)
 	_ = kind;
 	io.print(title, ": ", text);
 }
+pub fn show_message_box(owner : ?os.Window, title : []const u8, text : []const u8, style : os.MessageBoxStyle) : os.MessageBoxResult {
+	message_box(title, text, .Info);
+	return .Unavailable;
+}
+
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }
 
