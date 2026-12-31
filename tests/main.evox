@@ -58,6 +58,7 @@ import "../tests/bitwise_matrix_tests"
 import "../tests/lsp_tests"
 import "../tests/robustness_tests"
 import "../tests/codegen_tests"
+import "../tests/hotpatch_tests"
 import "../tests/wasm_tests"
 
 export fn main() : i32 {
@@ -112,6 +113,7 @@ export fn main() : i32 {
 	coro_tests();
 	native_tests();
 	codegen_tests();
+	hotpatch_tests();
 	wasm_tests();
 	ssa_ir_tests();
 	capi_tests();

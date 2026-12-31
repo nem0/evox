@@ -5965,7 +5965,8 @@ pub fn mir_emit_function(ctx : *MirEmitCtx, mf : *MirFunc, fn_index : i32) : Mir
 			case .CallSym:
 				if (ins.flags & M_FLG_EXTERN) == 0 {
 					if const hp = ctx.hp {
-						if hp.is_patch {
+						// an extern has no slot (slot 0 is the null function trap), it is called directly
+						if hp.is_patch and hp.fn_slots.get(ins.src0 as i32) != 0 {
 							// mov r11, [rip + .data + hp.host_ptr_data_off]
 							jb_rex(b, true, R_R11, 0, 0);
 							jb_u8(b, 0x8B);
