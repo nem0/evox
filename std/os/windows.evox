@@ -101,6 +101,9 @@ extern "user32.dll" fn TranslateMessage(message : *const MSG) : i32;
 extern "user32.dll" fn DispatchMessageA(message : *const MSG) : i64;
 extern "user32.dll" fn LoadCursorA(instance : cptr, cursor_name : cptr) : cptr;
 extern "user32.dll" fn IsIconic(window : cptr) : i32;
+extern "user32.dll" fn LoadImageA(instance : cptr, name : cptr, kind : u32, width : i32, height : i32, flags : u32) : cptr;
+extern "user32.dll" fn GetSystemMetrics(index : i32) : i32;
+extern "kernel32.dll" fn EnumResourceNamesA(module : cptr, kind : cptr, callback : cptr, param : cptr) : i32;
 extern "user32.dll" fn MessageBoxA(window : cptr, text : cptr, caption : cptr, flags : u32) : i32;
 
 def STACK_SIZE_IS_RESERVATION = 0x10000;
@@ -116,6 +119,12 @@ def SW_SHOWDEFAULT = 10;
 def PM_REMOVE = 0x0001;
 def IDC_ARROW = 32512;
 def COLOR_WINDOW = 5;
+def RT_GROUP_ICON = 14;
+def IMAGE_ICON = 1;
+def SM_CXICON = 11;
+def SM_CYICON = 12;
+def SM_CXSMICON = 49;
+def SM_CYSMICON = 50;
 def MB_ICONERROR : u32 = 0x0010;
 def MB_ICONINFORMATION : u32 = 0x0040;
 
@@ -244,6 +253,14 @@ pub fn executable_symbol_raw(name : cstr) : cptr {
 	return GetProcAddress(exe, name);
 }
 
+// Gives the window class the first icon of the executable's resources, the one Explorer shows.
+export fn evox_os_window_icon(module : cptr, kind : cptr, name : cptr, param : cptr) : i32 {
+	const window_class = param as ?*WNDCLASSEXA else return 0;
+	window_class.hIcon = LoadImageA(module, name, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+	window_class.hIconSm = LoadImageA(module, name, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+	return 0; // the first one is enough
+}
+
 pub fn open_window(title : []const u8, width : i32, height : i32, window_style : os.WindowStyle) : cptr {
 	const instance = GetModuleHandleA(null);
 	if not g_registered {
@@ -255,6 +272,9 @@ pub fn open_window(title : []const u8, width : i32, height : i32, window_style :
 		window_class.hCursor = LoadCursorA(null, IDC_ARROW as u64 as cptr);
 		window_class.hbrBackground = (COLOR_WINDOW + 1) as u64 as cptr;
 		window_class.lpszClassName = "evox.window";
+		// fails when there is no icon, which leaves the system's default
+		_ = EnumResourceNamesA(instance, RT_GROUP_ICON as u64 as cptr,
+			evox_os_window_icon as cptr, (&window_class) as cptr);
 		if RegisterClassExA(&window_class) == 0 { return null; }
 		g_registered = true;
 	}

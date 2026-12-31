@@ -1135,6 +1135,7 @@ struct Options {
 	target_os : i32;     // 0: windows, 1: linux, 2: wasm
 	entry : cptr;        // run: function to call, null: main
 	output_path : cptr;  // build: file to write
+	resource_path : cptr; // compiled Windows resource to link
 	dump : bool;
 	enable_jit : bool;
 	verify_ir : bool;
@@ -1166,6 +1167,7 @@ fn usage() : void {
 	out_line("  --target windows|linux       Target operating system (default: windows)");
 	out_line("  --subsystem console|windows  Of an executable; windows opens no console");
 	out_line("  --lib DLL                    Also import into an executable from DLL (repeatable)");
+	out_line("  --resource FILE              Link a compiled .res file into a Windows executable");
 	out_line("  --hotpatch                   Build a hot-patchable executable and <exe>.evoxhp manifest");
 	out_line("  --patch EXE                  Build a hot-patch DLL (+ .pdb with -g) for EXE");
 	out_line("  --watch                      With --patch: watch sources and emit patches on save");
@@ -1398,6 +1400,12 @@ pub fn terminate(line : *Line) : cptr {
 }
 
 fn write_executable(module : *CModule, host : *ex_host, options : *Options) : i32 {
+	var resource : Line = zero;
+	if options.resource_path != null {
+		const resource_path = text_of(options.resource_path);
+		resource.length = host_os.full_path(options.resource_path, ptr_of(resource.data[0:PATH_CAPACITY]), PATH_CAPACITY) as isize;
+		if resource.length == 0 { return fail("Error: Cannot resolve resource path '", resource_path, "'"); }
+	}
 	const path = text_of(options.output_path);
 	var obj_path : Line = zero;
 	add(&obj_path, path);
@@ -1463,6 +1471,7 @@ fn write_executable(module : *CModule, host : *ex_host, options : *Options) : i3
 	add_quoted(&command, "/out:", path);
 	add_quoted(&command, "", line_text(&obj_path));
 	add_quoted(&command, "", line_text(&lib_path));
+	if resource.length > 0 { add_quoted(&command, "", line_text(&resource)); }
 	if static_libs.arguments.length > 0 {
 		add(&command, line_text(&static_libs.arguments));
 		// what libraries built by MSVC expect to be there, found through the LIB variable
@@ -1748,7 +1757,7 @@ fn command_name(command : Command) : []const u8 {
 fn takes_value(option : []const u8) : bool {
 	return option == "-o" or option == "--kind" or option == "--target" or option == "--subsystem" or option == "--lib"
 		or option == "--export-macro" or option == "--entry" or option == "--dir" or option == "--plugins-dir"
-		or option == "--patch";
+		or option == "--patch" or option == "--resource";
 }
 
 fn is_option_of(option : []const u8, command : Command) : bool {
@@ -1756,7 +1765,7 @@ fn is_option_of(option : []const u8, command : Command) : bool {
 	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .Run; }
 	if option == "--dump-bytecode" { return command != .Build; }
 	if option == "--entry" or option == "--no-jit" { return command == .Run; }
-	return command == .Build and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch");
+	return command == .Build and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch" or option == "--resource");
 }
 
 fn is_known_option(option : []const u8) : bool {
@@ -1893,6 +1902,13 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 				if text == "windows" { options.gui = true; }
 				else if text == "console" { options.gui = false; }
 				else { return fail("Error: Unknown subsystem '", text, "', expected console or windows"); }
+			case "--resource":
+				if options.resource_path != null { return fail("Error: ", option, " can only be specified once"); }
+				if text.length == 0 { return fail("Error: ", option, " requires a file path"); }
+				for i in 0..text.length {
+					if text[i] == '"' { return fail("Error: ", option, " path cannot contain a quote"); }
+				}
+				options.resource_path = value;
 			case "--lib":
 				exe_option = option;
 				if options.dll_count >= 16 {
@@ -1906,6 +1922,9 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 		script_argument += 1;
 	}
 	if exe_option.length > 0 and options.kind != .Exe { return fail("Error: ", exe_option, " is only used when building an executable"); }
+	if options.resource_path != null and (options.kind != .Exe or options.target_os != 0 or options.patch_target != null) {
+		return fail("Error: ", "--resource", " is only supported when linking a Windows executable");
+	}
 	if options.hotpatch and options.patch_target != null { return fail("Error: ", "--hotpatch", " and --patch cannot be used together"); }
 	if options.watch and options.patch_target == null { return fail("Error: ", "--watch", " is only used with --patch"); }
 	if options.export_macro != null and options.kind != .C { return fail("Error: ", "--export-macro", " is only used with --kind c"); }

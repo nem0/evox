@@ -73,6 +73,51 @@ pub fn push(a : *Array($T), value : T) : void {
 	a.items[count] = value;
 }
 
+// Sets the number of elements, added elements are copies of value.
+pub fn resize_fill(a : *Array($T), count : isize, value : T) : void {
+	const old = a.items.length;
+	resize(a, count);
+	for i in old..count { a.items[i] = value; }
+}
+
+// Adds copies of values, which must not point into this array.
+pub fn append(a : *Array($T), values : []const T) : void {
+	const count = a.items.length;
+	resize(a, count + values.length);
+	for i in 0..values.length { a.items[count + i] = values[i]; }
+}
+
+// Removes the last element and returns it, panics when the array is empty.
+pub fn pop(a : *Array($T)) : T {
+	if a.items.length == 0 { panic("pop from an empty array"); }
+	const value = a.items[a.items.length - 1];
+	resize(a, a.items.length - 1);
+	return value;
+}
+
+// The last element, the array must not be empty.
+pub fn last(a : *const Array($T)) : *T {
+	return &a.items[a.items.length - 1];
+}
+
+// Removes the element at index and keeps the order of the others.
+pub fn remove(a : *Array($T), index : isize) : void {
+	_ = a.items[index]; // bounds check
+	for i in index..a.items.length - 1 { a.items[i] = a.items[i + 1]; }
+	resize(a, a.items.length - 1);
+}
+
+// Removes the element at index by moving the last one into its place.
+pub fn swap_remove(a : *Array($T), index : isize) : void {
+	a.items[index] = a.items[a.items.length - 1];
+	resize(a, a.items.length - 1);
+}
+
+// Removes all elements and keeps the buffer.
+pub fn clear(a : *Array($T)) : void {
+	resize(a, 0);
+}
+
 // Releases the backing storage and leaves an empty array with the same allocator.
 pub fn free(a : *Array($T)) : void {
 	if a.capacity > 0 {

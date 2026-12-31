@@ -77,6 +77,34 @@ fn main() : i32 {
 }
 	", "main", 42);
 
+	returns("GrowableArrayOperations", "
+import \"std:array\" as array
+
+fn main() : i32 {
+	var values : array.Array(i32) = zero;
+	defer values.free();
+	var extra = [2, 3, 4];
+	values.push(1);
+	values.append(extra[:]);
+	values.append(extra[0:0]);
+	if values.items.length != 4 or values.last().* != 4 { return 1; }
+	values.remove(1);
+	if values.items.length != 3 or values.items[1] != 3 or values.items[2] != 4 { return 2; }
+	values.swap_remove(0);
+	if values.items.length != 2 or values.items[0] != 4 or values.items[1] != 3 { return 3; }
+	values.swap_remove(1);
+	if values.items.length != 1 or values.items[0] != 4 { return 4; }
+	values.resize_fill(3, 7);
+	if values.items[0] != 4 or values.items[1] != 7 or values.items[2] != 7 { return 5; }
+	values.resize_fill(1, 9);
+	if values.items.length != 1 or values.pop() != 4 or values.items.length != 0 { return 6; }
+	values.push(5);
+	values.clear();
+	if values.items.length != 0 or values.capacity == 0 { return 7; }
+	return 0;
+}
+	", "main", 0);
+
 	compiles("ArrayOfEnums", "
 		enum State {
 			Idle,
