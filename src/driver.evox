@@ -874,20 +874,20 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 	const b = dec_b(insn) as u32;
 	const c = dec_c(insn) as u32;
 	const opv = op as u8;
-	if opv >= (Op.ADD_I32 as u8) and opv <= (Op.DIV_F64 as u8) or opv >= (Op.DIV_I8 as u8) and opv <= (Op.MOD_U64 as u8) or opv >= (Op.BAND_32 as u8) and opv <= (Op.SHR_U64 as u8) {
+	if opv >= (Op.AddI32 as u8) and opv <= (Op.DivF64 as u8) or opv >= (Op.DivI8 as u8) and opv <= (Op.ModU64 as u8) or opv >= (Op.Band32 as u8) and opv <= (Op.ShrU64 as u8) {
 		add_reg(line, " r", a);
 		add_reg(line, ", r", b);
 		add_reg(line, ", r", c);
 		return;
 	}
-	if opv >= (Op.MADD_F32 as u8) and opv <= (Op.NMSUB_F64 as u8) {
+	if opv >= (Op.MaddF32 as u8) and opv <= (Op.NmsubF64 as u8) {
 		add_reg(line, " r", a);
 		add_reg(line, ", r", b);
 		add_reg(line, ", r", c);
 		add_reg(line, ", r", next_u32(r));
 		return;
 	}
-	if opv >= (Op.EQ as u8) and opv <= (Op.GE as u8) {
+	if opv >= (Op.Eq as u8) and opv <= (Op.Ge as u8) {
 		const kind = next_u32(r);
 		add_reg(line, " r", a);
 		add_reg(line, ", r", b);
@@ -896,14 +896,14 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 		add(line, type_name(kind));
 		return;
 	}
-	if opv >= (Op.JE_I32 as u8) and opv <= (Op.JGE_F64 as u8) or op == .INC_JLT_I32 or op == .INC_JLT_I64 {
+	if opv >= (Op.JeI32 as u8) and opv <= (Op.JgeF64 as u8) or op == .IncJltI32 or op == .IncJltI64 {
 		const offset = next_u32(r) as i32;
 		add_reg(line, " r", a);
 		add_reg(line, ", r", b);
 		add_target(line, r, offset);
 		return;
 	}
-	if opv >= (Op.JE_I32_S8 as u8) and opv <= (Op.JGE_I32_S8 as u8) {
+	if opv >= (Op.JeI32S8 as u8) and opv <= (Op.JgeI32S8 as u8) {
 		const offset = next_u32(r) as i32;
 		add_reg(line, " r", a);
 		add(line, ", ");
@@ -912,58 +912,58 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 		return;
 	}
 	match op {
-		case .LOAD_I16, .LOAD_I16_64: {
+		case .LoadI16, .LoadI16_64: {
 			add_reg(line, " r", a);
 			add(line, " = ");
 			add_i(line, dec_s16(insn) as i64);
 		}
-		case .LOAD_CONST_32: {
+		case .LoadConst32: {
 			const value = next_u32(r);
 			add_reg(line, " r", a);
 			add(line, " = 0x");
 			add_hex(line, value as u64, 8);
 		}
-		case .LOAD_CONST_64: {
+		case .LoadConst64: {
 			const value = next_u64(r);
 			add_reg(line, " r", a);
 			add(line, " = 0x");
 			add_hex(line, value, 16);
 		}
-		case .MOV_32, .MOV_64, .NEG_I32, .NEG_I64, .NEG_F32, .NEG_F64, .SQRT_F32, .SQRT_F64, .NOT, .BNOT_32, .BNOT_64: {
+		case .Mov32, .Mov64, .NegI32, .NegI64, .NegF32, .NegF64, .SqrtF32, .SqrtF64, .Not, .Bnot32, .Bnot64: {
 			add_reg(line, " r", a);
 			add_reg(line, ", r", b);
 		}
-		case .STRING_SLICE: add_words(line, r, ["dst", "string"]);
-		case .COPY: add_words(line, r, ["dst", "src", "size"]);
-		case .MEMZERO: add_words(line, r, ["dst", "size"]);
-		case .LOAD_F8, .LOAD_F16, .LOAD_F32, .LOAD_F64: {
+		case .StringSlice: add_words(line, r, ["dst", "string"]);
+		case .Copy: add_words(line, r, ["dst", "src", "size"]);
+		case .Memzero: add_words(line, r, ["dst", "size"]);
+		case .LoadF8, .LoadF16, .LoadF32, .LoadF64: {
 			add_reg(line, " r", a);
 			add_reg(line, " = frame[", dec_u16(insn) as u32);
 			add(line, "]");
 		}
-		case .STORE_F8, .STORE_F16, .STORE_F32, .STORE_F64: {
+		case .StoreF8, .StoreF16, .StoreF32, .StoreF64: {
 			add_reg(line, " frame[", dec_u16(insn) as u32);
 			add_reg(line, "] = r", a);
 		}
-		case .FRAME_PTR, .GLOBAL_PTR, .CONST_PTR: {
+		case .FramePtr, .GlobalPtr, .ConstPtr: {
 			const offset = next_u32(r);
 			add_reg(line, " r", a);
 			add_reg(line, ", offset=", offset);
 		}
-		case .LOAD_PTR_32, .LOAD_PTR_64: {
+		case .LoadPtr32, .LoadPtr64: {
 			add_reg(line, " r", a);
 			add_reg(line, " = *(r", b);
 			add_reg(line, " + ", c);
 			add(line, ")");
 		}
-		case .STORE_PTR_32, .STORE_PTR_64: {
+		case .StorePtr32, .StorePtr64: {
 			add_reg(line, " *(r", a);
 			add_reg(line, " + ", c);
 			add_reg(line, ") = r", b);
 		}
-		case .LOAD_PTR: add_words(line, r, ["dst", "ptr", "offset", "size"]);
-		case .STORE_PTR: add_words(line, r, ["ptr", "offset", "src", "size"]);
-		case .LOAD_INDEXED_32, .LOAD_INDEXED_64, .STORE_INDEXED_32, .STORE_INDEXED_64: {
+		case .LoadPtr: add_words(line, r, ["dst", "ptr", "offset", "size"]);
+		case .StorePtr: add_words(line, r, ["ptr", "offset", "src", "size"]);
+		case .LoadIndexed32, .LoadIndexed64, .StoreIndexed32, .StoreIndexed64: {
 			const aux = next_u32(r);
 			add_reg(line, " r", a);
 			add_reg(line, ", idx=r", b);
@@ -971,7 +971,7 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 			add_reg(line, ", base=", aux & 0xffff);
 			add_reg(line, ", len=", aux >> 16);
 		}
-		case .BOUNDS_CHECK: {
+		case .BoundsCheck: {
 			const length = next_u64(r);
 			add_reg(line, " idx=r", a);
 			add(line, ", type=");
@@ -979,8 +979,8 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 			add(line, ", length=");
 			add_u(line, length);
 		}
-		case .SLICE: add_words(line, r, ["dst", "src", "begin", "end", "elem"]);
-		case .SLICE_REF: {
+		case .Slice: add_words(line, r, ["dst", "src", "begin", "end", "elem"]);
+		case .SliceRef: {
 			const slice_offset = next_u32(r);
 			const elem = next_u32(r);
 			add_reg(line, " r", a);
@@ -990,7 +990,7 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 			add(line, type_name(c));
 			add_reg(line, ", elem=", elem);
 		}
-		case .SLICE_EQ: {
+		case .SliceEq: {
 			const lhs = next_u32(r);
 			const rhs = next_u32(r);
 			const elem = next_u32(r);
@@ -1001,23 +1001,23 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 			add(line, type_name(b));
 			add_reg(line, ", elem=", elem);
 		}
-		case .ADD_I32_S8, .ADD_I64_S8: {
+		case .AddI32S8, .AddI64S8: {
 			add_reg(line, " r", a);
 			add_reg(line, ", r", b);
 			add(line, ", ");
 			add_i(line, dec_s8c(insn) as i64);
 		}
-		case .INC_I32, .DEC_I32, .INC_I64, .DEC_I64: add_reg(line, " r", a);
-		case .JUMP: {
+		case .IncI32, .DecI32, .IncI64, .DecI64: add_reg(line, " r", a);
+		case .Jump: {
 			add(line, " target=");
 			add_i(line, ((r.pc as i32) + dec_s24(insn) * 4) as i64);
 		}
-		case .JZ, .JNZ: {
+		case .Jz, .Jnz: {
 			const offset = next_u32(r) as i32;
 			add_reg(line, " r", a);
 			add_target(line, r, offset);
 		}
-		case .CAST: {
+		case .Cast: {
 			const aux = next_u32(r);
 			add_reg(line, " r", a);
 			add_reg(line, ", r", b);
@@ -1026,15 +1026,15 @@ fn add_operands(line : *Line, r : *CodeReader, op : Op, insn : u32) : void {
 			add(line, " -> ");
 			add(line, type_name((aux >> 8) & 0xff));
 		}
-		case .CALL_DIRECT_S: {
+		case .CallDirectS: {
 			add_reg(line, " function=", dec_u16(insn) as u32);
 			add_reg(line, ", arg_base=", a * 8);
 		}
-		case .CALL_DIRECT, .CALL_NATIVE: add_words(line, r, ["function", "arg_base"]);
-		case .CALL_INDIRECT: add_words(line, r, ["dst", "arg_size", "return_size"]);
-		case .RETURN: add_words(line, r, ["src", "size"]);
-		case .YIELD: add_words(line, r, ["dst", "type", "size"]);
-		case .PANIC: add_words(line, r, ["message"]);
+		case .CallDirect, .CallNative: add_words(line, r, ["function", "arg_base"]);
+		case .CallIndirect: add_words(line, r, ["dst", "arg_size", "return_size"]);
+		case .Return: add_words(line, r, ["src", "size"]);
+		case .Yield: add_words(line, r, ["dst", "type", "size"]);
+		case .Panic: add_words(line, r, ["message"]);
 		case: {}
 	}
 }
@@ -1117,16 +1117,16 @@ struct CArgument {
 fn argument(argv : cptr, index : i32) : cptr { return raw_element_at(argv, index, CArgument).text; }
 
 enum Command : u8 {
-	RUN,
-	BUILD,
-	CHECK
+	Run,
+	Build,
+	Check
 }
 
 enum Kind : u8 {
-	EXE,
-	OBJ,
+	Exe,
+	Obj,
 	C,
-	WASM
+	Wasm
 }
 
 struct Options {
@@ -1340,7 +1340,7 @@ fn write_output(module : *CModule, host : *ex_host, options : *Options) : i32 {
 		var macro : cstr = "";
 		if options.export_macro != null { macro = options.export_macro as cstr; }
 		result = evoxc_emit_c(module, host, true, macro, evoxc_file_write as cptr, (&file) as cptr);
-	} else if options.kind == .WASM {
+	} else if options.kind == .Wasm {
 		result = evoxc_emit_wasm(module, host, evoxc_file_write as cptr, (&file) as cptr);
 	} else {
 		result = evoxc_emit_obj(module, host, evoxc_file_write as cptr, (&file) as cptr,
@@ -1714,7 +1714,7 @@ fn fail(before : []const u8, name : []const u8, after : []const u8) : i32 {
 // not compiled, such as that of another target or an uninstantiated template, uses nothing.
 fn print_pub_usage(module : *CModule) : void {
 	for_each_symbol(&module.ast) -> unit, symbol {
-		if symbol.is_private or symbol.kind == .IMPORT or is_operator_symbol(symbol.name) { return; }
+		if symbol.is_private or symbol.kind == .Import or is_operator_symbol(symbol.name) { return; }
 		const location = module_src_loc(&module.ast, symbol.token.src_loc) else return;
 		const state : []const u8 = symbol.used_outside ? "used" : "unused";
 		io.print(`{state} {unit.path} {location.line} {symbol.name}\n`);
@@ -1739,9 +1739,9 @@ fn print_unused_imports(module : *CModule) : void {
 
 fn command_name(command : Command) : []const u8 {
 	match command {
-		case .RUN: return "run";
-		case .BUILD: return "build";
-		case .CHECK: return "check";
+		case .Run: return "run";
+		case .Build: return "build";
+		case .Check: return "check";
 	}
 }
 
@@ -1753,14 +1753,14 @@ fn takes_value(option : []const u8) : bool {
 
 fn is_option_of(option : []const u8, command : Command) : bool {
 	if option == "--dir" or option == "--plugins-dir" or option == "--verify-ir" { return true; }
-	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .RUN; }
-	if option == "--dump-bytecode" { return command != .BUILD; }
-	if option == "--entry" or option == "--no-jit" { return command == .RUN; }
-	return command == .BUILD and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch");
+	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .Run; }
+	if option == "--dump-bytecode" { return command != .Build; }
+	if option == "--entry" or option == "--no-jit" { return command == .Run; }
+	return command == .Build and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch");
 }
 
 fn is_known_option(option : []const u8) : bool {
-	return is_option_of(option, .RUN) or is_option_of(option, .BUILD) or is_option_of(option, .CHECK);
+	return is_option_of(option, .Run) or is_option_of(option, .Build) or is_option_of(option, .Check);
 }
 
 // How deep compile-time code can recurse is bounded by the stack, the default 1 MB of the main thread
@@ -1823,11 +1823,11 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	options.imports = (&imports) as cptr;
 	var script_argument : i32 = 2;
 	match first {
-		case "run": options.command = .RUN;
-		case "build": options.command = .BUILD;
-		case "check": options.command = .CHECK;
+		case "run": options.command = .Run;
+		case "build": options.command = .Build;
+		case "check": options.command = .Check;
 		case:
-			options.command = .RUN;
+			options.command = .Run;
 			script_argument = 1;
 	}
 
@@ -1875,10 +1875,10 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 			case "--plugins-dir": imports.plugins_directory = text;
 			case "--kind":
 				match text {
-					case "exe": options.kind = .EXE;
-					case "obj": options.kind = .OBJ;
+					case "exe": options.kind = .Exe;
+					case "obj": options.kind = .Obj;
 					case "c": options.kind = .C;
-					case "wasm": options.kind = .WASM;
+					case "wasm": options.kind = .Wasm;
 					case: return fail("Error: Unknown kind '", text, "', expected exe, obj, c or wasm");
 				}
 			case "--target":
@@ -1905,17 +1905,17 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 		}
 		script_argument += 1;
 	}
-	if exe_option.length > 0 and options.kind != .EXE { return fail("Error: ", exe_option, " is only used when building an executable"); }
+	if exe_option.length > 0 and options.kind != .Exe { return fail("Error: ", exe_option, " is only used when building an executable"); }
 	if options.hotpatch and options.patch_target != null { return fail("Error: ", "--hotpatch", " and --patch cannot be used together"); }
 	if options.watch and options.patch_target == null { return fail("Error: ", "--watch", " is only used with --patch"); }
 	if options.export_macro != null and options.kind != .C { return fail("Error: ", "--export-macro", " is only used with --kind c"); }
 	if options.debug and options.kind == .C { return fail("Error: ", "-g", " is not supported with --kind c"); }
-	if options.kind == .WASM {
+	if options.kind == .Wasm {
 		if options.debug { return fail("Error: ", "-g", " is not supported with --kind wasm"); }
 		if target_given { return fail("Error: ", "--target", " is not used with --kind wasm"); }
 		options.target_os = 2;
 	}
-	if options.command == .BUILD and options.target_os == 1 and options.kind != .C {
+	if options.command == .Build and options.target_os == 1 and options.kind != .C {
 		err_line("Error: Only --kind c is supported for --target linux");
 		return 1;
 	}
@@ -1926,7 +1926,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	const script_path = argument(argv, script_argument);
 	const script_name = text_of(script_path);
 	const first_argument = script_argument + 1;
-	if options.command != .RUN and argc > first_argument {
+	if options.command != .Run and argc > first_argument {
 		return fail("Error: Unexpected argument '", text_of(argument(argv, first_argument)), "' after the script; options go before it");
 	}
 	imports.directory = script_directory(script_name);
@@ -1937,18 +1937,18 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	if not load_config(&config, &imports) { return 1; }
 
 	var default_output : Line = zero;
-	if options.command == .BUILD and options.output_path == null and options.patch_target == null {
+	if options.command == .Build and options.output_path == null and options.patch_target == null {
 		add(&default_output, script_stem(script_name));
 		match options.kind {
-			case .EXE: add(&default_output, ".exe");
-			case .OBJ: add(&default_output, ".obj");
+			case .Exe: add(&default_output, ".exe");
+			case .Obj: add(&default_output, ".obj");
 			case .C: add(&default_output, ".c");
-			case .WASM: add(&default_output, ".wasm");
+			case .Wasm: add(&default_output, ".wasm");
 		}
 		options.output_path = terminate(&default_output);
 	}
 
-	if options.command == .BUILD and options.watch {
+	if options.command == .Build and options.watch {
 		return run_watch_patch(script_path, script_name, &imports, &options);
 	}
 
@@ -1959,7 +1959,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	defer ex_default_arena_destroy(&g_host.arena);
 	g_host.print = (evoxc_diagnostics_print as cptr) as extern fn(cptr, ex_string_view) : void;
 
-	if options.command == .BUILD or options.command == .CHECK {
+	if options.command == .Build or options.command == .Check {
 		pool_init();
 		if g_pool.num_workers > 1 {
 			g_host.parallel_for = (evoxc_parallel_for as cptr) as extern fn(cptr, u32, cptr, cptr) : void;
@@ -1984,18 +1984,18 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	if options.pub_usage { print_pub_usage(module); }
 	if options.unused_imports { print_unused_imports(module); }
 
-	if options.command == .BUILD {
+	if options.command == .Build {
 		if options.patch_target != null {
 			var dll_path : Line = zero;
 			const code = write_patch(module, &g_host, &options, &dll_path);
 			if code == 0 and dll_path.length > 0 { report_success("Patched", line_text(&dll_path), start); }
 			return code;
 		}
-		const code = options.kind == .EXE ? write_executable(module, &g_host, &options) : write_output(module, &g_host, &options);
+		const code = options.kind == .Exe ? write_executable(module, &g_host, &options) : write_output(module, &g_host, &options);
 		if code == 0 { report_success("Built", text_of(options.output_path), start); }
 		return code;
 	}
-	if options.command == .CHECK and not options.dump and not options.verify_ir {
+	if options.command == .Check and not options.dump and not options.verify_ir {
 		report_success("Checked", script_name, start);
 		return 0;
 	}
@@ -2010,7 +2010,7 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 		dump_bytecode(bytecode, string_from_view(source));
 		return 0;
 	}
-	if options.command == .CHECK {
+	if options.command == .Check {
 		report_success("Checked", script_name, start);
 		return 0;
 	}

@@ -783,7 +783,7 @@ fn main() : i32 {
 	file("a", "
 pub fn limit() : i32 { return 1; }
 pub struct Shape { a : i32; }
-pub enum Color { RED }
+pub enum Color { Red }
 pub def alias = limit;
 pub extern fn floor(v : f32) : f32;
 pub export fn exported() : i32 { return 1; }

@@ -101,7 +101,7 @@ pub fn ad(e : *BcEmitter, op : Op, a : u8, d : u16) : void {
 }
 
 fn jump_word(s24 : i32) : u32 {
-	return insn_j(Op.JUMP as u8, s24);
+	return insn_j(Op.Jump as u8, s24);
 }
 
 pub fn emit_jump_placeholder(e : *BcEmitter) : JumpPatch {
@@ -167,14 +167,14 @@ pub fn flush_dst(e : *BcEmitter, dst_off : u32, size : u32, scratch_index : u32)
 pub fn emit_copy(e : *BcEmitter, dst : u32, src : u32, size : u32) : void {
 	if size == 0 or dst == src { return; }
 	if fits_in_reg(dst) and fits_in_reg(src) {
-		if size == 4 { abc(e, .MOV_32, (dst >> 3) as u8, (src >> 3) as u8, 0); return; }
-		if size == 8 { abc(e, .MOV_64, (dst >> 3) as u8, (src >> 3) as u8, 0); return; }
+		if size == 4 { abc(e, .Mov32, (dst >> 3) as u8, (src >> 3) as u8, 0); return; }
+		if size == 8 { abc(e, .Mov64, (dst >> 3) as u8, (src >> 3) as u8, 0); return; }
 	}
 	if fits_in_reg(src) and dst <= 65535 {
-		if size == 1 { ad(e, .STORE_F8, (src >> 3) as u8, dst as u16); return; }
-		if size == 2 { ad(e, .STORE_F16, (src >> 3) as u8, dst as u16); return; }
+		if size == 1 { ad(e, .StoreF8, (src >> 3) as u8, dst as u16); return; }
+		if size == 2 { ad(e, .StoreF16, (src >> 3) as u8, dst as u16); return; }
 	}
-	abc(e, .COPY, 0, 0, 0);
+	abc(e, .Copy, 0, 0, 0);
 	push_word(e, dst);
 	push_word(e, src);
 	push_word(e, size);
@@ -187,17 +187,17 @@ pub fn emit_load_const(e : *BcEmitter, dst_off : u32, tid : u32, bits : u64) : v
 		var v = (bits as u32) as i32;
 		if size == 1 { v = (bits as u8) as i32; }
 		else if size == 2 { v = (bits as u16) as i32; }
-		if v >= -32768 and v <= 32767 { ad(e, .LOAD_I16, r, (v as i16) as u16); }
+		if v >= -32768 and v <= 32767 { ad(e, .LoadI16, r, (v as i16) as u16); }
 		else {
-			abc(e, .LOAD_CONST_32, r, 0, 0);
+			abc(e, .LoadConst32, r, 0, 0);
 			push_word(e, v as u32);
 		}
 	}
 	else {
 		const signed_value = bits as i64;
-		if signed_value >= -32768 and signed_value <= 32767 { ad(e, .LOAD_I16_64, r, (signed_value as i16) as u16); }
+		if signed_value >= -32768 and signed_value <= 32767 { ad(e, .LoadI16_64, r, (signed_value as i16) as u16); }
 		else {
-			abc(e, .LOAD_CONST_64, r, 0, 0);
+			abc(e, .LoadConst64, r, 0, 0);
 			push_word64(e, bits);
 		}
 	}
@@ -207,10 +207,10 @@ pub fn emit_load_const(e : *BcEmitter, dst_off : u32, tid : u32, bits : u64) : v
 pub fn emit_zero_fill(e : *BcEmitter, dst : u32, size : u32) : void {
 	if size == 0 { return; }
 	if fits_in_reg(dst) {
-		if size == 4 { ad(e, .LOAD_I16, (dst >> 3) as u8, 0); return; }
-		if size == 8 { ad(e, .LOAD_I16_64, (dst >> 3) as u8, 0); return; }
+		if size == 4 { ad(e, .LoadI16, (dst >> 3) as u8, 0); return; }
+		if size == 8 { ad(e, .LoadI16_64, (dst >> 3) as u8, 0); return; }
 	}
-	abc(e, .MEMZERO, 0, 0, 0);
+	abc(e, .Memzero, 0, 0, 0);
 	push_word(e, dst);
 	push_word(e, size);
 }
@@ -274,8 +274,8 @@ pub fn emit_parallel_copy(e : *BcEmitter, copies : *List(PendingCopy)) : void {
 
 pub fn ssa_type_to_ex_kind(k : ssa.TypeKind) : ex_type_kind {
 	match k {
-		case .VOID: return .EX_TYPE_VOID;
-		case .BOOL: return .EX_TYPE_BOOL;
+		case .Void: return .EX_TYPE_VOID;
+		case .Bool: return .EX_TYPE_BOOL;
 		case .I8: return .EX_TYPE_I8;
 		case .I16: return .EX_TYPE_I16;
 		case .I32: return .EX_TYPE_I32;
@@ -286,8 +286,8 @@ pub fn ssa_type_to_ex_kind(k : ssa.TypeKind) : ex_type_kind {
 		case .U64: return .EX_TYPE_U64;
 		case .F32: return .EX_TYPE_F32;
 		case .F64: return .EX_TYPE_F64;
-		case .PTR: return .EX_TYPE_CPTR;
-		case .SLICE: return .EX_TYPE_SLICE;
+		case .Ptr: return .EX_TYPE_CPTR;
+		case .Slice: return .EX_TYPE_SLICE;
 		case: return .EX_TYPE_INVALID;
 	}
 }
@@ -300,7 +300,7 @@ pub fn emit_block(e : *BcEmitter, block_id : u32) : void {
 	for i in 0..block.insts.size {
 		const id = block.insts.at(i).*;
 		const inst = ssa.inst_at(e.fn_current, id);
-		if inst.op == .NOP or is_skipped(e, id) { continue; }
+		if inst.op == .Nop or is_skipped(e, id) { continue; }
 		e.cur_loc = e.fn_current.locs.at(id as i32).*;
 		emit_instruction(e, id, inst);
 	}
@@ -313,11 +313,11 @@ fn host_array(e : *BcEmitter, size : u64, alignment : u64) : cptr {
 // Entry code that moves raw parameters into their aligned slots.
 fn emit_param_load(e : *BcEmitter, dst : u32, src : u32, size : u32, scalar : bool) : void {
 	if scalar and fits_in_reg(dst) and src <= 65535 {
-		var op = Op.LOAD_F64;
+		var op = Op.LoadF64;
 		match size {
-			case 1: op = .LOAD_F8;
-			case 2: op = .LOAD_F16;
-			case 4: op = .LOAD_F32;
+			case 1: op = .LoadF8;
+			case 2: op = .LoadF16;
+			case 4: op = .LoadF32;
 			case: {}
 		}
 		ad(e, op, reg_of_off(dst), src as u16);
@@ -339,7 +339,7 @@ fn emit_prologue(e : *BcEmitter, f : *ssa.Function, out_fn : *ex_function_bc) : 
 		}
 	}
 	else if e.params_need_unpack {
-		// Unpack in reverse order into 8-byte-aligned slots (ex_call / CALL_INDIRECT).
+		// Unpack in reverse order into 8-byte-aligned slots (ex_call / CallIndirect).
 		// Direct calls pass aligned args and enter at fast_entry_offset.
 		e.cur_loc = ssa.INVALID_LOC;
 		var i = entry.params.size - 1;
@@ -373,7 +373,7 @@ fn emit_debug_info(e : *BcEmitter, f : *ssa.Function, out_fn : *ex_function_bc, 
 	var named : u32 = 0;
 	for i in 0..f.allocas.size {
 		const meta = f.allocas.at(i);
-		if meta.name.length > 0 and ssa.inst_at(f, meta.alloca_inst).op == .ALLOCA { named += 1; }
+		if meta.name.length > 0 and ssa.inst_at(f, meta.alloca_inst).op == .Alloca { named += 1; }
 	}
 	if named == 0 { return; }
 	const stride = sizeof(ex_bytecode_local_debug_entry) as u64;
@@ -382,7 +382,7 @@ fn emit_debug_info(e : *BcEmitter, f : *ssa.Function, out_fn : *ex_function_bc, 
 	for i in 0..f.allocas.size {
 		const meta = f.allocas.at(i);
 		const alloca_inst = ssa.inst_at(f, meta.alloca_inst);
-		if meta.name.length <= 0 or alloca_inst.op != .ALLOCA { continue; }
+		if meta.name.length <= 0 or alloca_inst.op != .Alloca { continue; }
 		const entry = cast(byte_at(memory, written * stride), ex_bytecode_local_debug_entry);
 		written += 1;
 		entry.name = view_of(meta.name);

@@ -495,11 +495,11 @@ fn main() : void {
 
 	begin("NestedCallArgumentReturningEnum");
 	load("
-enum Color { WHITE, BLACK }
-fn enemy(color : Color) : Color { return color == .WHITE ? .BLACK : .WHITE; }
-fn attacked(x : i32, z : i32, color : Color) : bool { return color == .BLACK and x == 1 and z == 1; }
+enum Color { White, Black }
+fn enemy(color : Color) : Color { return color == .White ? .Black : .White; }
+fn attacked(x : i32, z : i32, color : Color) : bool { return color == .Black and x == 1 and z == 1; }
 fn check(color : Color) : bool { return attacked(1, 1, enemy(color)); }
-fn main() : bool { return check(.WHITE); }
+fn main() : bool { return check(.White); }
 	", true);
 	call("main", .EX_CALL_RESULT_OK);
 	expect_bool(1);

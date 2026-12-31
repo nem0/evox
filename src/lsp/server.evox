@@ -784,7 +784,7 @@ fn same_tokens(a : []const u8, b : []const u8) : bool {
 		const x = next(&first);
 		const y = next(&second);
 		if x.type != y.type or not (x.value == y.value) { return false; }
-		if x.type == .END_OF_FILE { return true; }
+		if x.type == .EndOfFile { return true; }
 	}
 	return false;
 }

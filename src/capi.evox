@@ -111,10 +111,10 @@ export fn ex_unit_get_symbol(optional : ?*Unit, index : i32) : ex_symbol_desc {
 	if index < 0 or index >= u.symbols.size { return desc; }
 	const sym = u.symbols.at(index);
 	match sym.kind {
-		case .VARIABLE: desc.kind = .EX_SYM_KIND_VARIABLE;
-		case .CONST: desc.kind = .EX_SYM_KIND_CONST;
-		case .COMPTIME: desc.kind = .EX_SYM_KIND_COMPTIME;
-		case .IMPORT: desc.kind = .EX_SYM_KIND_IMPORT;
+		case .Variable: desc.kind = .EX_SYM_KIND_VARIABLE;
+		case .Const: desc.kind = .EX_SYM_KIND_CONST;
+		case .Comptime: desc.kind = .EX_SYM_KIND_COMPTIME;
+		case .Import: desc.kind = .EX_SYM_KIND_IMPORT;
 	}
 	desc.name = view_of(sym.name);
 	if const loc = module_src_loc(u.module, sym.token.src_loc) {
@@ -155,7 +155,7 @@ pub export fn evoxc_set_import_canonicalizer(optional : ?*CModule, canonicalize 
 
 pub export fn evoxc_set_target_os(optional : ?*CModule, os : i32) : void {
 	const m = optional else return;
-	m.ast.target_os = os == 2 ? TargetOS.WASM : (os == 1 ? TargetOS.LINUX : TargetOS.WINDOWS);
+	m.ast.target_os = os == 2 ? TargetOS.Wasm : (os == 1 ? TargetOS.Linux : TargetOS.Windows);
 }
 
 pub export fn ex_module_add_root(optional : ?*CModule, source : ex_string_view, source_name : ex_string_view, import_resolver : cptr, userdata : cptr) : ex_result {
@@ -183,7 +183,7 @@ export fn ex_module_get_function_count(optional : ?*CModule) : i32 {
 	const m = optional else return 0;
 	var count : i32 = 0;
 	for_each_symbol(&m.ast) -> unit, sym {
-		if expression_of_kind(sym, .FUNCTION) != null { count += 1; }
+		if expression_of_kind(sym, .Function) != null { count += 1; }
 	}
 	return count;
 }

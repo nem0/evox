@@ -144,10 +144,10 @@ fn cv_string(b : *JitCodeBuf, text : []const u8) : void {
 
 // An offset and section pair pointing at the start of `symbol`, filled in by the linker.
 fn cv_code_address(obj : *ObjFile, symbol : u32) : void {
-	const b = obj_data(obj, .DEBUG_SYMBOLS);
-	obj_add_reloc(obj, .DEBUG_SYMBOLS, b.size, symbol, OBJ_REL_SECREL);
+	const b = obj_data(obj, .DebugSymbols);
+	obj_add_reloc(obj, .DebugSymbols, b.size, symbol, OBJ_REL_SECREL);
 	jb_u32(b, 0);
-	obj_add_reloc(obj, .DEBUG_SYMBOLS, b.size, symbol, OBJ_REL_SECTION);
+	obj_add_reloc(obj, .DebugSymbols, b.size, symbol, OBJ_REL_SECTION);
 	obj_u16(b, 0);
 }
 
@@ -436,7 +436,7 @@ fn cv_define_structures(t : *CvTypes) : void {
 // For a variable lowering has no type info of.
 fn cv_fallback_type(t : *CvTypes, kind : ssa.TypeKind, size : u32) : u32 {
 	match kind {
-		case .BOOL: return CV_BOOL;
+		case .Bool: return CV_BOOL;
 		case .I8: return CV_I8;
 		case .U8: return CV_U8;
 		case .I16: return CV_I16;
@@ -447,7 +447,7 @@ fn cv_fallback_type(t : *CvTypes, kind : ssa.TypeKind, size : u32) : u32 {
 		case .U64: return CV_U64;
 		case .F32: return CV_F32;
 		case .F64: return CV_F64;
-		case .PTR: return CV_VOID_POINTER;
+		case .Ptr: return CV_VOID_POINTER;
 		case: return cv_array(t, CV_U8, size);
 	}
 }
@@ -463,7 +463,7 @@ fn cv_local(t : *CvTypes, b : *JitCodeBuf, local : *DebugLocal) : void {
 }
 
 fn cv_globals(obj : *ObjFile, t : *CvTypes, hp : ?*NativeHotpatch) : void {
-	const b = obj_data(obj, .DEBUG_SYMBOLS);
+	const b = obj_data(obj, .DebugSymbols);
 	if const patch = hp {
 		if patch.is_patch {
 			// Existing globals already have CV_S_GDATA32 in the host (or earlier patch) PDB at their live .bss.
@@ -476,7 +476,7 @@ fn cv_globals(obj : *ObjFile, t : *CvTypes, hp : ?*NativeHotpatch) : void {
 				const record = cv_begin_record(b, CV_S_GDATA32);
 				jb_u32(b, type_index);
 				const address = b.size;
-				cv_code_address(obj, obj_section_symbol(.BSS));
+				cv_code_address(obj, obj_section_symbol(.Bss));
 				cv_patch_u32(b, address, gm.target_offset);
 				cv_string(b, string_from_view(global.name));
 				cv_end_record(b, record);
@@ -490,7 +490,7 @@ fn cv_globals(obj : *ObjFile, t : *CvTypes, hp : ?*NativeHotpatch) : void {
 		const record = cv_begin_record(b, CV_S_GDATA32);
 		jb_u32(b, type_index);
 		const address = b.size;
-		cv_code_address(obj, obj_section_symbol(.BSS));
+		cv_code_address(obj, obj_section_symbol(.Bss));
 		cv_patch_u32(b, address, global.offset);
 		cv_string(b, string_from_view(global.name));
 		cv_end_record(b, record);
@@ -498,7 +498,7 @@ fn cv_globals(obj : *ObjFile, t : *CvTypes, hp : ?*NativeHotpatch) : void {
 }
 
 fn cv_symbols(obj : *ObjFile, t : *CvTypes, functions : *Vec(DebugFunction), locals : *Vec(DebugLocal), hp : ?*NativeHotpatch) : void {
-	const b = obj_data(obj, .DEBUG_SYMBOLS);
+	const b = obj_data(obj, .DebugSymbols);
 	const subsection = cv_begin_subsection(b, CV_SUBSECTION_SYMBOLS);
 	cv_compiler_record(b);
 	for i in 0..functions.size {
@@ -524,7 +524,7 @@ fn cv_symbols(obj : *ObjFile, t : *CvTypes, functions : *Vec(DebugFunction), loc
 
 // One table per function, split into blocks of entries from the same file.
 fn cv_lines(obj : *ObjFile, functions : *Vec(DebugFunction), lines : *Vec(DebugLine)) : void {
-	const b = obj_data(obj, .DEBUG_SYMBOLS);
+	const b = obj_data(obj, .DebugSymbols);
 	for i in 0..functions.size {
 		const f = functions.at(i);
 		const subsection = cv_begin_subsection(b, CV_SUBSECTION_LINES);
@@ -554,7 +554,7 @@ fn cv_lines(obj : *ObjFile, functions : *Vec(DebugFunction), lines : *Vec(DebugL
 
 // The source files, indexed like the module's units.
 fn cv_files(obj : *ObjFile, debug : *NativeDebug, mod : *ssa.Module) : void {
-	const b = obj_data(obj, .DEBUG_SYMBOLS);
+	const b = obj_data(obj, .DebugSymbols);
 	const source_path = debug.source_path as extern fn(cptr, ex_string_view, *ex_string_view) : void;
 
 	var strings = JitCodeBuf { null, 0, 0, false, null };
@@ -580,12 +580,12 @@ pub fn codeview_write(obj : *ObjFile, debug : *NativeDebug, mod : *ssa.Module, a
 	var types : CvTypes = undefined;
 	types.mod = mod;
 	types.arena = arena;
-	types.b = obj_data(obj, .DEBUG_TYPES);
+	types.b = obj_data(obj, .DebugTypes);
 	types.next = CV_FIRST_TYPE;
 	types.indices.init_cap(arena, mod.type_info.size);
 	cv_declare_structures(&types);
 	cv_define_structures(&types);
-	jb_u32(obj_data(obj, .DEBUG_SYMBOLS), CV_SIGNATURE);
+	jb_u32(obj_data(obj, .DebugSymbols), CV_SIGNATURE);
 	cv_symbols(obj, &types, functions, locals, hp);
 	cv_lines(obj, functions, lines);
 	cv_files(obj, debug, mod);

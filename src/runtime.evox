@@ -955,133 +955,133 @@ fn vm_cmp_val(op : Op, kind : ex_type_kind, b_addr : u64, c_addr : u64) : u32 {
 		case .EX_TYPE_BOOL:
 			var lb : u8 = rd_u8(b_addr);
 			var rb : u8 = rd_u8(c_addr);
-			if op == .EQ { res = lb == rb; }
-			else if op == .NE { res = lb != rb; }
+			if op == .Eq { res = lb == rb; }
+			else if op == .Ne { res = lb != rb; }
 		case .EX_TYPE_I8:
 			var li8 : i8 = rd_u8(b_addr) as i8;
 			var ri8 : i8 = rd_u8(c_addr) as i8;
 			match op {
-				case .EQ: res = li8 == ri8;
-				case .NE: res = li8 != ri8;
-				case .LT: res = li8 < ri8;
-				case .LE: res = li8 <= ri8;
-				case .GT: res = li8 > ri8;
-				case .GE: res = li8 >= ri8;
+				case .Eq: res = li8 == ri8;
+				case .Ne: res = li8 != ri8;
+				case .Lt: res = li8 < ri8;
+				case .Le: res = li8 <= ri8;
+				case .Gt: res = li8 > ri8;
+				case .Ge: res = li8 >= ri8;
 				case: res = false;
 			}
 		case .EX_TYPE_U8:
 			var lu8 : u8 = rd_u8(b_addr);
 			var ru8 : u8 = rd_u8(c_addr);
 			match op {
-				case .EQ: res = lu8 == ru8;
-				case .NE: res = lu8 != ru8;
-				case .LT: res = lu8 < ru8;
-				case .LE: res = lu8 <= ru8;
-				case .GT: res = lu8 > ru8;
-				case .GE: res = lu8 >= ru8;
+				case .Eq: res = lu8 == ru8;
+				case .Ne: res = lu8 != ru8;
+				case .Lt: res = lu8 < ru8;
+				case .Le: res = lu8 <= ru8;
+				case .Gt: res = lu8 > ru8;
+				case .Ge: res = lu8 >= ru8;
 				case: res = false;
 			}
 		case .EX_TYPE_I16:
 			var li16 : i16 = rd_u16(b_addr) as i16;
 			var ri16 : i16 = rd_u16(c_addr) as i16;
 			match op {
-				case .EQ: res = li16 == ri16;
-				case .NE: res = li16 != ri16;
-				case .LT: res = li16 < ri16;
-				case .LE: res = li16 <= ri16;
-				case .GT: res = li16 > ri16;
-				case .GE: res = li16 >= ri16;
+				case .Eq: res = li16 == ri16;
+				case .Ne: res = li16 != ri16;
+				case .Lt: res = li16 < ri16;
+				case .Le: res = li16 <= ri16;
+				case .Gt: res = li16 > ri16;
+				case .Ge: res = li16 >= ri16;
 				case: res = false;
 			}
 		case .EX_TYPE_U16:
 			var lu16 : u16 = rd_u16(b_addr);
 			var ru16 : u16 = rd_u16(c_addr);
 			match op {
-				case .EQ: res = lu16 == ru16;
-				case .NE: res = lu16 != ru16;
-				case .LT: res = lu16 < ru16;
-				case .LE: res = lu16 <= ru16;
-				case .GT: res = lu16 > ru16;
-				case .GE: res = lu16 >= ru16;
+				case .Eq: res = lu16 == ru16;
+				case .Ne: res = lu16 != ru16;
+				case .Lt: res = lu16 < ru16;
+				case .Le: res = lu16 <= ru16;
+				case .Gt: res = lu16 > ru16;
+				case .Ge: res = lu16 >= ru16;
 				case: res = false;
 			}
 		case .EX_TYPE_I32:
 			var l : i32 = rd_i32(b_addr);
 			var r : i32 = rd_i32(c_addr);
 			match op {
-				case .EQ: res = l == r;
-				case .NE: res = l != r;
-				case .LT: res = l < r;
-				case .LE: res = l <= r;
-				case .GT: res = l > r;
-				case .GE: res = l >= r;
+				case .Eq: res = l == r;
+				case .Ne: res = l != r;
+				case .Lt: res = l < r;
+				case .Le: res = l <= r;
+				case .Gt: res = l > r;
+				case .Ge: res = l >= r;
 				case: res = false;
 			}
 		case .EX_TYPE_U32:
 			var lu : u32 = rd_u32(b_addr);
 			var ru : u32 = rd_u32(c_addr);
 			match op {
-				case .EQ: res = lu == ru;
-				case .NE: res = lu != ru;
-				case .LT: res = lu < ru;
-				case .LE: res = lu <= ru;
-				case .GT: res = lu > ru;
-				case .GE: res = lu >= ru;
+				case .Eq: res = lu == ru;
+				case .Ne: res = lu != ru;
+				case .Lt: res = lu < ru;
+				case .Le: res = lu <= ru;
+				case .Gt: res = lu > ru;
+				case .Ge: res = lu >= ru;
 				case: res = false;
 			}
 		case .EX_TYPE_I64:
 			var l64 : i64 = rd_i64(b_addr);
 			var r64 : i64 = rd_i64(c_addr);
 			match op {
-				case .EQ: res = l64 == r64;
-				case .NE: res = l64 != r64;
-				case .LT: res = l64 < r64;
-				case .LE: res = l64 <= r64;
-				case .GT: res = l64 > r64;
-				case .GE: res = l64 >= r64;
+				case .Eq: res = l64 == r64;
+				case .Ne: res = l64 != r64;
+				case .Lt: res = l64 < r64;
+				case .Le: res = l64 <= r64;
+				case .Gt: res = l64 > r64;
+				case .Ge: res = l64 >= r64;
 				case: res = false;
 			}
 		case .EX_TYPE_U64:
 			var lu64 : u64 = rd_u64(b_addr);
 			var ru64 : u64 = rd_u64(c_addr);
 			match op {
-				case .EQ: res = lu64 == ru64;
-				case .NE: res = lu64 != ru64;
-				case .LT: res = lu64 < ru64;
-				case .LE: res = lu64 <= ru64;
-				case .GT: res = lu64 > ru64;
-				case .GE: res = lu64 >= ru64;
+				case .Eq: res = lu64 == ru64;
+				case .Ne: res = lu64 != ru64;
+				case .Lt: res = lu64 < ru64;
+				case .Le: res = lu64 <= ru64;
+				case .Gt: res = lu64 > ru64;
+				case .Ge: res = lu64 >= ru64;
 				case: res = false;
 			}
 		case .EX_TYPE_F32:
 			var lf32 : f32 = rd_f32(b_addr);
 			var rf32 : f32 = rd_f32(c_addr);
 			match op {
-				case .EQ: res = lf32 == rf32;
-				case .NE: res = lf32 != rf32;
-				case .LT: res = lf32 < rf32;
-				case .LE: res = lf32 <= rf32;
-				case .GT: res = lf32 > rf32;
-				case .GE: res = lf32 >= rf32;
+				case .Eq: res = lf32 == rf32;
+				case .Ne: res = lf32 != rf32;
+				case .Lt: res = lf32 < rf32;
+				case .Le: res = lf32 <= rf32;
+				case .Gt: res = lf32 > rf32;
+				case .Ge: res = lf32 >= rf32;
 				case: res = false;
 			}
 		case .EX_TYPE_F64:
 			var lf64 : f64 = rd_f64(b_addr);
 			var rf64 : f64 = rd_f64(c_addr);
 			match op {
-				case .EQ: res = lf64 == rf64;
-				case .NE: res = lf64 != rf64;
-				case .LT: res = lf64 < rf64;
-				case .LE: res = lf64 <= rf64;
-				case .GT: res = lf64 > rf64;
-				case .GE: res = lf64 >= rf64;
+				case .Eq: res = lf64 == rf64;
+				case .Ne: res = lf64 != rf64;
+				case .Lt: res = lf64 < rf64;
+				case .Le: res = lf64 <= rf64;
+				case .Gt: res = lf64 > rf64;
+				case .Ge: res = lf64 >= rf64;
 				case: res = false;
 			}
 		case:
 			var lv : u64 = rd_u64(b_addr);
 			var rv : u64 = rd_u64(c_addr);
-			if op == .EQ { res = lv == rv; }
-			else if op == .NE { res = lv != rv; }
+			if op == .Eq { res = lv == rv; }
+			else if op == .Ne { res = lv != rv; }
 	}
 	if res { return 1; }
 	return 0;
@@ -1271,21 +1271,21 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 		var c : u8 = vm_dec_c(insn);
 
 		match op {
-			case .LOAD_I16:
+			case .LoadI16:
 				wr_i32(reg_addr(frame, a), vm_dec_s16(insn) as i32);
-			case .LOAD_I16_64:
+			case .LoadI16_64:
 				wr_i64(reg_addr(frame, a), vm_dec_s16(insn) as i64);
-			case .LOAD_CONST_32:
+			case .LoadConst32:
 				wr_u32(reg_addr(frame, a), rd_u32(ip));
 				ip += 4;
-			case .LOAD_CONST_64:
+			case .LoadConst64:
 				wr_u64(reg_addr(frame, a), rd_u64(ip));
 				ip += 8;
-			case .MOV_32:
+			case .Mov32:
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)));
-			case .MOV_64:
+			case .Mov64:
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)));
-			case .STRING_SLICE:
+			case .StringSlice:
 				var str_dst : u32 = rd_u32(ip);
 				var str_idx : u32 = rd_u32(ip + 4);
 				ip += 8;
@@ -1294,7 +1294,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				var sl_dst : *ex_slice = from_cptr((frame + (str_dst as u64)) as cptr, ex_slice);
 				sl_dst.data = sv_ptr.begin as cptr;
 				sl_dst.length = sv_ptr.length;
-			case .COPY:
+			case .Copy:
 				var dst_off : u32 = rd_u32(ip);
 				var src_off : u32 = rd_u32(ip + 4);
 				var copy_sz : u32 = rd_u32(ip + 8);
@@ -1302,58 +1302,58 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if copy_sz > 0 {
 					mem.memmove(mem.bytes_from_ptr((frame + (dst_off as u64)) as cptr, copy_sz as i64), mem.bytes_from_ptr((frame + (src_off as u64)) as cptr, copy_sz as i64));
 				}
-			case .MEMZERO:
+			case .Memzero:
 				var z_off : u32 = rd_u32(ip);
 				var z_sz : u32 = rd_u32(ip + 4);
 				ip += 8;
 				if z_sz > 0 {
 					mem.memset(mem.bytes_from_ptr((frame + (z_off as u64)) as cptr, z_sz as i64), 0);
 				}
-			case .LOAD_F8:
+			case .LoadF8:
 				wr_u64(reg_addr(frame, a), rd_u8(frame + (vm_dec_u16(insn) as u64)) as u64);
-			case .LOAD_F16:
+			case .LoadF16:
 				wr_u64(reg_addr(frame, a), rd_u16(frame + (vm_dec_u16(insn) as u64)) as u64);
-			case .LOAD_F32:
+			case .LoadF32:
 				wr_u32(reg_addr(frame, a), rd_u32(frame + (vm_dec_u16(insn) as u64)));
-			case .LOAD_F64:
+			case .LoadF64:
 				wr_u64(reg_addr(frame, a), rd_u64(frame + (vm_dec_u16(insn) as u64)));
-			case .STORE_F8:
+			case .StoreF8:
 				wr_u8(frame + (vm_dec_u16(insn) as u64), rd_u32(reg_addr(frame, a)) as u8);
-			case .STORE_F16:
+			case .StoreF16:
 				wr_u16(frame + (vm_dec_u16(insn) as u64), rd_u32(reg_addr(frame, a)) as u16);
-			case .STORE_F32:
+			case .StoreF32:
 				wr_u32(frame + (vm_dec_u16(insn) as u64), rd_u32(reg_addr(frame, a)));
-			case .STORE_F64:
+			case .StoreF64:
 				wr_u64(frame + (vm_dec_u16(insn) as u64), rd_u64(reg_addr(frame, a)));
-			case .FRAME_PTR:
+			case .FramePtr:
 				var fp_off : u32 = rd_u32(ip);
 				ip += 4;
 				wr_u64(reg_addr(frame, a), frame + (fp_off as u64));
-			case .GLOBAL_PTR:
+			case .GlobalPtr:
 				var gp_off : u32 = rd_u32(ip);
 				ip += 4;
 				wr_u64(reg_addr(frame, a), (task.globals as u64) + (gp_off as u64));
-			case .CONST_PTR:
+			case .ConstPtr:
 				var cp_off : u32 = rd_u32(ip);
 				ip += 4;
 				wr_u64(reg_addr(frame, a), (cptr_of(bc.const_data) as u64) + (cp_off as u64));
-			case .LOAD_PTR_32:
+			case .LoadPtr32:
 				var lp32_addr : u64 = rd_u64(reg_addr(frame, b));
 				if lp32_addr == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				wr_u32(reg_addr(frame, a), rd_u32(lp32_addr + (c as u64)));
-			case .LOAD_PTR_64:
+			case .LoadPtr64:
 				var lp64_addr : u64 = rd_u64(reg_addr(frame, b));
 				if lp64_addr == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				wr_u64(reg_addr(frame, a), rd_u64(lp64_addr + (c as u64)));
-			case .STORE_PTR_32:
+			case .StorePtr32:
 				var sp32_addr : u64 = rd_u64(reg_addr(frame, a));
 				if sp32_addr == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				wr_u32(sp32_addr + (c as u64), rd_u32(reg_addr(frame, b)));
-			case .STORE_PTR_64:
+			case .StorePtr64:
 				var sp64_addr : u64 = rd_u64(reg_addr(frame, a));
 				if sp64_addr == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				wr_u64(sp64_addr + (c as u64), rd_u64(reg_addr(frame, b)));
-			case .LOAD_PTR:
+			case .LoadPtr:
 				var lp_dst : u32 = rd_u32(ip);
 				var lp_ptr : u32 = rd_u32(ip + 4);
 				var lp_off : u32 = rd_u32(ip + 8);
@@ -1362,7 +1362,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				var lp_base : u64 = rd_u64(frame + (lp_ptr as u64));
 				if lp_base == 0 { return rt_suspend(task, cur_fn, ip - 20, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				mem.memmove(mem.bytes_from_ptr((frame + (lp_dst as u64)) as cptr, lp_sz as i64), mem.bytes_from_ptr((lp_base + (lp_off as u64)) as cptr, lp_sz as i64));
-			case .STORE_PTR:
+			case .StorePtr:
 				var sp_ptr : u32 = rd_u32(ip);
 				var sp_off : u32 = rd_u32(ip + 4);
 				var sp_src : u32 = rd_u32(ip + 8);
@@ -1371,7 +1371,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				var sp_base : u64 = rd_u64(frame + (sp_ptr as u64));
 				if sp_base == 0 { return rt_suspend(task, cur_fn, ip - 20, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_RUNTIME_ERROR); }
 				mem.memmove(mem.bytes_from_ptr((sp_base + (sp_off as u64)) as cptr, sp_sz as i64), mem.bytes_from_ptr((frame + (sp_src as u64)) as cptr, sp_sz as i64));
-			case .LOAD_INDEXED_32:
+			case .LoadIndexed32:
 				var li32_aux : u32 = rd_u32(ip);
 				ip += 4;
 				var li32_base : u32 = li32_aux & 0xffff;
@@ -1383,7 +1383,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if c == 4 { wr_u32(reg_addr(frame, a), rd_u32(li32_src)); }
 				else if c == 8 { wr_u64(reg_addr(frame, a), rd_u64(li32_src)); }
 				else { mem.memmove(mem.bytes_from_ptr(reg_addr(frame, a) as cptr, li32_esz as i64), mem.bytes_from_ptr(li32_src as cptr, li32_esz as i64)); }
-			case .LOAD_INDEXED_64:
+			case .LoadIndexed64:
 				var li64_aux : u32 = rd_u32(ip);
 				ip += 4;
 				var li64_base : u32 = li64_aux & 0xffff;
@@ -1395,7 +1395,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if c == 4 { wr_u32(reg_addr(frame, a), rd_u32(li64_src)); }
 				else if c == 8 { wr_u64(reg_addr(frame, a), rd_u64(li64_src)); }
 				else { mem.memmove(mem.bytes_from_ptr(reg_addr(frame, a) as cptr, li64_esz as i64), mem.bytes_from_ptr(li64_src as cptr, li64_esz as i64)); }
-			case .STORE_INDEXED_32:
+			case .StoreIndexed32:
 				var si32_aux : u32 = rd_u32(ip);
 				ip += 4;
 				var si32_base : u32 = si32_aux & 0xffff;
@@ -1407,7 +1407,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if c == 4 { wr_u32(si32_dst, rd_u32(reg_addr(frame, a))); }
 				else if c == 8 { wr_u64(si32_dst, rd_u64(reg_addr(frame, a))); }
 				else { mem.memmove(mem.bytes_from_ptr(si32_dst as cptr, si32_esz as i64), mem.bytes_from_ptr(reg_addr(frame, a) as cptr, si32_esz as i64)); }
-			case .STORE_INDEXED_64:
+			case .StoreIndexed64:
 				var si64_aux : u32 = rd_u32(ip);
 				ip += 4;
 				var si64_base : u32 = si64_aux & 0xffff;
@@ -1419,12 +1419,12 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if c == 4 { wr_u32(si64_dst, rd_u32(reg_addr(frame, a))); }
 				else if c == 8 { wr_u64(si64_dst, rd_u64(reg_addr(frame, a))); }
 				else { mem.memmove(mem.bytes_from_ptr(si64_dst as cptr, si64_esz as i64), mem.bytes_from_ptr(reg_addr(frame, a) as cptr, si64_esz as i64)); }
-			case .BOUNDS_CHECK:
+			case .BoundsCheck:
 				var bc_len : u64 = rd_u64(ip);
 				ip += 8;
 				var bc_idx : u64 = vm_to_u64(reg_addr(frame, a), (b as ex_type_kind));
 				if bc_idx >= bc_len { return rt_suspend(task, cur_fn, ip - 12, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_INDEX_OUT_OF_BOUNDS); }
-			case .SLICE:
+			case .Slice:
 				var s_dst : u32 = rd_u32(ip);
 				var s_src : u32 = rd_u32(ip + 4);
 				var s_beg : u32 = rd_u32(ip + 8);
@@ -1444,7 +1444,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 					dst_sl.data = null;
 				}
 				dst_sl.length = end - beg;
-			case .SLICE_REF:
+			case .SliceRef:
 				var sr_off : u32 = rd_u32(ip);
 				var sr_esz : u32 = rd_u32(ip + 4);
 				ip += 8;
@@ -1462,273 +1462,273 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 					return rt_suspend(task, cur_fn, ip - 12, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_INDEX_OUT_OF_BOUNDS);
 				}
 				wr_u64(reg_addr(frame, a), (sr_sl.data as u64) + sr_idx * (sr_esz as u64));
-			case .SLICE_EQ:
+			case .SliceEq:
 				var se_lhs : u32 = rd_u32(ip);
 				var se_rhs : u32 = rd_u32(ip + 4);
 				var se_esz : u32 = rd_u32(ip + 8);
 				ip += 12;
 				wr_u32(reg_addr(frame, a), rt_slice_equal((frame + (se_lhs as u64)) as cptr, (frame + (se_rhs as u64)) as cptr, se_esz, b as u32));
-			case .ADD_I32:
+			case .AddI32:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) + rd_i32(reg_addr(frame, c)));
-			case .SUB_I32:
+			case .SubI32:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) - rd_i32(reg_addr(frame, c)));
-			case .MUL_I32:
+			case .MulI32:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) * rd_i32(reg_addr(frame, c)));
-			case .ADD_I64:
+			case .AddI64:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) + rd_i64(reg_addr(frame, c)));
-			case .SUB_I64:
+			case .SubI64:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) - rd_i64(reg_addr(frame, c)));
-			case .MUL_I64:
+			case .MulI64:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) * rd_i64(reg_addr(frame, c)));
-			case .ADD_F32:
+			case .AddF32:
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) + rd_f32(reg_addr(frame, c)));
-			case .SUB_F32:
+			case .SubF32:
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) - rd_f32(reg_addr(frame, c)));
-			case .MUL_F32:
+			case .MulF32:
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) * rd_f32(reg_addr(frame, c)));
-			case .DIV_F32:
+			case .DivF32:
 				var df32_r : f32 = rd_f32(reg_addr(frame, c));
 				if df32_r == 0.0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_DIVISION_BY_ZERO); }
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) / df32_r);
-			case .ADD_F64:
+			case .AddF64:
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) + rd_f64(reg_addr(frame, c)));
-			case .SUB_F64:
+			case .SubF64:
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) - rd_f64(reg_addr(frame, c)));
-			case .MUL_F64:
+			case .MulF64:
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) * rd_f64(reg_addr(frame, c)));
-			case .DIV_F64:
+			case .DivF64:
 				var df64_r : f64 = rd_f64(reg_addr(frame, c));
 				if df64_r == 0.0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_DIVISION_BY_ZERO); }
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) / df64_r);
-			case .ADD_I64_S8:
+			case .AddI64S8:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) + (vm_dec_s8c(insn) as i64));
-			case .INC_I64:
+			case .IncI64:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, a)) + 1);
-			case .DEC_I64:
+			case .DecI64:
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, a)) - 1);
-			case .NEG_I64:
+			case .NegI64:
 				wr_i64(reg_addr(frame, a), -rd_i64(reg_addr(frame, b)));
-			case .NEG_F32:
+			case .NegF32:
 				wr_f32(reg_addr(frame, a), -rd_f32(reg_addr(frame, b)));
-			case .NEG_F64:
+			case .NegF64:
 				wr_f64(reg_addr(frame, a), -rd_f64(reg_addr(frame, b)));
-			case .SQRT_F32:
+			case .SqrtF32:
 				wr_f32(reg_addr(frame, a), math.sqrt(rd_f32(reg_addr(frame, b))));
-			case .SQRT_F64:
+			case .SqrtF64:
 				wr_f64(reg_addr(frame, a), math.sqrt_f64(rd_f64(reg_addr(frame, b))));
-			case .NOT:
+			case .Not:
 				var nv : u8 = rd_u8(reg_addr(frame, b));
 				if nv == 0 { wr_u32(reg_addr(frame, a), 1); } else { wr_u32(reg_addr(frame, a), 0); }
-			case .ADD_I32_S8:
+			case .AddI32S8:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) + (vm_dec_s8c(insn) as i32));
-			case .INC_I32:
+			case .IncI32:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, a)) + 1);
-			case .DEC_I32:
+			case .DecI32:
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, a)) - 1);
-			case .DIV_I32:
+			case .DivI32:
 				var divisor : i32 = rd_i32(reg_addr(frame, c));
 				if divisor == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_DIVISION_BY_ZERO); }
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) / divisor);
-			case .DIV_U32:
+			case .DivU32:
 				var divu32 : u32 = rd_u32(reg_addr(frame, c));
 				if divu32 == 0 { return .EX_CALL_RESULT_DIVISION_BY_ZERO; }
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) / divu32);
-			case .DIV_I8:
+			case .DivI8:
 				var d_i8 : i8 = rd_u8(reg_addr(frame, c)) as i8;
 				if d_i8 == 0 { return .EX_CALL_RESULT_DIVISION_BY_ZERO; }
 				wr_u8(reg_addr(frame, a), ((rd_u8(reg_addr(frame, b)) as i8) / d_i8) as u8);
-			case .DIV_U8:
+			case .DivU8:
 				var d_u8 : u8 = rd_u8(reg_addr(frame, c));
 				if d_u8 == 0 { return .EX_CALL_RESULT_DIVISION_BY_ZERO; }
 				wr_u8(reg_addr(frame, a), rd_u8(reg_addr(frame, b)) / d_u8);
-			case .DIV_I16:
+			case .DivI16:
 				var d_i16 : i16 = rd_u16(reg_addr(frame, c)) as i16;
 				if d_i16 == 0 { return .EX_CALL_RESULT_DIVISION_BY_ZERO; }
 				wr_u16(reg_addr(frame, a), ((rd_u16(reg_addr(frame, b)) as i16) / d_i16) as u16);
-			case .DIV_U16:
+			case .DivU16:
 				var d_u16 : u16 = rd_u16(reg_addr(frame, c));
 				if d_u16 == 0 { return .EX_CALL_RESULT_DIVISION_BY_ZERO; }
 				wr_u16(reg_addr(frame, a), rd_u16(reg_addr(frame, b)) / d_u16);
-			case .MADD_F32:
+			case .MaddF32:
 				var ma32_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) * rd_f32(reg_addr(frame, c)) + rd_f32(reg_addr(frame, ma32_d)));
-			case .MADD_F64:
+			case .MaddF64:
 				var ma64_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) * rd_f64(reg_addr(frame, c)) + rd_f64(reg_addr(frame, ma64_d)));
-			case .MSUB_F32:
+			case .MsubF32:
 				var ms32_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, b)) * rd_f32(reg_addr(frame, c)) - rd_f32(reg_addr(frame, ms32_d)));
-			case .MSUB_F64:
+			case .MsubF64:
 				var ms64_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, b)) * rd_f64(reg_addr(frame, c)) - rd_f64(reg_addr(frame, ms64_d)));
-			case .NMADD_F32:
+			case .NmaddF32:
 				var nma32_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f32(reg_addr(frame, a), rd_f32(reg_addr(frame, nma32_d)) - rd_f32(reg_addr(frame, b)) * rd_f32(reg_addr(frame, c)));
-			case .NMADD_F64:
+			case .NmaddF64:
 				var nma64_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f64(reg_addr(frame, a), rd_f64(reg_addr(frame, nma64_d)) - rd_f64(reg_addr(frame, b)) * rd_f64(reg_addr(frame, c)));
-			case .NMSUB_F32:
+			case .NmsubF32:
 				var nms32_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f32(reg_addr(frame, a), -(rd_f32(reg_addr(frame, b)) * rd_f32(reg_addr(frame, c))) - rd_f32(reg_addr(frame, nms32_d)));
-			case .NMSUB_F64:
+			case .NmsubF64:
 				var nms64_d : u8 = rd_u32(ip) as u8; ip += 4;
 				wr_f64(reg_addr(frame, a), -(rd_f64(reg_addr(frame, b)) * rd_f64(reg_addr(frame, c))) - rd_f64(reg_addr(frame, nms64_d)));
-			case .MOD_U32:
+			case .ModU32:
 				var modu32 : u32 = rd_u32(reg_addr(frame, c));
 				if modu32 == 0 { return .EX_CALL_RESULT_MODULO_BY_ZERO; }
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) % modu32);
-			case .MOD_I8:
+			case .ModI8:
 				var m_i8 : i8 = rd_u8(reg_addr(frame, c)) as i8;
 				if m_i8 == 0 { return .EX_CALL_RESULT_MODULO_BY_ZERO; }
 				wr_u8(reg_addr(frame, a), ((rd_u8(reg_addr(frame, b)) as i8) % m_i8) as u8);
-			case .MOD_U8:
+			case .ModU8:
 				var m_u8 : u8 = rd_u8(reg_addr(frame, c));
 				if m_u8 == 0 { return .EX_CALL_RESULT_MODULO_BY_ZERO; }
 				wr_u8(reg_addr(frame, a), rd_u8(reg_addr(frame, b)) % m_u8);
-			case .MOD_I16:
+			case .ModI16:
 				var m_i16 : i16 = rd_u16(reg_addr(frame, c)) as i16;
 				if m_i16 == 0 { return .EX_CALL_RESULT_MODULO_BY_ZERO; }
 				wr_u16(reg_addr(frame, a), ((rd_u16(reg_addr(frame, b)) as i16) % m_i16) as u16);
-			case .MOD_U16:
+			case .ModU16:
 				var m_u16 : u16 = rd_u16(reg_addr(frame, c));
 				if m_u16 == 0 { return .EX_CALL_RESULT_MODULO_BY_ZERO; }
 				wr_u16(reg_addr(frame, a), rd_u16(reg_addr(frame, b)) % m_u16);
-			case .DIV_I64:
+			case .DivI64:
 				var div64 : i64 = rd_i64(reg_addr(frame, c));
 				if div64 == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_DIVISION_BY_ZERO); }
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) / div64);
-			case .DIV_U64:
+			case .DivU64:
 				var divu64 : u64 = rd_u64(reg_addr(frame, c));
 				if divu64 == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_DIVISION_BY_ZERO); }
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) / divu64);
-			case .MOD_I32:
+			case .ModI32:
 				var divisor2 : i32 = rd_i32(reg_addr(frame, c));
 				if divisor2 == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_MODULO_BY_ZERO); }
 				wr_i32(reg_addr(frame, a), rd_i32(reg_addr(frame, b)) % divisor2);
-			case .MOD_I64:
+			case .ModI64:
 				var mod64 : i64 = rd_i64(reg_addr(frame, c));
 				if mod64 == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_MODULO_BY_ZERO); }
 				wr_i64(reg_addr(frame, a), rd_i64(reg_addr(frame, b)) % mod64);
-			case .MOD_U64:
+			case .ModU64:
 				var modu64 : u64 = rd_u64(reg_addr(frame, c));
 				if modu64 == 0 { return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, zero, .EX_CALL_RESULT_MODULO_BY_ZERO); }
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) % modu64);
-			case .NEG_I32:
+			case .NegI32:
 				wr_i32(reg_addr(frame, a), -rd_i32(reg_addr(frame, b)));
-			case .BAND_32:
+			case .Band32:
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) & rd_u32(reg_addr(frame, c)));
-			case .BOR_32:
+			case .Bor32:
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) | rd_u32(reg_addr(frame, c)));
-			case .BXOR_32:
+			case .Bxor32:
 				wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) ^ rd_u32(reg_addr(frame, c)));
-			case .BNOT_32:
+			case .Bnot32:
 				wr_u32(reg_addr(frame, a), ~rd_u32(reg_addr(frame, b)));
-			case .BNOT_64:
+			case .Bnot64:
 				wr_u64(reg_addr(frame, a), ~rd_u64(reg_addr(frame, b)));
-			case .BAND_64:
+			case .Band64:
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) & rd_u64(reg_addr(frame, c)));
-			case .BOR_64:
+			case .Bor64:
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) | rd_u64(reg_addr(frame, c)));
-			case .BXOR_64:
+			case .Bxor64:
 				wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) ^ rd_u64(reg_addr(frame, c)));
-			case .SHL_32:
+			case .Shl32:
 				var sh32_n : u64 = rd_u64(reg_addr(frame, c));
 				if sh32_n >= 32 { wr_u32(reg_addr(frame, a), 0); } else { wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) << (sh32_n as u32)); }
-			case .SHL_64:
+			case .Shl64:
 				var sh64_n : u64 = rd_u64(reg_addr(frame, c));
 				if sh64_n >= 64 { wr_u64(reg_addr(frame, a), 0); } else { wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) << sh64_n); }
-			case .SHR_I32:
+			case .ShrI32:
 				var sri32_n : u64 = rd_u64(reg_addr(frame, c));
 				var sri32_v : i32 = rd_i32(reg_addr(frame, b));
 				if sri32_n >= 32 { if sri32_v < 0 { wr_i32(reg_addr(frame, a), -1); } else { wr_i32(reg_addr(frame, a), 0); } }
 				else { wr_i32(reg_addr(frame, a), sri32_v >> (sri32_n as u32)); }
-			case .SHR_U32:
+			case .ShrU32:
 				var sru32_n : u64 = rd_u64(reg_addr(frame, c));
 				if sru32_n >= 32 { wr_u32(reg_addr(frame, a), 0); } else { wr_u32(reg_addr(frame, a), rd_u32(reg_addr(frame, b)) >> (sru32_n as u32)); }
-			case .SHR_I64:
+			case .ShrI64:
 				var sri64_n : u64 = rd_u64(reg_addr(frame, c));
 				var sri64_v : i64 = rd_i64(reg_addr(frame, b));
 				if sri64_n >= 64 { if sri64_v < 0 { wr_i64(reg_addr(frame, a), -1); } else { wr_i64(reg_addr(frame, a), 0); } }
 				else { wr_i64(reg_addr(frame, a), sri64_v >> sri64_n); }
-			case .SHR_U64:
+			case .ShrU64:
 				var sru64_n : u64 = rd_u64(reg_addr(frame, c));
 				if sru64_n >= 64 { wr_u64(reg_addr(frame, a), 0); } else { wr_u64(reg_addr(frame, a), rd_u64(reg_addr(frame, b)) >> sru64_n); }
-			case .JUMP:
+			case .Jump:
 				var delta : i64 = (vm_dec_s24(insn) as i64) * 4;
 				ip = ((ip as i64) + delta) as u64;
-			case .JZ:
+			case .Jz:
 				var rel : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_u8(reg_addr(frame, a)) == 0 {
 					ip = ((ip as i64) + (rel as i64)) as u64;
 				}
-			case .JNZ:
+			case .Jnz:
 				var rel2 : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_u8(reg_addr(frame, a)) != 0 {
 					ip = ((ip as i64) + (rel2 as i64)) as u64;
 				}
-			case .JE_I32:
+			case .JeI32:
 				var rel_je : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) == rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel_je as i64)) as u64;
 				}
-			case .JNE_I32:
+			case .JneI32:
 				var rel_jne : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) != rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel_jne as i64)) as u64;
 				}
-			case .JLE_I32:
+			case .JleI32:
 				var rel_jle : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) <= rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel_jle as i64)) as u64;
 				}
-			case .JGT_I32:
+			case .JgtI32:
 				var rel_jgt : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) > rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel_jgt as i64)) as u64;
 				}
-			case .JGE_I32:
+			case .JgeI32:
 				var rel_jge : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) >= rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel_jge as i64)) as u64;
 				}
-			case .JE_I32_S8:
+			case .JeI32S8:
 				var rel_jes : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) == ((b as i8) as i32) {
 					ip = ((ip as i64) + (rel_jes as i64)) as u64;
 				}
-			case .JNE_I32_S8:
+			case .JneI32S8:
 				var rel_jnes : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) != ((b as i8) as i32) {
 					ip = ((ip as i64) + (rel_jnes as i64)) as u64;
 				}
-			case .JLT_I32_S8:
+			case .JltI32S8:
 				var rel_jlts : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) < ((b as i8) as i32) {
 					ip = ((ip as i64) + (rel_jlts as i64)) as u64;
 				}
-			case .JLE_I32_S8:
+			case .JleI32S8:
 				var rel3 : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) <= ((b as i8) as i32) {
 					ip = ((ip as i64) + (rel3 as i64)) as u64;
 				}
-			case .JLT_I32:
+			case .JltI32:
 				var rel4 : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				if rd_i32(reg_addr(frame, a)) < rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel4 as i64)) as u64;
 				}
-			case .INC_JLT_I32:
+			case .IncJltI32:
 				var rel5 : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				var next_v : i32 = rd_i32(reg_addr(frame, a)) + 1;
@@ -1736,7 +1736,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if next_v < rd_i32(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel5 as i64)) as u64;
 				}
-			case .INC_JLT_I64:
+			case .IncJltI64:
 				var rel6 : i32 = rd_u32(ip) as i32;
 				ip += 4;
 				var next_v64 : i64 = rd_i64(reg_addr(frame, a)) + 1;
@@ -1744,7 +1744,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if next_v64 < rd_i64(reg_addr(frame, b)) {
 					ip = ((ip as i64) + (rel6 as i64)) as u64;
 				}
-			case .CALL_DIRECT:
+			case .CallDirect:
 				var cd_func_idx : u32 = rd_u32(ip);
 				var cd_arg_off : u32 = rd_u32(ip + 4);
 				ip += 8;
@@ -1773,7 +1773,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				frame = cd_new_frame;
 				stack_top = frame + (cd_callee.frame_size as u64);
 				ip = (cd_callee.code as u64) + (cd_callee.fast_entry_offset as u64);
-			case .CALL_DIRECT_S:
+			case .CallDirectS:
 				var arg_slot : u32 = a as u32;
 				var func_idx : u32 = vm_dec_u16(insn) as u32;
 				if func_idx >= bc.function_count {
@@ -1801,7 +1801,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				frame = new_frame;
 				stack_top = frame + (callee.frame_size as u64);
 				ip = (callee.code as u64) + (callee.fast_entry_offset as u64);
-			case .CALL_NATIVE:
+			case .CallNative:
 				var cn_idx : u32 = rd_u32(ip);
 				var cn_arg_base : u32 = rd_u32(ip + 4);
 				ip += 8;
@@ -1842,7 +1842,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				if (cn_panic.begin as cptr) != null {
 					return rt_suspend(task, cur_fn, ip - 12, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, cn_panic, .EX_CALL_RESULT_PANIC);
 				}
-			case .CALL_INDIRECT:
+			case .CallIndirect:
 				var ci_dst : u32 = rd_u32(ip);
 				var ci_arg_sz : u32 = rd_u32(ip + 4);
 				ip += 12;
@@ -1910,7 +1910,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 					stack_top = frame + (ci_callee.frame_size as u64);
 					ip = ci_callee.code as u64;
 				}
-			case .RETURN:
+			case .Return:
 				var ret_src : u32 = rd_u32(ip);
 				var ret_sz : u32 = rd_u32(ip + 4);
 				ip += 8;
@@ -1933,7 +1933,7 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				ip = ret_restored.ip as u64;
 				frame = ret_restored.frame as u64;
 				stack_top = ret_restored.stack_top as u64;
-			case .RETURN_BASE:
+			case .ReturnBase:
 				if task.call_depth == initial_depth {
 					var base_ret_sz : u32 = cur_fn.return_size;
 					task.step_action = .EX_DEBUG_CONTINUE;
@@ -1948,102 +1948,102 @@ fn vm_execute(task : *ex_task, entry_fn : *ex_function_bc, resume_frame : cptr, 
 				ip = restored.ip as u64;
 				frame = restored.frame as u64;
 				stack_top = restored.stack_top as u64;
-			case .EQ:
+			case .Eq:
 				var eq_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, eq_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .NE:
+			case .Ne:
 				var ne_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, ne_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .LT:
+			case .Lt:
 				var lt_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, lt_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .LE:
+			case .Le:
 				var le_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, le_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .GT:
+			case .Gt:
 				var gt_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, gt_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .GE:
+			case .Ge:
 				var ge_k : ex_type_kind = (rd_u32(ip) as u8) as ex_type_kind;
 				ip += 4;
 				wr_u32(reg_addr(frame, a), vm_cmp_val(op, ge_k, reg_addr(frame, b), reg_addr(frame, c)));
-			case .JE_I64:
+			case .JeI64:
 				var rel_je64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) == rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_je64 as i64)) as u64; }
-			case .JNE_I64:
+			case .JneI64:
 				var rel_jne64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) != rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jne64 as i64)) as u64; }
-			case .JLT_I64:
+			case .JltI64:
 				var rel_jlt64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) < rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jlt64 as i64)) as u64; }
-			case .JLE_I64:
+			case .JleI64:
 				var rel_jle64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) <= rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jle64 as i64)) as u64; }
-			case .JGT_I64:
+			case .JgtI64:
 				var rel_jgt64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) > rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jgt64 as i64)) as u64; }
-			case .JGE_I64:
+			case .JgeI64:
 				var rel_jge64 : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i64(reg_addr(frame, a)) >= rd_i64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jge64 as i64)) as u64; }
-			case .JLT_F64:
+			case .JltF64:
 				var rel_jltf : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_f64(reg_addr(frame, a)) < rd_f64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jltf as i64)) as u64; }
-			case .JLE_F64:
+			case .JleF64:
 				var rel_jlef : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_f64(reg_addr(frame, a)) <= rd_f64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jlef as i64)) as u64; }
-			case .JGT_F64:
+			case .JgtF64:
 				var rel_jgtf : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_f64(reg_addr(frame, a)) > rd_f64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jgtf as i64)) as u64; }
-			case .JGE_F64:
+			case .JgeF64:
 				var rel_jgef : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_f64(reg_addr(frame, a)) >= rd_f64(reg_addr(frame, b)) { ip = ((ip as i64) + (rel_jgef as i64)) as u64; }
-			case .JGT_I32_S8:
+			case .JgtI32S8:
 				var rel_jgts : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i32(reg_addr(frame, a)) > ((b as i8) as i32) { ip = ((ip as i64) + (rel_jgts as i64)) as u64; }
-			case .JGE_I32_S8:
+			case .JgeI32S8:
 				var rel_jges : i32 = rd_u32(ip) as i32; ip += 4;
 				if rd_i32(reg_addr(frame, a)) >= ((b as i8) as i32) { ip = ((ip as i64) + (rel_jges as i64)) as u64; }
-			case .YIELD:
+			case .Yield:
 				task.suspended_yield_destination = rd_u32(ip);
 				task.suspended_yield_type = rd_u32(ip + 4);
 				task.suspended_yield_size = rd_u32(ip + 8);
 				ip += 12;
 				return rt_suspend(task, cur_fn, ip, frame, stack_top, .EX_DEBUG_PAUSE_YIELD, zero, .EX_CALL_RESULT_SUSPENDED);
-			case .CAST:
+			case .Cast:
 				var cast_kinds : u32 = rd_u32(ip); ip += 4;
 				var src_k : ex_type_kind = (cast_kinds & 0xff) as u8 as ex_type_kind;
 				var dst_k : ex_type_kind = ((cast_kinds >> 8) & 0xff) as u8 as ex_type_kind;
 				vm_cast(reg_addr(frame, a), reg_addr(frame, b), src_k, dst_k);
-			case .SHL_8:
+			case .Shl8:
 				var sh8_n : u64 = rd_u64(reg_addr(frame, c));
 				if sh8_n >= 8 { wr_u8(reg_addr(frame, a), 0); } else { wr_u8(reg_addr(frame, a), rd_u8(reg_addr(frame, b)) << (sh8_n as u8)); }
-			case .SHL_16:
+			case .Shl16:
 				var sh16_n : u64 = rd_u64(reg_addr(frame, c));
 				if sh16_n >= 16 { wr_u16(reg_addr(frame, a), 0); } else { wr_u16(reg_addr(frame, a), rd_u16(reg_addr(frame, b)) << (sh16_n as u16)); }
-			case .SHR_I8:
+			case .ShrI8:
 				var sri8_n : u64 = rd_u64(reg_addr(frame, c));
 				var sri8_v : i8 = rd_u8(reg_addr(frame, b)) as i8;
 				if sri8_n >= 8 { if sri8_v < 0 { wr_u8(reg_addr(frame, a), 0xff); } else { wr_u8(reg_addr(frame, a), 0); } }
 				else { wr_u8(reg_addr(frame, a), (sri8_v >> (sri8_n as u8)) as u8); }
-			case .SHR_U8:
+			case .ShrU8:
 				var sru8_n : u64 = rd_u64(reg_addr(frame, c));
 				if sru8_n >= 8 { wr_u8(reg_addr(frame, a), 0); } else { wr_u8(reg_addr(frame, a), rd_u8(reg_addr(frame, b)) >> (sru8_n as u8)); }
-			case .SHR_I16:
+			case .ShrI16:
 				var sri16_n : u64 = rd_u64(reg_addr(frame, c));
 				var sri16_v : i16 = rd_u16(reg_addr(frame, b)) as i16;
 				if sri16_n >= 16 { if sri16_v < 0 { wr_u16(reg_addr(frame, a), 0xffff); } else { wr_u16(reg_addr(frame, a), 0); } }
 				else { wr_u16(reg_addr(frame, a), (sri16_v >> (sri16_n as u16)) as u16); }
-			case .SHR_U16:
+			case .ShrU16:
 				var sru16_n : u64 = rd_u64(reg_addr(frame, c));
 				if sru16_n >= 16 { wr_u16(reg_addr(frame, a), 0); } else { wr_u16(reg_addr(frame, a), rd_u16(reg_addr(frame, b)) >> (sru16_n as u16)); }
-			case .BREAK:
+			case .Break:
 				return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_BREAKPOINT, zero, .EX_CALL_RESULT_SUSPENDED);
-			case .PANIC:
+			case .Panic:
 				const p_msg = rt_panic_message(task, insn, (frame + (rd_u32(ip) as u64)) as cptr);
 				return rt_suspend(task, cur_fn, ip - 4, frame, stack_top, .EX_DEBUG_PAUSE_ERROR, p_msg, .EX_CALL_RESULT_PANIC);
 			case:

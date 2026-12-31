@@ -11,9 +11,9 @@ import "std:os" as os
 pub def NO_INDEX = 0xffffffff;
 
 pub enum TypeKind : i32 {
-	INVALID,
-	VOID,
-	BOOL,
+	Invalid,
+	Void,
+	Bool,
 	I8,
 	I16,
 	I32,
@@ -22,27 +22,27 @@ pub enum TypeKind : i32 {
 	U16,
 	U32,
 	U64,
-	ISIZE,
+	Isize,
 	F32,
 	F64,
-	CSTR,
-	CPTR,
-	BYTE,
-	ANY,
-	UNTYPED_INT,
-	UNTYPED_FLOAT,
-	META, // the type of a type: resolved_type of enum/struct/fn declarations
-	ENUM,
-	STRUCT,
-	FUNCTION,
-	ARRAY,
-	SLICE,
-	NULLABLE,
-	UNION,
-	TUPLE,
-	POINTER,
-	INTERFACE,
-	IMPORT
+	Cstr,
+	Cptr,
+	Byte,
+	Any,
+	UntypedInt,
+	UntypedFloat,
+	Meta, // the type of a type: resolved_type of enum/struct/fn declarations
+	Enum,
+	Struct,
+	Function,
+	Array,
+	Slice,
+	Nullable,
+	Union,
+	Tuple,
+	Pointer,
+	Interface,
+	Import
 }
 
 pub struct ResolvedType {
@@ -51,15 +51,15 @@ pub struct ResolvedType {
 
 // The type of a node or symbol before it is checked. Fields of type *ResolvedType start as this
 // object, so they are never null; `?*ResolvedType` expresses a type that may be missing.
-var g_unresolved_type = ResolvedType { .INVALID };
+var g_unresolved_type = ResolvedType { .Invalid };
 pub fn unresolved_type() : *ResolvedType { return &g_unresolved_type; }
-pub fn is_resolved(t : *ResolvedType) : bool { return t.kind != .INVALID; }
+pub fn is_resolved(t : *ResolvedType) : bool { return t.kind != .Invalid; }
 pub fn or_unresolved(t : ?*ResolvedType) : *ResolvedType {
 	if const found = t { return found; }
 	return unresolved_type();
 }
 pub fn resolved_or_null(t : *ResolvedType) : ?*ResolvedType {
-	if t.kind == .INVALID { return null; }
+	if t.kind == .Invalid { return null; }
 	return t;
 }
 
@@ -160,15 +160,15 @@ pub struct InterfaceResolvedType {
 }
 
 enum ComptimeKind : i32 {
-	FAILURE,
-	VALUE,
-	TYPE,
-	VOID,
-	UNIT
+	Failure,
+	Value,
+	Type,
+	Void,
+	Unit
 }
 
 pub struct ComptimeValue {
-	kind : ComptimeKind = .FAILURE;
+	kind : ComptimeKind = .Failure;
 	value_type : *ResolvedType = unresolved_type(); // value type, or the represented type when kind == TYPE
 	value : ?*u8 = null; // scalar value bytes if kind == VALUE
 }
@@ -203,58 +203,58 @@ pub struct InstanceSlot {
 }
 
 pub enum EvalStage : u8 {
-	RUNTIME,
-	COMPTIME_VALUE,
-	COMPTIME_ONLY
+	Runtime,
+	ComptimeValue,
+	ComptimeOnly
 }
 
 pub enum ExpressionKind : i32 {
-	INVALID,
-	IDENTIFIER,
-	INT_LITERAL,
-	FLOAT_LITERAL,
-	BOOL_LITERAL,
-	STRING_LITERAL,
-	NULL_LITERAL,
-	TYPE_LITERAL,
-	CALL,
-	PANIC,
-	UNARY,
-	BINARY,
-	CAST,
-	MEMBER,
-	TYPE_MEMBER,
-	BRACKET,
-	SLICE,
-	STRUCT_LITERAL,
-	ARRAY_LITERAL,
-	TUPLE_LITERAL,
-	FUNCTION,
-	CLOSURE,
-	ENUM,
-	STRUCT,
-	INTERFACE,
-	UNDEFINED,
-	ZERO,
-	TYPEOF,
-	SIZEOF,
-	GENERIC_IDENTIFIER,
-	ARRAY_TYPE,
-	SLICE_TYPE,
-	NULLABLE_TYPE,
-	FUNCTION_TYPE,
-	UNION_TYPE,
-	TUPLE_TYPE,
-	RESOLVED_TYPE,
-	CONSTANT,
-	TERNARY,
-	POINTER_TYPE,
-	DEREFERENCE,
-	ADDRESSOF,
-	YIELD,
-	AWAIT,
-	IMPORT,
-	UNPACK_TUPLE
+	Invalid,
+	Identifier,
+	IntLiteral,
+	FloatLiteral,
+	BoolLiteral,
+	StringLiteral,
+	NullLiteral,
+	TypeLiteral,
+	Call,
+	Panic,
+	Unary,
+	Binary,
+	Cast,
+	Member,
+	TypeMember,
+	Bracket,
+	Slice,
+	StructLiteral,
+	ArrayLiteral,
+	TupleLiteral,
+	Function,
+	Closure,
+	Enum,
+	Struct,
+	Interface,
+	Undefined,
+	Zero,
+	Typeof,
+	Sizeof,
+	GenericIdentifier,
+	ArrayType,
+	SliceType,
+	NullableType,
+	FunctionType,
+	UnionType,
+	TupleType,
+	ResolvedType,
+	Constant,
+	Ternary,
+	PointerType,
+	Dereference,
+	Addressof,
+	Yield,
+	Await,
+	Import,
+	UnpackTuple
 }
 
 pub struct Expression {
@@ -267,12 +267,12 @@ pub struct Expression {
 }
 
 pub fn expr_comptime_value(expr : *const Expression) : ComptimeValue {
-	const cv = expr.comptime_value else return ComptimeValue { .FAILURE, unresolved_type(), null };
+	const cv = expr.comptime_value else return ComptimeValue { .Failure, unresolved_type(), null };
 	return cv.*;
 }
 
 pub fn set_expr_comptime_value(arena : *ex_arena, expr : *Expression, value : ComptimeValue) : void {
-	if value.kind == .FAILURE {
+	if value.kind == .Failure {
 		expr.comptime_value = null;
 		return;
 	}
@@ -286,14 +286,14 @@ pub fn set_expr_comptime_value(arena : *ex_arena, expr : *Expression, value : Co
 }
 
 enum StorageKind : u8 {
-	LOCAL,
-	GLOBAL
+	Local,
+	Global
 }
 
 pub struct StorageSlot {
 	offset : u32 = 0;
 	value_type : *ResolvedType = unresolved_type();
-	storage : StorageKind = .LOCAL;
+	storage : StorageKind = .Local;
 }
 
 pub struct StructFieldDecl {
@@ -506,22 +506,22 @@ pub struct MemberExpression {
 }
 
 pub enum TypeMemberKind : i32 {
-	NAME,
-	KIND,
-	RET,
-	PARAMS,
-	FIELDS,
-	VALUES,
-	TYPES,
-	MIN,
-	MAX,
-	CHILD,
-	LENGTH,
-	ATTRIBUTE,
-	TARGETS,
-	FUNCTIONS,
-	VARIABLES,
-	FRAME
+	Name,
+	Kind,
+	Ret,
+	Params,
+	Fields,
+	Values,
+	Types,
+	Min,
+	Max,
+	Child,
+	Length,
+	Attribute,
+	Targets,
+	Functions,
+	Variables,
+	Frame
 }
 
 pub struct TypeMemberExpression {
@@ -694,21 +694,21 @@ pub struct TernaryExpression {
 }
 
 pub enum StatementKind : i32 {
-	INVALID,
-	BLOCK,
-	EXPRESSION,
-	RETURN,
-	VAR_DECL,
-	ASSIGN,
-	IF,
-	MATCH,
-	WHILE,
-	FOR,
-	BREAK,
-	CONTINUE,
-	DEFER,
-	YIELD,
-	LABEL
+	Invalid,
+	Block,
+	Expression,
+	Return,
+	VarDecl,
+	Assign,
+	If,
+	Match,
+	While,
+	For,
+	Break,
+	Continue,
+	Defer,
+	Yield,
+	Label
 }
 
 pub struct Statement {
@@ -835,22 +835,22 @@ pub struct LabelStatement {
 }
 
 enum CheckState : i32 {
-	UNCHECKED,
-	CHECKING, // re-entry here means a definition cycle
-	FAILED,
-	CHECKED
+	Unchecked,
+	Checking, // re-entry here means a definition cycle
+	Failed,
+	Checked
 }
 
 pub enum SymbolKind : i32 {
-	VARIABLE,
-	CONST,
-	COMPTIME,
-	IMPORT
+	Variable,
+	Const,
+	Comptime,
+	Import
 }
 
 pub struct Symbol {
 	kind : SymbolKind;
-	check_state : CheckState = .UNCHECKED;
+	check_state : CheckState = .Unchecked;
 	name : []const u8;
 	token : Token;
 	type_expr : ?*Expression = null;
@@ -874,9 +874,9 @@ pub struct Import {
 }
 
 enum ImportState : i32 {
-	PENDING,
-	RESOLVING,
-	DONE
+	Pending,
+	Resolving,
+	Done
 }
 
 pub struct SymbolSlot {
@@ -912,9 +912,9 @@ pub struct Unit {
 }
 
 pub enum TargetOS : i32 {
-	WINDOWS,
-	LINUX,
-	WASM
+	Windows,
+	Linux,
+	Wasm
 }
 
 pub struct Module {
@@ -947,23 +947,23 @@ pub fn module_src_loc(module : *Module, loc : u32) : ?*SourceLocEntry {
 
 pub fn operator_symbol_name(op : TokenType) : []const u8 {
 	match op {
-		case .PLUS: return "+";
-		case .MINUS: return "-";
-		case .STAR: return "*";
-		case .SLASH: return "/";
-		case .PERCENT: return "%";
-		case .EQUAL_EQUAL: return "==";
-		case .BANG_EQUAL: return "!=";
-		case .LT: return "<";
-		case .LT_EQUAL: return "<=";
-		case .GT: return ">";
-		case .GT_EQUAL: return ">=";
-		case .AMPERSAND: return "&";
-		case .PIPE: return "|";
-		case .CARET: return "^";
-		case .TILDE: return "~";
-		case .SHIFT_LEFT: return "<<";
-		case .SHIFT_RIGHT: return ">>";
+		case .Plus: return "+";
+		case .Minus: return "-";
+		case .Star: return "*";
+		case .Slash: return "/";
+		case .Percent: return "%";
+		case .EqualEqual: return "==";
+		case .BangEqual: return "!=";
+		case .Lt: return "<";
+		case .LtEqual: return "<=";
+		case .Gt: return ">";
+		case .GtEqual: return ">=";
+		case .Ampersand: return "&";
+		case .Pipe: return "|";
+		case .Caret: return "^";
+		case .Tilde: return "~";
+		case .ShiftLeft: return "<<";
+		case .ShiftRight: return ">>";
 		case: return "";
 	}
 }

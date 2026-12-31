@@ -115,7 +115,7 @@ fn fmt_gap(f : *EvoxFormatter, src : []const u8, beg : i64, end_pos : i64) : voi
 		}
 		p += 1;
 	}
-	if newline_count > 0 and not (f.previous == .RIGHT_BRACE and f.parens > 0) {
+	if newline_count > 0 and not (f.previous == .RightBrace and f.parens > 0) {
 		if not f.line_start { fmt_newline(f); }
 		var i : i32 = 1;
 		while i < newline_count {
@@ -134,22 +134,22 @@ fn fmt_token(f : *EvoxFormatter, t : Token, src : []const u8, beg : i64, end_pos
 		}
 		f.after_function = false;
 	}
-	if t.type == .FN and f.indent == 0 {
+	if t.type == .Fn and f.indent == 0 {
 		if f.out.len >= 1 and fmt_last(&f.out) == '\n' and (f.out.len < 2 or fmt_at(&f.out, f.out.len - 2) != '\n') {
 			_ = fmt_putc(&f.out, '\n');
 		}
 		f.function_pending = true;
 	}
-	if f.previous == .RIGHT_BRACE and t.type != .ELSE and t.type != .SEMICOLON and t.type != .COMMA and t.type != .RIGHT_BRACE and not f.line_start {
+	if f.previous == .RightBrace and t.type != .Else and t.type != .Semicolon and t.type != .Comma and t.type != .RightBrace and not f.line_start {
 		fmt_newline(f);
 	}
-	var word : bool = t.type == .IDENTIFIER or t.type == .NUMBER or t.type == .STRING or t.type == .RUNE or t.type >= TokenType.EXTERN;
-	if t.type == .FN {
+	var word : bool = t.type == .Identifier or t.type == .Number or t.type == .String or t.type == .Rune or t.type >= TokenType.Extern;
+	if t.type == .Fn {
 		f.in_fn_signature = true;
 		f.function_pending = true;
 	}
 	match t.type {
-		case .LEFT_BRACE:
+		case .LeftBrace:
 			if f.function_pending {
 				f.function_body = true;
 				f.function_pending = false;
@@ -172,7 +172,7 @@ fn fmt_token(f : *EvoxFormatter, t : Token, src : []const u8, beg : i64, end_pos
 					f.space = true;
 				}
 			}
-		case .RIGHT_BRACE:
+		case .RightBrace:
 			if f.brackets > 0 and f.parens == 0 {
 				fmt_start(f, false);
 				_ = fmt_putc(&f.out, '}');
@@ -190,103 +190,103 @@ fn fmt_token(f : *EvoxFormatter, t : Token, src : []const u8, beg : i64, end_pos
 				_ = fmt_putc(&f.out, '}');
 			}
 			f.space = true;
-		case .SEMICOLON:
+		case .Semicolon:
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, ';');
 			fmt_newline(f);
-		case .COMMA:
+		case .Comma:
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, ',');
 			f.space = true;
-		case .LEFT_PAREN:
-			var kw_paren : bool = f.previous == .IF or f.previous == .WHILE or f.previous == .FOR or f.previous == .MATCH or f.previous == .SIZEOF or f.previous == .ALIGNOF or f.previous == .TYPEOF;
+		case .LeftParen:
+			var kw_paren : bool = f.previous == .If or f.previous == .While or f.previous == .For or f.previous == .Match or f.previous == .Sizeof or f.previous == .Alignof or f.previous == .Typeof;
 			fmt_start(f, kw_paren);
 			_ = fmt_putc(&f.out, src[beg]);
 			f.parens += 1;
-		case .LEFT_BRACKET:
-			var br_space : bool = f.previous == .EQUAL or f.previous == .COLON or f.previous == .COMMA or f.previous == .LEFT_BRACKET;
+		case .LeftBracket:
+			var br_space : bool = f.previous == .Equal or f.previous == .Colon or f.previous == .Comma or f.previous == .LeftBracket;
 			fmt_start(f, br_space);
 			_ = fmt_putc(&f.out, src[beg]);
 			f.brackets += 1;
-		case .RIGHT_PAREN:
+		case .RightParen:
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, src[beg]);
 			if f.parens > 0 { f.parens -= 1; }
 			f.in_fn_signature = false;
 			f.space = true;
-		case .RIGHT_BRACKET:
+		case .RightBracket:
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, src[beg]);
 			if f.brackets > 0 { f.brackets -= 1; }
 			f.space = true;
-		case .DOT:
-			var leading_member : bool = f.previous == .CASE or f.previous == .EQUAL_EQUAL or f.previous == .BANG_EQUAL or f.previous == .GT or f.previous == .LT or f.previous == .GT_EQUAL or f.previous == .LT_EQUAL;
+		case .Dot:
+			var leading_member : bool = f.previous == .Case or f.previous == .EqualEqual or f.previous == .BangEqual or f.previous == .Gt or f.previous == .Lt or f.previous == .GtEqual or f.previous == .LtEqual;
 			fmt_start(f, leading_member);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
-		case .DOUBLE_COLON:
+		case .DoubleColon:
 			fmt_start(f, false);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
-		case .COLON:
+		case .Colon:
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, ':');
 			f.space = f.brackets == 0;
-		case .EQUAL, .ARROW:
+		case .Equal, .Arrow:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .PLUS_EQUAL:
+		case .PlusEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .MINUS_EQUAL:
+		case .MinusEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .STAR_EQUAL:
+		case .StarEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .SLASH_EQUAL:
+		case .SlashEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .AMPERSAND_EQUAL:
+		case .AmpersandEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .PIPE_EQUAL:
+		case .PipeEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .CARET_EQUAL:
+		case .CaretEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .SHIFT_LEFT_EQUAL:
+		case .ShiftLeftEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .SHIFT_RIGHT_EQUAL:
+		case .ShiftRightEqual:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
-		case .TILDE:
-			var tight : bool = f.previous == .LEFT_PAREN or f.previous == .LEFT_BRACKET;
+		case .Tilde:
+			var tight : bool = f.previous == .LeftParen or f.previous == .LeftBracket;
 			fmt_start(f, not tight);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = false;
-		case .PLUS:
-			var unary_p : bool = f.previous == .LEFT_PAREN or f.previous == .LEFT_BRACKET or f.previous == .COMMA or f.previous == .EQUAL or f.previous == .COLON or f.previous == .PLUS or f.previous == .MINUS or f.previous == .STAR or f.previous == .SLASH;
-			fmt_start(f, (not unary_p) or f.previous == .COMMA);
+		case .Plus:
+			var unary_p : bool = f.previous == .LeftParen or f.previous == .LeftBracket or f.previous == .Comma or f.previous == .Equal or f.previous == .Colon or f.previous == .Plus or f.previous == .Minus or f.previous == .Star or f.previous == .Slash;
+			fmt_start(f, (not unary_p) or f.previous == .Comma);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = not unary_p;
-		case .MINUS:
-			var unary_m : bool = f.previous == .LEFT_PAREN or f.previous == .LEFT_BRACKET or f.previous == .COMMA or f.previous == .EQUAL or f.previous == .COLON or f.previous == .PLUS or f.previous == .MINUS or f.previous == .STAR or f.previous == .SLASH;
-			fmt_start(f, (not unary_m) or f.previous == .COMMA);
+		case .Minus:
+			var unary_m : bool = f.previous == .LeftParen or f.previous == .LeftBracket or f.previous == .Comma or f.previous == .Equal or f.previous == .Colon or f.previous == .Plus or f.previous == .Minus or f.previous == .Star or f.previous == .Slash;
+			fmt_start(f, (not unary_m) or f.previous == .Comma);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = not unary_m;
 		case:
-			fmt_start(f, word or f.previous != .DOT);
+			fmt_start(f, word or f.previous != .Dot);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;
 	}
@@ -333,16 +333,16 @@ pub fn format_source(src : []const u8, out_buf : []byte) : i64 {
 	f.after_function = false;
 	f.line_start = true;
 	f.space = false;
-	f.previous = .END_OF_FILE;
+	f.previous = .EndOfFile;
 
 	var src_base : u64 = (src as []byte) as cptr as u64;
 	var cursor : i64 = 0;
 	while true {
 		var t : Token = next(&tok);
-		if t.type == .END_OF_FILE { break; }
+		if t.type == .EndOfFile { break; }
 		var tok_beg : i64 = (((t.value as []byte) as cptr as u64) - src_base) as i64;
 		var tok_end : i64 = tok_beg + (t.value.length as i64);
-		if t.type == .STRING or t.type == .RUNE {
+		if t.type == .String or t.type == .Rune {
 			tok_beg -= 1;
 			tok_end += 1;
 		}

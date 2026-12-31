@@ -86,30 +86,30 @@ pub fn struct_field_type_at(st : *StructResolvedType, index : i32) : ?*ResolvedT
 
 pub fn to_ex_type_kind(kind : TypeKind) : ex_type_kind {
 	match kind {
-		case .VOID: return .EX_TYPE_VOID;
-		case .BOOL: return .EX_TYPE_BOOL;
+		case .Void: return .EX_TYPE_VOID;
+		case .Bool: return .EX_TYPE_BOOL;
 		case .I8: return .EX_TYPE_I8;
 		case .I16: return .EX_TYPE_I16;
 		case .I32: return .EX_TYPE_I32;
-		case .I64, .ISIZE: return .EX_TYPE_I64;
-		case .U8, .BYTE: return .EX_TYPE_U8;
+		case .I64, .Isize: return .EX_TYPE_I64;
+		case .U8, .Byte: return .EX_TYPE_U8;
 		case .U16: return .EX_TYPE_U16;
 		case .U32: return .EX_TYPE_U32;
 		case .U64: return .EX_TYPE_U64;
 		case .F32: return .EX_TYPE_F32;
 		case .F64: return .EX_TYPE_F64;
-		case .CSTR, .CPTR, .POINTER: return .EX_TYPE_CPTR;
-		case .ANY: return .EX_TYPE_ANY;
-		case .UNTYPED_INT: return .EX_TYPE_UNTYPED_INT;
-		case .UNTYPED_FLOAT: return .EX_TYPE_UNTYPED_FLOAT;
-		case .ENUM: return .EX_TYPE_ENUM;
-		case .STRUCT: return .EX_TYPE_STRUCT;
-		case .FUNCTION: return .EX_TYPE_FUNCTION;
-		case .ARRAY: return .EX_TYPE_ARRAY;
-		case .SLICE: return .EX_TYPE_SLICE;
-		case .NULLABLE: return .EX_TYPE_NULLABLE;
-		case .UNION: return .EX_TYPE_TAGGED_UNION;
-		case .TUPLE: return .EX_TYPE_TUPLE;
+		case .Cstr, .Cptr, .Pointer: return .EX_TYPE_CPTR;
+		case .Any: return .EX_TYPE_ANY;
+		case .UntypedInt: return .EX_TYPE_UNTYPED_INT;
+		case .UntypedFloat: return .EX_TYPE_UNTYPED_FLOAT;
+		case .Enum: return .EX_TYPE_ENUM;
+		case .Struct: return .EX_TYPE_STRUCT;
+		case .Function: return .EX_TYPE_FUNCTION;
+		case .Array: return .EX_TYPE_ARRAY;
+		case .Slice: return .EX_TYPE_SLICE;
+		case .Nullable: return .EX_TYPE_NULLABLE;
+		case .Union: return .EX_TYPE_TAGGED_UNION;
+		case .Tuple: return .EX_TYPE_TUPLE;
 		case: return .EX_TYPE_INVALID;
 	}
 }
@@ -332,8 +332,8 @@ pub fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
 	});
 
 	match t.kind {
-		case .STRUCT: intern_struct(b, cast(t, StructResolvedType), self_index);
-		case .UNION:
+		case .Struct: intern_struct(b, cast(t, StructResolvedType), self_index);
+		case .Union:
 			const un = cast(t, UnionResolvedType);
 			const first_member = b.member_indices.size;
 			for i in 0..un.members.size { _ = b.member_indices.push(EX_TYPE_INDEX_NONE_VALUE); }
@@ -343,7 +343,7 @@ pub fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
 				const slot = b.member_indices.at(first_member + i);
 				slot.* = member;
 			}
-		case .ENUM:
+		case .Enum:
 			const en = cast(t, EnumResolvedType);
 			entry.enum_backing_kind = is_resolved(en.backing_type) ? to_ex_type_kind(en.backing_type.kind) : .EX_TYPE_I32;
 			var owner_path = "";
@@ -357,15 +357,15 @@ pub fn intern_type(b : *TypeInfoBuilder, t : *ResolvedType) : u32 {
 				_ = b.enum_values.push(ex_type_enum_value_info { view_of(copy_to_arena(b.str_arena, member.name.value)), enum_member_value(en, i) });
 			}
 			entry.value_count = (b.enum_values.size - first_value) as u32;
-		case .ARRAY:
+		case .Array:
 			const array = cast(t, ArrayResolvedType);
 			set_element(b, self_index, array.element_type, false);
 			entry.array_length = (array.size >= 0 and array.size < 0xffffffff as i64) ? array.size as u32 : 0;
-		case .SLICE:
+		case .Slice:
 			const slice = cast(t, SliceResolvedType);
 			set_element(b, self_index, slice.element_type, slice.is_const);
-		case .NULLABLE: set_element(b, self_index, cast(t, NullableResolvedType).inner, false);
-		case .POINTER:
+		case .Nullable: set_element(b, self_index, cast(t, NullableResolvedType).inner, false);
+		case .Pointer:
 			const pointer = cast(t, PointerResolvedType);
 			set_element(b, self_index, pointer.inner, pointer.is_const);
 		case: {}

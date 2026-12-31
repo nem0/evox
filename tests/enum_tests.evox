@@ -31,13 +31,13 @@ fn main() : i64 {
 pub fn enum_tests() : void {
 	compiles("EnumAllowsDuplicateDiscriminants", "
 enum Keycode {
-	KANA = 21,
-	HANGEUL = 21,
-	HANGUL = 21
+	Kana = 21,
+	Hangeul = 21,
+	Hangul = 21
 }
 
 fn main() : i32 {
-	return Keycode.HANGUL as i32;
+	return Keycode.Hangul as i32;
 }
 	");
 

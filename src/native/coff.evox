@@ -15,15 +15,15 @@ pub def OBJ_REL_SECREL = 11;
 
 // In the order they are written. The debug sections are last, and only present with debug info.
 pub enum SectionId : u32 {
-	TEXT,
-	RDATA,
-	DATA,
-	BSS,
-	PDATA,
-	XDATA,
-	CRT,
-	DEBUG_SYMBOLS,
-	DEBUG_TYPES
+	Text,
+	Rdata,
+	Data,
+	Bss,
+	Pdata,
+	Xdata,
+	Crt,
+	DebugSymbols,
+	DebugTypes
 }
 
 def OBJ_SECTION_COUNT = 9;
@@ -63,27 +63,27 @@ pub struct ObjFile {
 
 fn obj_section_name(id : SectionId) : []const u8 {
 	match id {
-		case .TEXT: return ".text";
-		case .RDATA: return ".rdata";
-		case .DATA: return ".data";
-		case .BSS: return ".bss";
-		case .PDATA: return ".pdata";
-		case .XDATA: return ".xdata";
-		case .CRT: return ".CRT$XCU";
-		case .DEBUG_SYMBOLS: return ".debug$S";
-		case .DEBUG_TYPES: return ".debug$T";
+		case .Text: return ".text";
+		case .Rdata: return ".rdata";
+		case .Data: return ".data";
+		case .Bss: return ".bss";
+		case .Pdata: return ".pdata";
+		case .Xdata: return ".xdata";
+		case .Crt: return ".CRT$XCU";
+		case .DebugSymbols: return ".debug$S";
+		case .DebugTypes: return ".debug$T";
 	}
 }
 
 fn obj_section_flags(id : SectionId) : u32 {
 	match id {
-		case .TEXT: return 0x60500020;
-		case .RDATA: return 0x40500040;
-		case .DATA: return 0xC0500040;
-		case .BSS: return 0xC0500080;
-		case .PDATA, .XDATA: return 0x40300040;
-		case .CRT: return 0x40400040;
-		case .DEBUG_SYMBOLS, .DEBUG_TYPES: return 0x42100040;
+		case .Text: return 0x60500020;
+		case .Rdata: return 0x40500040;
+		case .Data: return 0xC0500040;
+		case .Bss: return 0xC0500080;
+		case .Pdata, .Xdata: return 0x40300040;
+		case .Crt: return 0x40400040;
+		case .DebugSymbols, .DebugTypes: return 0x42100040;
 	}
 }
 
@@ -97,7 +97,7 @@ pub fn obj_section_symbol(id : SectionId) : u32 { return id as u32; }
 pub fn obj_section_number(id : SectionId) : u32 { return (id as u32) + 1; }
 
 pub fn obj_init(obj : *ObjFile, arena : *ex_arena, debug : bool) : void {
-	const base_count = debug ? OBJ_SECTION_COUNT : SectionId.DEBUG_SYMBOLS as i32;
+	const base_count = debug ? OBJ_SECTION_COUNT : SectionId.DebugSymbols as i32;
 	obj.arena = arena;
 	obj.bss_size = 0;
 	obj.sections.init_cap(arena, base_count + 16);
@@ -218,7 +218,7 @@ pub fn obj_write(obj : *ObjFile, write_fn : cptr, userdata : cptr) : bool {
 		obj_short_name(&out, s.name);
 		jb_u32(&out, 0);
 		jb_u32(&out, 0);
-		jb_u32(&out, i == SectionId.BSS as i32 ? obj.bss_size : obj_sec_size(s));
+		jb_u32(&out, i == SectionId.Bss as i32 ? obj.bss_size : obj_sec_size(s));
 		jb_u32(&out, data_offsets[i]);
 		jb_u32(&out, reloc_offsets[i]);
 		jb_u32(&out, 0);

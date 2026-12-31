@@ -122,9 +122,9 @@ fn hp_hash_ssa_type_depth(mod : *ssa.Module, type_id : u32, depth : i32) : u64 {
 	h = hp_hash_u32(h, t.alignment);
 	h = hp_hash_u32(h, t.element_count);
 	h = hp_hash_u32(h, t.field_count);
-	if t.kind == .SLICE or t.element_count > 0 {
+	if t.kind == .Slice or t.element_count > 0 {
 		h = hp_hash_u64(h, hp_hash_ssa_type_depth(mod, t.element_type, depth + 1));
-	} else if t.kind == .AGGREGATE {
+	} else if t.kind == .Aggregate {
 		for i in 0..(t.field_count as i32) {
 			const fld = mod.fields.at((t.field_start as i32) + i);
 			h = hp_hash_u32(h, fld.offset);
@@ -273,17 +273,17 @@ fn hp_hash_fn_body(mod : *ssa.Module, f : *ssa.Function, fn_keys : *Vec([]const 
 			h = hp_hash_u32(h, f.extra_vals.get((inst.extra_start as i32) + e));
 		}
 		match inst.op {
-			case .CALL_DIRECT, .CONST_FUNC:
+			case .CallDirect, .ConstFunc:
 				if inst.aux_u32 < fn_keys.size as u32 {
 					h = hp_hash_bytes(h, fn_keys.get(inst.aux_u32 as i32));
 				} else {
 					h = hp_hash_u32(h, inst.aux_u32);
 				}
-			case .CONST_STRING:
+			case .ConstString:
 				if inst.aux_u32 < mod.strings.size as u32 {
 					h = hp_hash_bytes(h, string_from_view(mod.strings.at(inst.aux_u32 as i32).*));
 				}
-			case .GLOBAL_PTR:
+			case .GlobalPtr:
 				const gi = hp_find_global_by_offset(mod, inst.aux_u32);
 				if gi >= 0 {
 					const g = mod.global_debug.at(gi);
@@ -293,14 +293,14 @@ fn hp_hash_fn_body(mod : *ssa.Module, f : *ssa.Function, fn_keys : *Vec([]const 
 				} else {
 					h = hp_hash_u32(h, inst.aux_u32);
 				}
-			case .ALLOCA:
+			case .Alloca:
 				h = hp_hash_u64(h, hp_hash_ssa_type_depth(mod, inst.aux_u32, 0));
-			case .CONST_BYTES:
+			case .ConstBytes:
 				const sz = ssa.get_type(mod, inst.value_type).byte_size;
 				if inst.aux_u32 + sz <= mod.const_data.size as u32 {
 					for b in 0..sz { h = hp_hash_u8(h, mod.const_data.at((inst.aux_u32 + b) as i32).*); }
 				}
-			case .CONST_PTR:
+			case .ConstPtr:
 				// Hash constant data bytes at aux_u32 (not the raw offset, which can shift across builds).
 				if inst.aux_u32 < mod.const_data.size as u32 {
 					const max_len = mod.const_data.size as u32 - inst.aux_u32;

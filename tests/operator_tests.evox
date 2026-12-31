@@ -101,51 +101,51 @@ fn t_FusedMsubEmitted() : void {
 	load("
 fn probe(x : f64) : f64 { return x * 2.0 - 1.5; }
 	", true);
-	check(uses_op(Op.MSUB_F64), "MSUB_F64 not emitted");
+	check(uses_op(Op.MsubF64), "MSUB_F64 not emitted");
 	load("
 fn probe(x : f32) : f32 { return x * 2.0 - 1.5; }
 	", true);
-	check(uses_op(Op.MSUB_F32), "MSUB_F32 not emitted");
+	check(uses_op(Op.MsubF32), "MSUB_F32 not emitted");
 }
 
 fn t_FusedNmaddEmitted() : void {
 	load("
 fn probe(x : f64) : f64 { return 1.5 - x * 2.0; }
 	", true);
-	check(uses_op(Op.NMADD_F64), "NMADD_F64 not emitted");
+	check(uses_op(Op.NmaddF64), "NMADD_F64 not emitted");
 	load("
 fn probe(x : f64) : f64 { return -(x * 2.0) + 1.5; }
 	", true);
-	check(uses_op(Op.NMADD_F64), "NMADD_F64 not emitted");
+	check(uses_op(Op.NmaddF64), "NMADD_F64 not emitted");
 	load("
 fn probe(x : f32) : f32 { return 1.5 - x * 2.0; }
 	", true);
-	check(uses_op(Op.NMADD_F32), "NMADD_F32 not emitted");
+	check(uses_op(Op.NmaddF32), "NMADD_F32 not emitted");
 }
 
 fn t_FusedNmsubEmitted() : void {
 	load("
 fn probe(x : f64) : f64 { return -(x * 2.0) - 1.5; }
 	", true);
-	check(uses_op(Op.NMSUB_F64), "NMSUB_F64 not emitted");
+	check(uses_op(Op.NmsubF64), "NMSUB_F64 not emitted");
 	load("
 fn probe(x : f32) : f32 { return -(x * 2.0) - 1.5; }
 	", true);
-	check(uses_op(Op.NMSUB_F32), "NMSUB_F32 not emitted");
+	check(uses_op(Op.NmsubF32), "NMSUB_F32 not emitted");
 }
 
 fn t_FusedNegatedSubtractCollapsesToMadd() : void {
 	load("
 fn probe(x : f64) : f64 { return 1.5 - -(x * 2.0); }
 	", true);
-	check(uses_op(Op.MADD_F64), "MADD_F64 not emitted");
+	check(uses_op(Op.MaddF64), "MADD_F64 not emitted");
 }
 
 fn t_FusedMandelShapeEmitted() : void {
 	load("
 fn probe(x : f64, y : f64) : f64 { return x * x - y * (-y); }
 	", true);
-	check(uses_op(Op.MADD_F64), "MADD_F64 not emitted");
+	check(uses_op(Op.MaddF64), "MADD_F64 not emitted");
 }
 
 fn t_NegationPushThroughAddSubRuntime() : void {

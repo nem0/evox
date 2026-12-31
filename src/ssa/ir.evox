@@ -30,8 +30,8 @@ pub def TYPE_PTR = 12;
 pub def TYPE_FIRST_COMPOUND = 13;
 
 pub enum TypeKind : u8 {
-	VOID,
-	BOOL,
+	Void,
+	Bool,
 	I8,
 	I16,
 	I32,
@@ -42,9 +42,9 @@ pub enum TypeKind : u8 {
 	U64,
 	F32,
 	F64,
-	PTR,
-	SLICE,
-	AGGREGATE
+	Ptr,
+	Slice,
+	Aggregate
 }
 
 pub extern struct FieldLayout {
@@ -69,119 +69,119 @@ pub fn type_is_int(k : TypeKind) : bool { return type_kind_in(k, .I8, .U64); }
 pub fn type_is_signed_int(k : TypeKind) : bool { return type_kind_in(k, .I8, .I64); }
 pub fn type_is_unsigned_int(k : TypeKind) : bool { return type_kind_in(k, .U8, .U64); }
 pub fn type_is_float(k : TypeKind) : bool { return k == .F32 or k == .F64; }
-pub fn type_is_scalar(k : TypeKind) : bool { return type_kind_in(k, .BOOL, .PTR); }
+pub fn type_is_scalar(k : TypeKind) : bool { return type_kind_in(k, .Bool, .Ptr); }
 
 pub enum Opcode : u8 {
-	NOP,
-	PARAM,
-	CONST_INT,
-	CONST_FLOAT,
-	CONST_BOOL,
-	CONST_ZERO,
-	CONST_BYTES,
-	CONST_STRING,
-	CONST_FUNC,
-	ALLOCA,
-	GLOBAL_PTR,
-	CONST_PTR,
-	PTR_OFFSET,
-	INDEX_PTR,
-	LOAD,
-	STORE,
-	MEMCPY,
-	MEMZERO,
-	EXTRACT,
-	INSERT,
-	ADD,
-	SUB,
-	MUL,
-	DIV,
-	MOD,
-	NEG,
-	SQRT,
-	NOT,
-	BIT_AND,
-	BIT_OR,
-	BIT_XOR,
-	BIT_NOT,
-	SHL,
-	SHR,
-	EQ,
-	NE,
-	LT,
-	LE,
-	GT,
-	GE,
-	CAST,
-	SELECT,
-	BOUNDS_CHECK,
-	SLICE_MAKE,
-	SLICE_SUB,
-	SLICE_PTR,
-	SLICE_LEN,
-	SLICE_EQ,
-	CALL_DIRECT,
-	CALL_INDIRECT,
-	YIELD,
-	PANIC,
-	IF,
-	LOOP,
-	BLOCK,
-	REGION_RESULT,
-	YIELD_BLOCK,
-	BREAK,
-	CONTINUE,
-	RETURN,
-	UNREACHABLE
+	Nop,
+	Param,
+	ConstInt,
+	ConstFloat,
+	ConstBool,
+	ConstZero,
+	ConstBytes,
+	ConstString,
+	ConstFunc,
+	Alloca,
+	GlobalPtr,
+	ConstPtr,
+	PtrOffset,
+	IndexPtr,
+	Load,
+	Store,
+	Memcpy,
+	Memzero,
+	Extract,
+	Insert,
+	Add,
+	Sub,
+	Mul,
+	Div,
+	Mod,
+	Neg,
+	Sqrt,
+	Not,
+	BitAnd,
+	BitOr,
+	BitXor,
+	BitNot,
+	Shl,
+	Shr,
+	Eq,
+	Ne,
+	Lt,
+	Le,
+	Gt,
+	Ge,
+	Cast,
+	Select,
+	BoundsCheck,
+	SliceMake,
+	SliceSub,
+	SlicePtr,
+	SliceLen,
+	SliceEq,
+	CallDirect,
+	CallIndirect,
+	Yield,
+	Panic,
+	If,
+	Loop,
+	Block,
+	RegionResult,
+	YieldBlock,
+	Break,
+	Continue,
+	Return,
+	Unreachable
 }
 
-pub fn op_is_terminator(op : Opcode) : bool { return op >= Opcode.YIELD_BLOCK and op <= Opcode.UNREACHABLE; }
-pub fn op_is_region(op : Opcode) : bool { return op == .IF or op == .LOOP or op == .BLOCK; }
+pub fn op_is_terminator(op : Opcode) : bool { return op >= Opcode.YieldBlock and op <= Opcode.Unreachable; }
+pub fn op_is_region(op : Opcode) : bool { return op == .If or op == .Loop or op == .Block; }
 def EXTRA_VALS_MASK : u64 =
-	((1 as u64) << (Opcode.CALL_DIRECT as u64)) |
-	((1 as u64) << (Opcode.CALL_INDIRECT as u64)) |
-	((1 as u64) << (Opcode.YIELD_BLOCK as u64)) |
-	((1 as u64) << (Opcode.BREAK as u64)) |
-	((1 as u64) << (Opcode.CONTINUE as u64)) |
-	((1 as u64) << (Opcode.LOOP as u64));
+	((1 as u64) << (Opcode.CallDirect as u64)) |
+	((1 as u64) << (Opcode.CallIndirect as u64)) |
+	((1 as u64) << (Opcode.YieldBlock as u64)) |
+	((1 as u64) << (Opcode.Break as u64)) |
+	((1 as u64) << (Opcode.Continue as u64)) |
+	((1 as u64) << (Opcode.Loop as u64));
 
 def PURE_MASK : u64 =
-	((1 as u64) << (Opcode.CONST_INT as u64)) |
-	((1 as u64) << (Opcode.CONST_FLOAT as u64)) |
-	((1 as u64) << (Opcode.CONST_BOOL as u64)) |
-	((1 as u64) << (Opcode.CONST_ZERO as u64)) |
-	((1 as u64) << (Opcode.CONST_BYTES as u64)) |
-	((1 as u64) << (Opcode.CONST_STRING as u64)) |
-	((1 as u64) << (Opcode.CONST_FUNC as u64)) |
-	((1 as u64) << (Opcode.GLOBAL_PTR as u64)) |
-	((1 as u64) << (Opcode.CONST_PTR as u64)) |
-	((1 as u64) << (Opcode.PTR_OFFSET as u64)) |
-	((1 as u64) << (Opcode.INDEX_PTR as u64)) |
-	((1 as u64) << (Opcode.EXTRACT as u64)) |
-	((1 as u64) << (Opcode.INSERT as u64)) |
-	((1 as u64) << (Opcode.ADD as u64)) |
-	((1 as u64) << (Opcode.SUB as u64)) |
-	((1 as u64) << (Opcode.MUL as u64)) |
-	((1 as u64) << (Opcode.NEG as u64)) |
-	((1 as u64) << (Opcode.SQRT as u64)) |
-	((1 as u64) << (Opcode.NOT as u64)) |
-	((1 as u64) << (Opcode.BIT_AND as u64)) |
-	((1 as u64) << (Opcode.BIT_OR as u64)) |
-	((1 as u64) << (Opcode.BIT_XOR as u64)) |
-	((1 as u64) << (Opcode.BIT_NOT as u64)) |
-	((1 as u64) << (Opcode.SHL as u64)) |
-	((1 as u64) << (Opcode.SHR as u64)) |
-	((1 as u64) << (Opcode.EQ as u64)) |
-	((1 as u64) << (Opcode.NE as u64)) |
-	((1 as u64) << (Opcode.LT as u64)) |
-	((1 as u64) << (Opcode.LE as u64)) |
-	((1 as u64) << (Opcode.GT as u64)) |
-	((1 as u64) << (Opcode.GE as u64)) |
-	((1 as u64) << (Opcode.CAST as u64)) |
-	((1 as u64) << (Opcode.SELECT as u64)) |
-	((1 as u64) << (Opcode.SLICE_MAKE as u64)) |
-	((1 as u64) << (Opcode.SLICE_LEN as u64)) |
-	((1 as u64) << (Opcode.SLICE_EQ as u64));
+	((1 as u64) << (Opcode.ConstInt as u64)) |
+	((1 as u64) << (Opcode.ConstFloat as u64)) |
+	((1 as u64) << (Opcode.ConstBool as u64)) |
+	((1 as u64) << (Opcode.ConstZero as u64)) |
+	((1 as u64) << (Opcode.ConstBytes as u64)) |
+	((1 as u64) << (Opcode.ConstString as u64)) |
+	((1 as u64) << (Opcode.ConstFunc as u64)) |
+	((1 as u64) << (Opcode.GlobalPtr as u64)) |
+	((1 as u64) << (Opcode.ConstPtr as u64)) |
+	((1 as u64) << (Opcode.PtrOffset as u64)) |
+	((1 as u64) << (Opcode.IndexPtr as u64)) |
+	((1 as u64) << (Opcode.Extract as u64)) |
+	((1 as u64) << (Opcode.Insert as u64)) |
+	((1 as u64) << (Opcode.Add as u64)) |
+	((1 as u64) << (Opcode.Sub as u64)) |
+	((1 as u64) << (Opcode.Mul as u64)) |
+	((1 as u64) << (Opcode.Neg as u64)) |
+	((1 as u64) << (Opcode.Sqrt as u64)) |
+	((1 as u64) << (Opcode.Not as u64)) |
+	((1 as u64) << (Opcode.BitAnd as u64)) |
+	((1 as u64) << (Opcode.BitOr as u64)) |
+	((1 as u64) << (Opcode.BitXor as u64)) |
+	((1 as u64) << (Opcode.BitNot as u64)) |
+	((1 as u64) << (Opcode.Shl as u64)) |
+	((1 as u64) << (Opcode.Shr as u64)) |
+	((1 as u64) << (Opcode.Eq as u64)) |
+	((1 as u64) << (Opcode.Ne as u64)) |
+	((1 as u64) << (Opcode.Lt as u64)) |
+	((1 as u64) << (Opcode.Le as u64)) |
+	((1 as u64) << (Opcode.Gt as u64)) |
+	((1 as u64) << (Opcode.Ge as u64)) |
+	((1 as u64) << (Opcode.Cast as u64)) |
+	((1 as u64) << (Opcode.Select as u64)) |
+	((1 as u64) << (Opcode.SliceMake as u64)) |
+	((1 as u64) << (Opcode.SliceLen as u64)) |
+	((1 as u64) << (Opcode.SliceEq as u64));
 
 pub fn op_has_extra_vals(op : Opcode) : bool {
 	return (EXTRA_VALS_MASK & ((1 as u64) << (op as u64))) != 0;
@@ -337,8 +337,8 @@ pub fn new_module(arena : *ex_arena) : *Module {
 	mod.type_attributes.init(arena);
 	mod.type_member_indices.init(arena);
 	mod.type_enum_values.init(arena);
-	_ = add_type_entry(mod, .VOID, 0, 1);
-	_ = add_type_entry(mod, .BOOL, 1, 1);
+	_ = add_type_entry(mod, .Void, 0, 1);
+	_ = add_type_entry(mod, .Bool, 1, 1);
 	_ = add_type_entry(mod, .I8, 1, 1);
 	_ = add_type_entry(mod, .I16, 2, 2);
 	_ = add_type_entry(mod, .I32, 4, 4);
@@ -349,7 +349,7 @@ pub fn new_module(arena : *ex_arena) : *Module {
 	_ = add_type_entry(mod, .U64, 8, 8);
 	_ = add_type_entry(mod, .F32, 4, 4);
 	_ = add_type_entry(mod, .F64, 8, 8);
-	_ = add_type_entry(mod, .PTR, 8, 8);
+	_ = add_type_entry(mod, .Ptr, 8, 8);
 	return mod;
 }
 
@@ -376,7 +376,7 @@ pub fn add_inst(f : *Function, block_id : u32, inst : Inst, loc : u32) : u32 {
 	_ = f.locs.push(loc);
 	if block_id != INVALID_BLOCK {
 		const block = block_at(f, block_id);
-		if copy.op == .PARAM { _ = block.params.push(id); }
+		if copy.op == .Param { _ = block.params.push(id); }
 		else { _ = block.insts.push(id); }
 	}
 	return id;
@@ -401,7 +401,7 @@ pub fn insert_after_allocas(f : *Function, block_id : u32, inst : Inst, loc : u3
 	var pos : i32 = 0;
 	while pos < block.insts.size {
 		const existing = inst_at(f, block.insts.at(pos).*);
-		if existing.op != .ALLOCA { break; }
+		if existing.op != .Alloca { break; }
 		pos += 1;
 	}
 	insert_u32_at(&block.insts, pos, id);
@@ -438,17 +438,17 @@ pub fn add_slice_type(mod : *Module, elem_type : u32) : u32 {
 	var i : i32 = TYPE_FIRST_COMPOUND;
 	while i < mod.types.size {
 		const t = mod.types.at(i);
-		if t.kind == .SLICE and t.element_type == elem_type { return i as u32; }
+		if t.kind == .Slice and t.element_type == elem_type { return i as u32; }
 		i += 1;
 	}
-	const id = add_type_entry(mod, .SLICE, 16, 8);
+	const id = add_type_entry(mod, .Slice, 16, 8);
 	const added = get_type(mod, id);
 	added.element_type = elem_type;
 	return id;
 }
 
 pub fn add_aggregate_type(mod : *Module, byte_size : u32, alignment : u32) : u32 {
-	return add_type_entry(mod, .AGGREGATE, byte_size, alignment != 0 ? alignment : 1);
+	return add_type_entry(mod, .Aggregate, byte_size, alignment != 0 ? alignment : 1);
 }
 
 pub fn append_const_data(mod : *Module, data : cptr, size : u32, alignment : u32) : u32 {

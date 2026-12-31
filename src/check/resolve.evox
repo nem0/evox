@@ -23,8 +23,8 @@ import "call"
 import "stmt"
 
 enum LookupPolicy : i32 {
-	NAME_ONLY,
-	CHECKED
+	NameOnly,
+	Checked
 }
 
 // `check_failed` is set only under CHECKED when the symbol was found but did not check.
@@ -94,10 +94,10 @@ pub fn report_private(c : *Checker, unit : *Unit, token : Token, qualifier : []c
 // True when the symbol occupies runtime storage in the global data segment.
 pub fn symbol_has_global_storage(sym : *Symbol) : bool {
 	const expression = sym.expression else return false;
-	if sym.kind == .COMPTIME { return false; }
-	if is_kind(sym.resolved_type, .META) { return false; }
+	if sym.kind == .Comptime { return false; }
+	if is_kind(sym.resolved_type, .Meta) { return false; }
 	const kind = expression.kind;
-	return kind != .FUNCTION and kind != .STRUCT and kind != .ENUM;
+	return kind != .Function and kind != .Struct and kind != .Enum;
 }
 
 pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u8) : ?*Unit {
@@ -110,7 +110,7 @@ pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u
 	}
 	// Resolve `def alias = import(...)` on demand if referenced before its declaration is checked.
 	if const sym = find_symbol(unit, alias) {
-		if sym.kind == .COMPTIME and sym.check_state == .UNCHECKED {
+		if sym.kind == .Comptime and sym.check_state == .Unchecked {
 			if check_symbol(c, unit, sym) {
 				for i in 0..unit.imports.size {
 					const imported = unit.imports.at(i);
@@ -128,9 +128,9 @@ pub fn find_imported_unit_by_alias(c : *Checker, unit : *Unit, alias : []const u
 pub fn find_type_namespace_unit(optional : ?*ResolvedType) : ?*Unit {
 	const t = optional else return null;
 	match t.kind {
-		case .STRUCT: return cast(t, StructResolvedType).decl.cached_owner;
-		case .INTERFACE: return cast(t, InterfaceResolvedType).decl.cached_owner;
-		case .ENUM: return cast(t, EnumResolvedType).decl.cached_owner;
+		case .Struct: return cast(t, StructResolvedType).decl.cached_owner;
+		case .Interface: return cast(t, InterfaceResolvedType).decl.cached_owner;
+		case .Enum: return cast(t, EnumResolvedType).decl.cached_owner;
 		case: return null;
 	}
 }
@@ -177,7 +177,7 @@ fn ensure_lookup_table(unit : *Unit) : void {
 		const imported_unit = entry.unit else continue;
 		for si in 0..imported_unit.symbols.size {
 			const sym = imported_unit.symbols.at(si);
-			if sym.kind == .IMPORT or sym.is_private { continue; }
+			if sym.kind == .Import or sym.is_private { continue; }
 			const h = hash_string_view(sym.name);
 			var slot = h & mask;
 			while true {
@@ -236,7 +236,7 @@ pub fn resolve_symbol(c : *Checker, unit : *Unit, qualifier : []const u8, name :
 	const symbol = ref.symbol else return ref;
 	if (owner_of(ref) as cptr) != (unit as cptr) { symbol.used_outside = true; }
 
-	if policy == .CHECKED {
+	if policy == .Checked {
 		if not check_symbol(c, owner_of(ref), symbol) { ref.check_failed = true; }
 	}
 	return ref;
@@ -250,22 +250,22 @@ pub fn hides_imported_value(c : *Checker, unit : *Unit, token : Token, name : []
 		if entry.alias.length > 0 { continue; }
 		const owner = entry.unit else continue;
 		const symbol = find_symbol(owner, name) else continue;
-		if symbol.is_private or symbol.kind == .IMPORT { continue; }
+		if symbol.is_private or symbol.kind == .Import { continue; }
 		// `extern fn` is a variable bound to a function without a body
 		if const expression = symbol.expression {
-			if expression.kind == .FUNCTION and cast(expression, FunctionExpression).is_extern { continue; }
+			if expression.kind == .Function and cast(expression, FunctionExpression).is_extern { continue; }
 		}
-		if symbol.kind == .COMPTIME {
+		if symbol.kind == .Comptime {
 			// declarations, generic ones have no type to look at
 			if const expression = symbol.expression {
 				const declared = expression.kind;
-				if declared == .FUNCTION or declared == .STRUCT or declared == .ENUM or declared == .INTERFACE { continue; }
+				if declared == .Function or declared == .Struct or declared == .Enum or declared == .Interface { continue; }
 			}
 			// one which is being checked is evaluating something which declares the local
-			if symbol.check_state != .CHECKING {
+			if symbol.check_state != .Checking {
 				if not check_symbol(c, owner, symbol) { return true; }
 				const kind = symbol.resolved_type.kind;
-				if kind == .META or kind == .FUNCTION or kind == .IMPORT { continue; }
+				if kind == .Meta or kind == .Function or kind == .Import { continue; }
 			}
 		}
 		error_format(c, token, `{name} hides a constant or global of {owner.path}, rename it or import with an alias`);
@@ -290,7 +290,7 @@ pub fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const
 		if entry.alias.length > 0 { continue; }
 		const imported_unit = entry.unit else continue;
 		const candidate = find_symbol(imported_unit, name) else { continue; };
-		if candidate.kind == .IMPORT or candidate.is_private { continue; }
+		if candidate.kind == .Import or candidate.is_private { continue; }
 		err(c, separator);
 		err_view(c, imported_unit.path);
 		separator = " and ";
@@ -302,28 +302,28 @@ pub fn error_ambiguous(c : *Checker, unit : *Unit, token : Token, name : []const
 pub fn resolve_symbol_expr(c : *Checker, unit : *Unit, expression : *Expression) : SymbolRef {
 	var qualifier = "";
 	var name = "";
-	if expression.kind == .IDENTIFIER { name = cast(expression, IdentifierExpression).base.token.value; }
-	else if expression.kind == .MEMBER {
+	if expression.kind == .Identifier { name = cast(expression, IdentifierExpression).base.token.value; }
+	else if expression.kind == .Member {
 		const member = cast(expression, MemberExpression);
 		var object = member.expression else return zero;
-		if object.kind != .IDENTIFIER { return zero; }
+		if object.kind != .Identifier { return zero; }
 		qualifier = cast(object, IdentifierExpression).base.token.value;
 		name = member.name.value;
 	}
 	else { return zero; }
-	return resolve_symbol(c, unit, qualifier, name, .NAME_ONLY, no_type());
+	return resolve_symbol(c, unit, qualifier, name, .NameOnly, no_type());
 }
 
 fn is_primitive_shadow_name(name : []const u8) : bool {
-	const last_kind = (TypeKind.CPTR as i32) + 1;
-	for i in (TypeKind.VOID as i32)..last_kind {
+	const last_kind = (TypeKind.Cptr as i32) + 1;
+	for i in (TypeKind.Void as i32)..last_kind {
 		if name == primitive_type_name(i as TypeKind) { return true; }
 	}
 	return name == "type";
 }
 
 fn fail_symbol(sym : *Symbol) : bool {
-	sym.check_state = .FAILED;
+	sym.check_state = .Failed;
 	return false;
 }
 
@@ -335,9 +335,9 @@ fn resolve_deferred(c : *Checker, deferred : *DeferredStruct) : bool {
 	c.by_reference = false;
 	defer c.by_reference = by_reference;
 	// uses of the struct inside its fields are recursive ones
-	sym.check_state = .CHECKING;
+	sym.check_state = .Checking;
 	if not resolve_struct_fields(c, deferred.unit, sym, st, st_type) { return fail_symbol(sym); }
-	sym.check_state = .CHECKED;
+	sym.check_state = .Checked;
 	return true;
 }
 
@@ -369,41 +369,41 @@ fn complete_deferred_structs(c : *Checker) : bool {
 }
 
 pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
-	if sym.check_state == .CHECKED {
+	if sym.check_state == .Checked {
 		if c.deferred != null and not c.by_reference { return complete_struct(c, sym); }
 		return true;
 	}
-	if sym.check_state == .FAILED { return false; }
+	if sym.check_state == .Failed { return false; }
 	// A declaration is checked on first use, which can be inside a speculative (suppressed)
 	// check. Its failure is cached and never reported again, so report it right away.
 	const previous_suppress = c.suppress_errors;
 	c.suppress_errors = 0;
 	defer c.suppress_errors = previous_suppress;
-	if sym.kind == .IMPORT {
-		sym.check_state = .CHECKED;
+	if sym.kind == .Import {
+		sym.check_state = .Checked;
 		return true;
 	}
-	if sym.kind == .COMPTIME and is_primitive_shadow_name(sym.name) {
+	if sym.kind == .Comptime and is_primitive_shadow_name(sym.name) {
 		error_name(c, sym.token, "Can not shadow primitive type: ", sym.name);
 		return fail_symbol(sym);
 	}
-	if sym.check_state == .CHECKING {
+	if sym.check_state == .Checking {
 		// Recursive functions, structs and interfaces publish a provisional type while being checked.
 		if const expression = sym.expression { if is_resolved(sym.resolved_type) {
-			if expression.kind == .FUNCTION { return true; }
-			if (expression.kind == .STRUCT or expression.kind == .INTERFACE) and sym.resolved_type.kind == .META { return true; }
+			if expression.kind == .Function { return true; }
+			if (expression.kind == .Struct or expression.kind == .Interface) and sym.resolved_type.kind == .Meta { return true; }
 		} }
 		error_name(c, sym.token, "Cyclic definition: ", sym.name);
 		return fail_symbol(sym);
 	}
-	sym.check_state = .CHECKING;
+	sym.check_state = .Checking;
 
 	// Publish a function symbol's signature before any body is checked, for recursion.
-	if const expression = expression_of_kind(sym, .FUNCTION) {
+	if const expression = expression_of_kind(sym, .Function) {
 		const function = cast(expression, FunctionExpression);
 		if not function.is_template {
 			var annotation : ?*ResolvedType = null;
-			if sym.kind != .COMPTIME { if const type_expr = sym.type_expr { annotation = eval_type(c, unit, type_expr, no_context(), no_bindings()); } }
+			if sym.kind != .Comptime { if const type_expr = sym.type_expr { annotation = eval_type(c, unit, type_expr, no_context(), no_bindings()); } }
 			var fn_type = build_function_type(c, unit, function) else { return fail_symbol(sym); };
 			sym.resolved_type = as_type(fn_type);
 			if const wanted = annotation { sym.resolved_type = wanted; }
@@ -415,11 +415,11 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	var is_alias = false; // another name of a type, `def B = A;`
 	if const expression = sym.expression {
 		match expression.kind {
-			case .FUNCTION, .ENUM, .INTERFACE: {}
-			case .STRUCT: is_struct = true;
+			case .Function, .Enum, .Interface: {}
+			case .Struct: is_struct = true;
 			case:
-				is_value = sym.kind == .COMPTIME;
-				is_alias = expression.kind == .IDENTIFIER or expression.kind == .MEMBER;
+				is_value = sym.kind == .Comptime;
+				is_alias = expression.kind == .Identifier or expression.kind == .Member;
 		}
 	}
 	const by_reference = c.by_reference;
@@ -434,12 +434,12 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	}
 
 	var checked = false;
-	if sym.kind == .COMPTIME { checked = check_comptime_symbol(c, unit, sym); }
+	if sym.kind == .Comptime { checked = check_comptime_symbol(c, unit, sym); }
 	else { checked = check_runtime_symbol(c, unit, sym); }
 
 	c.by_reference = by_reference;
 	c.declare_struct = declare_struct;
-	if checked { sym.check_state = .CHECKED; }
+	if checked { sym.check_state = .Checked; }
 	else { _ = fail_symbol(sym); }
 	if is_value {
 		c.value_depth -= 1;
@@ -452,9 +452,9 @@ pub fn check_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:target" {
 		match target {
-			case .WINDOWS: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Windows;\n";
-			case .LINUX: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Linux;\n";
-			case .WASM: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Wasm;\n";
+			case .Windows: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Windows;\n";
+			case .Linux: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Linux;\n";
+			case .Wasm: return "pub enum OS { Windows, Linux, Wasm }\npub def os = OS.Wasm;\n";
 		}
 	}
 	if path == "std:atomic" { return embed("../../std/atomic.evox"); }
@@ -478,13 +478,13 @@ pub extern struct ImportResolver {
 }
 
 fn import_error(c : *Checker, message : []const u8, name : []const u8) : bool {
-	var token = Token { "", .END_OF_FILE, EX_INVALID_SOURCE_LOC };
+	var token = Token { "", .EndOfFile, EX_INVALID_SOURCE_LOC };
 	error_name(c, token, message, name);
 	return false;
 }
 
 fn import_not_found(c : *Checker, path : []const u8, importer : []const u8) : bool {
-	var token = Token { "", .END_OF_FILE, EX_INVALID_SOURCE_LOC };
+	var token = Token { "", .EndOfFile, EX_INVALID_SOURCE_LOC };
 	error_format(c, token, `Import not found: {path} (while importing from {importer})`);
 	return false;
 }
@@ -512,10 +512,10 @@ fn canonical_import(c : *Checker, importer : []const u8, path : []const u8) : []
 }
 
 fn resolve_imports_for_unit(c : *Checker, unit : *Unit, resolver : ?*ImportResolver) : bool {
-	if unit.import_state == .DONE { return true; }
+	if unit.import_state == .Done { return true; }
 	// Reaching a unit on the traversal stack again is a cyclic import, which is allowed.
-	if unit.import_state == .RESOLVING { return true; }
-	unit.import_state = .RESOLVING;
+	if unit.import_state == .Resolving { return true; }
+	unit.import_state = .Resolving;
 
 	for i in 0..unit.imports.size {
 		const entry = unit.imports.at(i);
@@ -560,7 +560,7 @@ fn resolve_imports_for_unit(c : *Checker, unit : *Unit, resolver : ?*ImportResol
 		if not resolve_imports_for_unit(c, dependency, resolver) { return false; }
 	}
 
-	unit.import_state = .DONE;
+	unit.import_state = .Done;
 	return true;
 }
 
@@ -712,7 +712,7 @@ fn resolve_import_waves(c : *Checker, resolver : ?*ImportResolver) : bool {
 
 		for ui in scanned..wave_end {
 			const u = c.module.units.get(ui);
-			if u.import_state == .DONE { continue; }
+			if u.import_state == .Done { continue; }
 			for i in 0..u.imports.size {
 				const entry = u.imports.at(i);
 				if entry.unit == null { entry.path = canonical_import(c, u.path, entry.path); }
@@ -772,7 +772,7 @@ fn resolve_import_waves(c : *Checker, resolver : ?*ImportResolver) : bool {
 					entry.unit = find_unit_by_path(c.module, entry.path);
 				}
 			}
-			u.import_state = .DONE;
+			u.import_state = .Done;
 		}
 		scanned = wave_end;
 	}
@@ -781,14 +781,14 @@ fn resolve_import_waves(c : *Checker, resolver : ?*ImportResolver) : bool {
 
 fn attach_operator(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	const op = token_from_operator_name(sym.name);
-	if op == .ERROR { return true; }
-	const expression = expression_of_kind(sym, .FUNCTION) else return true;
+	if op == .Error { return true; }
+	const expression = expression_of_kind(sym, .Function) else return true;
 	const function = cast(expression, FunctionExpression);
 	if function.is_template { return true; }
 	var fn_type = build_function_type(c, unit, function) else { return false; };
 	for i in 0..fn_type.params.size {
 		const param = fn_type.params.at(i);
-		if param.value_type.kind != .STRUCT { continue; }
+		if param.value_type.kind != .Struct { continue; }
 		const decl = cast(param.value_type, StructResolvedType).decl;
 		var attached = false;
 		for k in 0..decl.operators.size {
@@ -836,7 +836,7 @@ fn template_instance_key(arena : *ex_arena, inst : *TemplateFunctionInstance) : 
 		const name = qualified_type_name(arena, va.value_type);
 		for k in 0..name.length { _ = out.push(name[k]); }
 		_ = out.push(0);
-		if va.kind == .VALUE and va.value != null {
+		if va.kind == .Value and va.value != null {
 			const content = comptime_content(va);
 			for k in 0..content.length { _ = out.push(content[k]); }
 			_ = out.push(0);
@@ -900,7 +900,7 @@ fn promote_template_instances(unit : *Unit) : void {
 	const n = unit.symbols.size;
 	for i in 0..n {
 		const sym = unit.symbols.at(i);
-		const expression = expression_of_kind(sym, .FUNCTION) else continue;
+		const expression = expression_of_kind(sym, .Function) else continue;
 		const function = cast(expression, FunctionExpression);
 		if not function.is_template { continue; }
 		const inst_count = function.template_function_instances.size;
@@ -915,9 +915,9 @@ fn promote_template_instances(unit : *Unit) : void {
 			const specialized = instance.instance else continue;
 			instance.promoted = true;
 			const expr = cast(specialized, Expression);
-			const no_token_value = Token { "", .END_OF_FILE, EX_INVALID_SOURCE_LOC };
-			var new_sym = new_symbol(.COMPTIME, "", no_token_value, null, expr);
-			new_sym.check_state = .CHECKED;
+			const no_token_value = Token { "", .EndOfFile, EX_INVALID_SOURCE_LOC };
+			var new_sym = new_symbol(.Comptime, "", no_token_value, null, expr);
+			new_sym.check_state = .Checked;
 			if const signature = instance.function_type { new_sym.resolved_type = as_type(signature); }
 			_ = unit.symbols.push(new_sym);
 		}
@@ -928,7 +928,7 @@ fn check_unit_function_bodies(c : *Checker, unit : *Unit) : bool {
 	var ok = true;
 	for i in 0..unit.symbols.size {
 		const sym = unit.symbols.at(i);
-		const expression = expression_of_kind(sym, .FUNCTION) else continue;
+		const expression = expression_of_kind(sym, .Function) else continue;
 		const function = cast(expression, FunctionExpression);
 		if function.is_template or function.body == null { continue; }
 		if not ensure_body_checked(c, unit, function) {
@@ -1118,7 +1118,7 @@ pub fn collect_native_symbols(module : *Module) : void {
 		unit.native_symbols.truncate(0);
 		for k in 0..unit.symbols.size {
 			const sym = unit.symbols.at(k);
-			const expression = expression_of_kind(sym, .FUNCTION) else continue;
+			const expression = expression_of_kind(sym, .Function) else continue;
 			const function = cast(expression, FunctionExpression);
 			if function.is_extern and not function.is_template { _ = unit.native_symbols.push(sym); }
 		}

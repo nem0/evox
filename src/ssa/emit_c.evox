@@ -68,8 +68,8 @@ pub struct CEmitter {
 
 pub fn primitive_c_type(k : ssa.TypeKind) : []const u8 {
 	match k {
-		case .VOID: return "void";
-		case .BOOL: return "bool";
+		case .Void: return "void";
+		case .Bool: return "bool";
 		case .I8: return "i8";
 		case .I16: return "i16";
 		case .I32: return "i32";
@@ -80,8 +80,8 @@ pub fn primitive_c_type(k : ssa.TypeKind) : []const u8 {
 		case .U64: return "u64";
 		case .F32: return "float";
 		case .F64: return "double";
-		case .PTR: return "void*";
-		case .SLICE: return "ex_s";
+		case .Ptr: return "void*";
+		case .Slice: return "ex_s";
 		case: return "void";
 	}
 }
@@ -206,26 +206,26 @@ fn scan_builtin_call(e : *CEmitter, callee : *ssa.Function) : void {
 
 fn scan_instruction(e : *CEmitter, f : *ssa.Function, inst : *ssa.Inst) : void {
 	match inst.op {
-		case .CONST_STRING:
+		case .ConstString:
 			if e.mod.strings.size > 0 {
 				e.use_flags.strings = true;
 				e.use_flags.slice_type = true;
 			}
-		case .CONST_FUNC:
-			if emit_type_of(e, inst.value_type).kind != .PTR { e.use_flags.fn_table = true; }
-		case .CALL_INDIRECT:
+		case .ConstFunc:
+			if emit_type_of(e, inst.value_type).kind != .Ptr { e.use_flags.fn_table = true; }
+		case .CallIndirect:
 			e.use_flags.trap = true;
 			const callee_type = ssa.inst_at(f, inst.op0).value_type;
-			if emit_type_of(e, callee_type).kind != .PTR { e.use_flags.fn_table = true; }
-		case .SLICE_SUB: e.use_flags.slice_sub = true; e.use_flags.slice_type = true; e.use_flags.trap = true;
-		case .SLICE_PTR: e.use_flags.slice_ptr = true; e.use_flags.slice_type = true; e.use_flags.trap = true;
-		case .SLICE_EQ: e.use_flags.slice_eq = true; e.use_flags.slice_type = true;
-		case .BOUNDS_CHECK: e.use_flags.trap = true;
-		case .PANIC: e.use_flags.panic_fn = true; e.use_flags.slice_type = true;
-		case .UNREACHABLE: e.use_flags.trap = true;
-		case .DIV, .MOD:
+			if emit_type_of(e, callee_type).kind != .Ptr { e.use_flags.fn_table = true; }
+		case .SliceSub: e.use_flags.slice_sub = true; e.use_flags.slice_type = true; e.use_flags.trap = true;
+		case .SlicePtr: e.use_flags.slice_ptr = true; e.use_flags.slice_type = true; e.use_flags.trap = true;
+		case .SliceEq: e.use_flags.slice_eq = true; e.use_flags.slice_type = true;
+		case .BoundsCheck: e.use_flags.trap = true;
+		case .Panic: e.use_flags.panic_fn = true; e.use_flags.slice_type = true;
+		case .Unreachable: e.use_flags.trap = true;
+		case .Div, .Mod:
 			if ssa.type_is_int(emit_type_of(e, inst.value_type).kind) { e.use_flags.trap = true; }
-		case .CALL_DIRECT:
+		case .CallDirect:
 			if const callee = function_at(e, inst.aux_u32 as i32) { if callee.is_builtin_native { scan_builtin_call(e, callee); } }
 		case: {}
 	}
@@ -248,7 +248,7 @@ fn scan_usage(e : *CEmitter) : void {
 
 pub fn write_type_name(e : *CEmitter, tid : u32) : void {
 	const t = emit_type_of(e, tid);
-	if t.kind == .AGGREGATE {
+	if t.kind == .Aggregate {
 		put(&e.w, "ex_t");
 		put_u32(&e.w, tid);
 	}
@@ -337,7 +337,7 @@ fn emit_aggregate_type(e : *CEmitter, tid : u32) : void {
 	const emitted = e.type_emitted.at(tid as i32);
 	if emitted.* { return; }
 	const t = emit_type_of(e, tid);
-	if t.kind != .AGGREGATE {
+	if t.kind != .Aggregate {
 		emitted.* = true;
 		return;
 	}
@@ -873,9 +873,9 @@ fn is_small_leaf_func(mod : *ssa.Module, f : *ssa.Function) : bool {
 	for i in 0..f.insts.size {
 		const inst = f.insts.at(i);
 		const op = inst.op;
-		if op == .NOP { continue; }
-		if op == .LOOP or op == .CALL_INDIRECT { return false; }
-		if op == .CALL_DIRECT {
+		if op == .Nop { continue; }
+		if op == .Loop or op == .CallIndirect { return false; }
+		if op == .CallDirect {
 			if inst.aux_u32 >= (mod.functions.size as u32) { return false; }
 			const callee = mod.functions.at(inst.aux_u32 as i32).* else return false;
 			if not callee.is_builtin_native { return false; }
@@ -891,8 +891,8 @@ fn is_non_inline_slow_path(f : *ssa.Function) : bool {
 	var count : i32 = 0;
 	for i in 0..f.insts.size {
 		const op = f.insts.at(i).op;
-		if op == .NOP { continue; }
-		if op == .LOOP or op == .CALL_INDIRECT { return true; }
+		if op == .Nop { continue; }
+		if op == .Loop or op == .CallIndirect { return true; }
 		count += 1;
 		if count > 28 { return true; }
 	}
@@ -905,9 +905,9 @@ fn is_small_inline_static(mod : *ssa.Module, f : *ssa.Function) : bool {
 	for i in 0..f.insts.size {
 		const inst = f.insts.at(i);
 		const op = inst.op;
-		if op == .NOP { continue; }
-		if op == .LOOP or op == .CALL_INDIRECT { return false; }
-		if op == .CALL_DIRECT {
+		if op == .Nop { continue; }
+		if op == .Loop or op == .CallIndirect { return false; }
+		if op == .CallDirect {
 			if inst.aux_u32 == f.func_index or inst.aux_u32 >= (mod.functions.size as u32) { return false; }
 			const callee_opt = mod.functions.at(inst.aux_u32 as i32).*;
 			const callee = callee_opt else return false;
@@ -967,7 +967,7 @@ fn emit_prototypes(e : *CEmitter) : void {
 	}
 	nl(w);
 
-	// Static function pointer table for CALL_INDIRECT
+	// Static function pointer table for CallIndirect
 	if e.use_flags.fn_table and e.mod.functions.size > 1 {
 		put(w, "static void (* const ex_c_fn_table[");
 		put_i64(w, e.mod.functions.size as i64);

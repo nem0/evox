@@ -330,7 +330,7 @@ fn main() : i32 {
 	");
 
 	file("a", "
-pub enum Color : u8 { RED }
+pub enum Color : u8 { Red }
 	");
 	rejects("AliasedUnknownEnumMemberAtCompileTimeFails", "
 import \"a\" as a
@@ -341,12 +341,12 @@ fn main() : void {}
 	");
 
 	file("a", "
-pub enum Color : u8 { BLUE }
+pub enum Color : u8 { Blue }
 	");
 	rejects("TypeNameAlsoDeclaredInImportIsAmbiguous", "
 import \"a\"
 
-enum Color : u8 { RED }
+enum Color : u8 { Red }
 struct S { color : Color; }
 
 fn main() : void {}
@@ -1001,16 +1001,16 @@ fn main() : i32 {
 	", "main", 9);
 
 	file("a", "
-pub enum Color : u8 { RED, GREEN, BLUE }
+pub enum Color : u8 { Red, Green, Blue }
 	");
 	returns("AliasedEnumMemberAtCompileTime", "
 import \"a\" as a
 
-def MASK : u64 = (1 as u64) << (a.Color.BLUE as u64);
-def DEFAULT = a.Color.GREEN;
+def MASK : u64 = (1 as u64) << (a.Color.Blue as u64);
+def DEFAULT = a.Color.Green;
 
 fn main() : i32 {
-	comptime blue = a.Color.BLUE;
+	comptime blue = a.Color.Blue;
 	return MASK as i32 * 100 + blue as i32 * 10 + DEFAULT as i32;
 }
 	", "main", 421);

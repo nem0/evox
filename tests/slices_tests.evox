@@ -8,7 +8,7 @@ fn main_frame_size() : u32 {
 
 fn expect_no_slice_ref(name : []const u8) : void {
 	const function = find_function(name) else { check(false, "function not found"); return; };
-	check(count_op(function, Op.SLICE_REF) == 0, "SLICE_REF was not eliminated");
+	check(count_op(function, Op.SliceRef) == 0, "SLICE_REF was not eliminated");
 }
 
 fn t_SliceExpressionsDoNotGrowFrame() : void {

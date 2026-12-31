@@ -1103,7 +1103,7 @@ fn main() : i32 {
 
 	// add_one is only ever reached through EX_OP_CALL_INDIRECT here (apply
 	// calls its parameter f, a function value): a breakpoint inside it must
-	// still suspend, not just run through, once CALL_INDIRECT no longer
+	// still suspend, not just run through, once CallIndirect no longer
 	// recurses through C.
 	begin("DebugBreakpointSuspendsThroughIndirectCall");
 	load("

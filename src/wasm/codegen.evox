@@ -36,12 +36,12 @@ def MAX_LOCALS = 50000;      // what browsers accept in one function
 def UNSUPPORTED_LIBRARY : []const u8 = "unsupported";
 
 enum WasmPlace : u8 {
-	NONE,
-	LOCAL,   // a scalar in the local `index`
-	FRAME,   // an aggregate at offset `index` of the frame
-	ADDRESS, // an aggregate parameter, the local `index` holds its address
-	ALLOCA,  // the pointer to offset `index` of the frame
-	CONSTANT // made again at every use
+	None,
+	Local,   // a scalar in the local `index`
+	Frame,   // an aggregate at offset `index` of the frame
+	Address, // an aggregate parameter, the local `index` holds its address
+	Alloca,  // the pointer to offset `index` of the frame
+	Constant // made again at every use
 }
 
 struct WasmLoc {
@@ -116,12 +116,12 @@ fn kind_of(e : *WasmEmitter, type_id : u32) : ssa.TypeKind { return ssa.get_type
 fn size_of_type(e : *WasmEmitter, type_id : u32) : u32 { return ssa.get_type(e.mod, type_id).byte_size; }
 
 // lives in memory instead of a local
-fn is_memory_kind(k : ssa.TypeKind) : bool { return k == .SLICE or k == .AGGREGATE; }
-fn is_wide_kind(k : ssa.TypeKind) : bool { return k == .I64 or k == .U64 or k == .PTR; }
+fn is_memory_kind(k : ssa.TypeKind) : bool { return k == .Slice or k == .Aggregate; }
+fn is_wide_kind(k : ssa.TypeKind) : bool { return k == .I64 or k == .U64 or k == .Ptr; }
 
 fn value_type(k : ssa.TypeKind) : u8 {
 	match k {
-		case .I64, .U64, .PTR: return WT_I64;
+		case .I64, .U64, .Ptr: return WT_I64;
 		case .F32: return WT_F32;
 		case .F64: return WT_F64;
 		case: return WT_I32;
@@ -130,7 +130,7 @@ fn value_type(k : ssa.TypeKind) : u8 {
 
 // The type of a value crossing to or from the host.
 fn boundary_type(k : ssa.TypeKind) : u8 {
-	if k == .PTR { return WT_I32; }
+	if k == .Ptr { return WT_I32; }
 	return value_type(k);
 }
 
@@ -167,7 +167,7 @@ fn function_signature(e : *WasmEmitter, f : *ssa.Function, boundary : bool) : u3
 		else { put_byte(&params, boundary ? boundary_type(k) : value_type(k)); }
 	}
 	var result_type : u8 = WT_EMPTY;
-	if result != .VOID and not is_memory_kind(result) { result_type = boundary ? boundary_type(result) : value_type(result); }
+	if result != .Void and not is_memory_kind(result) { result_type = boundary ? boundary_type(result) : value_type(result); }
 	return finish_signature(e, &params, result_type);
 }
 
@@ -213,7 +213,7 @@ fn collect_imports(e : *WasmEmitter) : void {
 		const f = e.mod.functions.at(fi).* else continue;
 		for i in 0..f.insts.size {
 			const inst = f.insts.at(i);
-			if (inst.op == .CALL_DIRECT or inst.op == .CONST_FUNC) and inst.aux_u32 < e.mod.functions.size as u32 {
+			if (inst.op == .CallDirect or inst.op == .ConstFunc) and inst.aux_u32 < e.mod.functions.size as u32 {
 				e.referenced.at(inst.aux_u32 as i32).* = 1;
 			}
 		}
@@ -297,7 +297,7 @@ fn reject_unsupported(e : *WasmEmitter) : void {
 		}
 		for i in 0..f.insts.size {
 			const inst = f.insts.at(i);
-			if inst.op == .CALL_DIRECT or inst.op == .CONST_FUNC { reach(e, &callers, &queue, inst.aux_u32 as i32, fi); }
+			if inst.op == .CallDirect or inst.op == .ConstFunc { reach(e, &callers, &queue, inst.aux_u32 as i32, fi); }
 		}
 	}
 }
@@ -421,19 +421,19 @@ fn new_slot(e : *WasmEmitter, size : u32, alignment : u32) : u32 {
 // where a value of the type is kept
 fn new_value(e : *WasmEmitter, type_id : u32) : WasmLoc {
 	const t = ssa.get_type(e.mod, type_id);
-	if t.kind == .VOID { return WasmLoc { .NONE, 0 }; }
-	if is_memory_kind(t.kind) { return WasmLoc { .FRAME, new_slot(e, t.byte_size, t.alignment) }; }
-	return WasmLoc { .LOCAL, new_local(e, value_type(t.kind)) };
+	if t.kind == .Void { return WasmLoc { .None, 0 }; }
+	if is_memory_kind(t.kind) { return WasmLoc { .Frame, new_slot(e, t.byte_size, t.alignment) }; }
+	return WasmLoc { .Local, new_local(e, value_type(t.kind)) };
 }
 
 // Instructions whose result is emitted at each use.
 fn is_constant_value(e : *WasmEmitter, inst : *ssa.Inst) : bool {
 	const k = kind_of(e, inst.value_type);
 	match inst.op {
-		case .CONST_INT, .CONST_BOOL, .CONST_FLOAT, .CONST_FUNC, .GLOBAL_PTR, .CONST_PTR: return true;
-		case .CONST_STRING: return true;
-		case .CONST_BYTES: return is_memory_kind(k);
-		case .CONST_ZERO: return not is_memory_kind(k);
+		case .ConstInt, .ConstBool, .ConstFloat, .ConstFunc, .GlobalPtr, .ConstPtr: return true;
+		case .ConstString: return true;
+		case .ConstBytes: return is_memory_kind(k);
+		case .ConstZero: return not is_memory_kind(k);
 		case: return false;
 	}
 }
@@ -449,20 +449,20 @@ fn allocate_values(e : *WasmEmitter, f : *ssa.Function) : void {
 		for i in 0..entry.params.size {
 			const id = entry.params.get(i);
 			const inst = ssa.inst_at(f, id);
-			const place : WasmPlace = is_memory_kind(kind_of(e, inst.value_type)) ? .ADDRESS : .LOCAL;
+			const place : WasmPlace = is_memory_kind(kind_of(e, inst.value_type)) ? .Address : .Local;
 			e.locs.at(id as i32).* = WasmLoc { place, sret + inst.aux_u32 };
 		}
 	}
 
 	for i in 0..f.insts.size {
 		const inst = f.insts.at(i);
-		if inst.op == .NOP or e.locs.at(i).place != .NONE { continue; }
-		if inst.op == .ALLOCA {
+		if inst.op == .Nop or e.locs.at(i).place != .None { continue; }
+		if inst.op == .Alloca {
 			const t = ssa.get_type(e.mod, inst.aux_u32);
-			e.locs.at(i).* = WasmLoc { .ALLOCA, new_slot(e, t.byte_size > 0 ? t.byte_size : 1, t.alignment) };
+			e.locs.at(i).* = WasmLoc { .Alloca, new_slot(e, t.byte_size > 0 ? t.byte_size : 1, t.alignment) };
 			continue;
 		}
-		if is_constant_value(e, inst) { e.locs.at(i).* = WasmLoc { .CONSTANT, 0 }; }
+		if is_constant_value(e, inst) { e.locs.at(i).* = WasmLoc { .Constant, 0 }; }
 		else { e.locs.at(i).* = new_value(e, inst.value_type); }
 		if ssa.op_is_region(inst.op) {
 			for r in 0..(inst.result_count as u32) {
@@ -470,15 +470,15 @@ fn allocate_values(e : *WasmEmitter, f : *ssa.Function) : void {
 				e.result_locs.at(index).* = new_value(e, f.region_result_types.get(index));
 			}
 		}
-		if inst.op == .CONTINUE {
+		if inst.op == .Continue {
 			for p in 0..(inst.extra_count as u32) {
 				const type_id = ssa.inst_at(f, c_body.extra_val(f, inst, p)).value_type;
 				const t = ssa.get_type(e.mod, type_id);
 				if is_memory_kind(t.kind) { e.temps.at((inst.extra_start + p) as i32).* = new_slot(e, t.byte_size, t.alignment); }
 			}
 		}
-		if inst.op == .INSERT or inst.op == .EXTRACT {
-			const source = inst.op == .INSERT ? inst.value_type : ssa.inst_at(f, inst.op0).value_type;
+		if inst.op == .Insert or inst.op == .Extract {
+			const source = inst.op == .Insert ? inst.value_type : ssa.inst_at(f, inst.op0).value_type;
 			if not is_memory_kind(kind_of(e, source)) and e.spill == ssa.INVALID_VAL { e.spill = new_slot(e, 16, 16); }
 		}
 	}
@@ -515,9 +515,9 @@ fn push_constant(e : *WasmEmitter, inst : *ssa.Inst) : void {
 	const w = &e.code;
 	const k = kind_of(e, inst.value_type);
 	match inst.op {
-		case .CONST_INT, .CONST_FUNC: push_int(e, k, inst.op == .CONST_INT ? inst.imm_u64 : inst.aux_u32 as u64);
-		case .CONST_BOOL: put_i32_const(w, inst.imm_u64 != 0 ? 1 : 0);
-		case .CONST_FLOAT:
+		case .ConstInt, .ConstFunc: push_int(e, k, inst.op == .ConstInt ? inst.imm_u64 : inst.aux_u32 as u64);
+		case .ConstBool: put_i32_const(w, inst.imm_u64 != 0 ? 1 : 0);
+		case .ConstFloat:
 			if k == .F32 {
 				put_byte(w, W_F32_CONST);
 				put_le(w, inst.imm_u64, 4);
@@ -525,11 +525,11 @@ fn push_constant(e : *WasmEmitter, inst : *ssa.Inst) : void {
 				put_byte(w, W_F64_CONST);
 				put_le(w, inst.imm_u64, 8);
 			}
-		case .CONST_ZERO: push_zero(e, k);
-		case .GLOBAL_PTR: put_i64_const(w, (e.globals_base + inst.aux_u32) as i64);
-		case .CONST_PTR: put_i64_const(w, (e.const_base + inst.aux_u32) as i64);
-		case .CONST_BYTES: put_i32_const(w, (e.const_base + inst.aux_u32) as i32);
-		case .CONST_STRING:
+		case .ConstZero: push_zero(e, k);
+		case .GlobalPtr: put_i64_const(w, (e.globals_base + inst.aux_u32) as i64);
+		case .ConstPtr: put_i64_const(w, (e.const_base + inst.aux_u32) as i64);
+		case .ConstBytes: put_i32_const(w, (e.const_base + inst.aux_u32) as i32);
+		case .ConstString:
 			if is_memory_kind(k) { put_i32_const(w, (e.string_table + inst.aux_u32 * 16) as i32); }
 			else { put_i64_const(w, e.string_addresses.get(inst.aux_u32 as i32) as i64); }
 		case: wasm_fail(e, "unexpected constant");
@@ -540,13 +540,13 @@ fn push_constant(e : *WasmEmitter, inst : *ssa.Inst) : void {
 fn push_value(e : *WasmEmitter, f : *ssa.Function, value : u32) : void {
 	const loc = e.locs.get(value as i32);
 	match loc.place {
-		case .LOCAL, .ADDRESS: put_local_get(&e.code, loc.index);
-		case .FRAME: push_frame_address(e, loc.index);
-		case .ALLOCA:
+		case .Local, .Address: put_local_get(&e.code, loc.index);
+		case .Frame: push_frame_address(e, loc.index);
+		case .Alloca:
 			push_frame_address(e, loc.index);
 			put_byte(&e.code, W_I64_EXTEND_I32_U);
-		case .CONSTANT: push_constant(e, ssa.inst_at(f, value));
-		case .NONE: wasm_fail(e, "a value without a location is used");
+		case .Constant: push_constant(e, ssa.inst_at(f, value));
+		case .None: wasm_fail(e, "a value without a location is used");
 	}
 }
 
@@ -554,7 +554,7 @@ fn push_value(e : *WasmEmitter, f : *ssa.Function, value : u32) : void {
 // added to it is returned, at least `offset`, to be used as the offset of the access.
 fn push_base(e : *WasmEmitter, f : *ssa.Function, value : u32, offset : u32) : u32 {
 	const loc = e.locs.get(value as i32);
-	if loc.place == .ALLOCA or loc.place == .FRAME {
+	if loc.place == .Alloca or loc.place == .Frame {
 		put_local_get(&e.code, e.fp);
 		return offset + loc.index;
 	}
@@ -581,7 +581,7 @@ fn push_as_i64(e : *WasmEmitter, f : *ssa.Function, value : u32) : void {
 
 fn set_local(e : *WasmEmitter, id : u32) : void {
 	const loc = e.locs.get(id as i32);
-	if loc.place == .LOCAL { put_local_set(&e.code, loc.index); }
+	if loc.place == .Local { put_local_set(&e.code, loc.index); }
 	else { put_byte(&e.code, W_DROP); }
 }
 
@@ -592,10 +592,10 @@ fn copy_bytes(e : *WasmEmitter, size : u32) : void {
 }
 
 fn copy_to(e : *WasmEmitter, f : *ssa.Function, target : WasmLoc, value : u32) : void {
-	if target.place == .LOCAL {
+	if target.place == .Local {
 		push_value(e, f, value);
 		put_local_set(&e.code, target.index);
-	} else if target.place == .FRAME {
+	} else if target.place == .Frame {
 		push_frame_address(e, target.index);
 		push_value(e, f, value);
 		copy_bytes(e, size_of_type(e, ssa.inst_at(f, value).value_type));
@@ -604,11 +604,11 @@ fn copy_to(e : *WasmEmitter, f : *ssa.Function, target : WasmLoc, value : u32) :
 
 fn load_opcode(k : ssa.TypeKind) : u8 {
 	match k {
-		case .BOOL, .U8: return W_I32_LOAD8_U;
+		case .Bool, .U8: return W_I32_LOAD8_U;
 		case .I8: return W_I32_LOAD8_S;
 		case .I16: return W_I32_LOAD16_S;
 		case .U16: return W_I32_LOAD16_U;
-		case .I64, .U64, .PTR: return W_I64_LOAD;
+		case .I64, .U64, .Ptr: return W_I64_LOAD;
 		case .F32: return W_F32_LOAD;
 		case .F64: return W_F64_LOAD;
 		case: return W_I32_LOAD;
@@ -617,9 +617,9 @@ fn load_opcode(k : ssa.TypeKind) : u8 {
 
 fn store_opcode(k : ssa.TypeKind) : u8 {
 	match k {
-		case .BOOL, .U8, .I8: return W_I32_STORE8;
+		case .Bool, .U8, .I8: return W_I32_STORE8;
 		case .I16, .U16: return W_I32_STORE16;
-		case .I64, .U64, .PTR: return W_I64_STORE;
+		case .I64, .U64, .Ptr: return W_I64_STORE;
 		case .F32: return W_F32_STORE;
 		case .F64: return W_F64_STORE;
 		case: return W_I32_STORE;
@@ -644,11 +644,11 @@ fn arithmetic_opcode(op : ssa.Opcode, k : ssa.TypeKind) : u8 {
 	// for i32, i64, f32 and f64; bit operations are of integers only
 	var opcodes : [4]u8 = zero;
 	match op {
-		case .ADD: opcodes = [W_I32_ADD, W_I64_ADD, W_F32_ADD, W_F64_ADD];
-		case .SUB: opcodes = [W_I32_SUB, W_I64_SUB, W_F32_SUB, W_F64_SUB];
-		case .MUL: opcodes = [W_I32_MUL, W_I64_MUL, W_F32_MUL, W_F64_MUL];
-		case .BIT_AND: opcodes = [W_I32_AND, W_I64_AND, 0, 0];
-		case .BIT_OR: opcodes = [W_I32_OR, W_I64_OR, 0, 0];
+		case .Add: opcodes = [W_I32_ADD, W_I64_ADD, W_F32_ADD, W_F64_ADD];
+		case .Sub: opcodes = [W_I32_SUB, W_I64_SUB, W_F32_SUB, W_F64_SUB];
+		case .Mul: opcodes = [W_I32_MUL, W_I64_MUL, W_F32_MUL, W_F64_MUL];
+		case .BitAnd: opcodes = [W_I32_AND, W_I64_AND, 0, 0];
+		case .BitOr: opcodes = [W_I32_OR, W_I64_OR, 0, 0];
 		case: opcodes = [W_I32_XOR, W_I64_XOR, 0, 0];
 	}
 	match value_type(k) {
@@ -661,7 +661,7 @@ fn arithmetic_opcode(op : ssa.Opcode, k : ssa.TypeKind) : u8 {
 
 fn compare_opcode(op : ssa.Opcode, k : ssa.TypeKind) : u8 {
 	// EQ, NE, LT, LE, GT, GE
-	const index = (op as u8 - ssa.Opcode.EQ as u8) as i32;
+	const index = (op as u8 - ssa.Opcode.Eq as u8) as i32;
 	const type_byte = value_type(k);
 	if type_byte == WT_F32 {
 		const opcodes : [6]u8 = [W_F32_EQ, W_F32_NE, W_F32_LT, W_F32_LE, W_F32_GT, W_F32_GE];
@@ -684,7 +684,7 @@ fn compare_opcode(op : ssa.Opcode, k : ssa.TypeKind) : u8 {
 
 fn emit_division(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k : ssa.TypeKind) : void {
 	const w = &e.code;
-	const is_div = inst.op == .DIV;
+	const is_div = inst.op == .Div;
 	const text : []const u8 = is_div ? "division by zero" : "modulo by zero";
 	const type_byte = value_type(k);
 	const wide = type_byte == WT_I64;
@@ -733,7 +733,7 @@ fn emit_division(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32
 
 fn shift_opcode(op : ssa.Opcode, k : ssa.TypeKind) : u8 {
 	const wide = is_wide_kind(k);
-	if op == .SHL { return wide ? W_I64_SHL : W_I32_SHL; }
+	if op == .Shl { return wide ? W_I64_SHL : W_I32_SHL; }
 	if ssa.type_is_signed_int(k) { return wide ? W_I64_SHR_S : W_I32_SHR_S; }
 	return wide ? W_I64_SHR_U : W_I32_SHR_U;
 }
@@ -743,7 +743,7 @@ fn emit_shift(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k
 	const w = &e.code;
 	const width = emit_c.int_bit_width(k);
 	const wide = is_wide_kind(k);
-	const arithmetic = inst.op == .SHR and ssa.type_is_signed_int(k);
+	const arithmetic = inst.op == .Shr and ssa.type_is_signed_int(k);
 	const count = e.scratch[0];
 	push_as_i64(e, f, inst.op1);
 	put_local_set(w, count);
@@ -787,7 +787,7 @@ fn emit_cast(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k 
 	const w = &e.code;
 	const source = value_kind(e, f, inst.op0);
 	push_value(e, f, inst.op0);
-	if k == .BOOL {
+	if k == .Bool {
 		if ssa.type_is_float(source) {
 			push_zero(e, source);
 			put_byte(w, source == .F32 ? W_F32_NE : W_F64_NE);
@@ -810,7 +810,7 @@ fn emit_cast(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k 
 		const is32 = source == .F32;
 		match k {
 			case .I64: put_prefixed(w, is32 ? W_I64_TRUNC_SAT_F32_S : W_I64_TRUNC_SAT_F64_S);
-			case .U64, .PTR: put_prefixed(w, is32 ? W_I64_TRUNC_SAT_F32_U : W_I64_TRUNC_SAT_F64_U);
+			case .U64, .Ptr: put_prefixed(w, is32 ? W_I64_TRUNC_SAT_F32_U : W_I64_TRUNC_SAT_F64_U);
 			case .U32:
 				put_prefixed(w, is32 ? W_I64_TRUNC_SAT_F32_S : W_I64_TRUNC_SAT_F64_S);
 				put_byte(w, W_I32_WRAP_I64);
@@ -880,7 +880,7 @@ fn emit_slice_sub(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u3
 	put_access(w, W_I64_STORE, 8);
 }
 
-// the length of what a SLICE_SUB slices
+// the length of what a SliceSub slices
 fn push_slice_length(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, fixed : bool) : void {
 	if fixed {
 		put_i64_const(&e.code, inst.imm_u64 as i64);
@@ -919,11 +919,11 @@ fn emit_slice_ptr(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u3
 
 fn emit_load(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k : ssa.TypeKind) : void {
 	const w = &e.code;
-	if k == .VOID { return; }
+	if k == .Void { return; }
 	var source = inst.op0;
 	var offset = inst.aux_u32;
 	// EXTRACT of a scalar reads its bytes, which need memory to be read from
-	const spilled = inst.op == .EXTRACT and not is_memory_kind(value_kind(e, f, source));
+	const spilled = inst.op == .Extract and not is_memory_kind(value_kind(e, f, source));
 	if spilled {
 		push_frame_address(e, e.spill);
 		push_value(e, f, source);
@@ -950,7 +950,7 @@ fn emit_load(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : u32, k 
 fn emit_store(e : *WasmEmitter, f : *ssa.Function, pointer : u32, offset : u32, value : u32) : void {
 	const type_id = ssa.inst_at(f, value).value_type;
 	const k = kind_of(e, type_id);
-	if k == .VOID { return; }
+	if k == .Void { return; }
 	if is_memory_kind(k) {
 		push_address(e, f, pointer, offset);
 		push_value(e, f, value);
@@ -1004,8 +1004,8 @@ fn emit_call_direct(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id : 
 	if is_memory_kind(result) { push_frame_address(e, e.locs.get(id as i32).index); }
 	for a in 0..(inst.extra_count as u32) { push_value(e, f, c_body.extra_val(f, inst, a)); }
 	put_call(&e.code, function_index(e, inst.aux_u32));
-	if result != .VOID and not is_memory_kind(result) {
-		if k == .VOID { put_byte(&e.code, W_DROP); }
+	if result != .Void and not is_memory_kind(result) {
+		if k == .Void { put_byte(&e.code, W_DROP); }
 		else { set_local(e, id); }
 	}
 }
@@ -1025,13 +1025,13 @@ fn emit_call_indirect(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst, id 
 		push_value(e, f, value);
 	}
 	var result_type : u8 = WT_EMPTY;
-	if k != .VOID and not is_memory_kind(k) { result_type = value_type(k); }
+	if k != .Void and not is_memory_kind(k) { result_type = value_type(k); }
 	const signature = finish_signature(e, &params, result_type);
 
 	const callee_kind = value_kind(e, f, inst.op0);
 	push_value(e, f, inst.op0);
 	put_byte(w, is_wide_kind(callee_kind) ? W_I64_EQZ : W_I32_EQZ);
-	trap_if(e, f, id, callee_kind == .PTR ? "null C function pointer call" : "called a null function value");
+	trap_if(e, f, id, callee_kind == .Ptr ? "null C function pointer call" : "called a null function value");
 	push_value(e, f, inst.op0);
 	if is_wide_kind(callee_kind) { put_byte(w, W_I32_WRAP_I64); }
 	// the engine traps if the table has no function of this signature there
@@ -1064,7 +1064,7 @@ fn wasm_region(e : *WasmEmitter, depth : u32, loops_only : bool) : ?*WasmRegion 
 	var i = e.regions.size - 1;
 	while i >= 0 {
 		const region = e.regions.at(i);
-		if region.op == .LOOP or (region.op == .BLOCK and not loops_only) {
+		if region.op == .Loop or (region.op == .Block and not loops_only) {
 			if left == 0 { return region; }
 			left -= 1;
 		}
@@ -1094,7 +1094,7 @@ fn emit_continue(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst) : void {
 	for p in 0..count {
 		const value = c_body.extra_val(f, inst, p);
 		if is_memory_kind(value_kind(e, f, value)) {
-			copy_to(e, f, WasmLoc { .FRAME, e.temps.get((inst.extra_start + p) as i32) }, value);
+			copy_to(e, f, WasmLoc { .Frame, e.temps.get((inst.extra_start + p) as i32) }, value);
 		} else {
 			push_value(e, f, value);
 		}
@@ -1103,7 +1103,7 @@ fn emit_continue(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst) : void {
 		const p = count - 1 - i;
 		const param = body.params.get(p as i32);
 		const loc = e.locs.get(param as i32);
-		if loc.place == .LOCAL {
+		if loc.place == .Local {
 			put_local_set(w, loc.index);
 		} else {
 			push_frame_address(e, loc.index);
@@ -1118,15 +1118,15 @@ fn emit_continue(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst) : void {
 fn emit_block(e : *WasmEmitter, f : *ssa.Function, block_id : u32) : void {
 	const block = ssa.block_at(f, block_id);
 	var last = block.insts.size - 1;
-	while last >= 0 and ssa.inst_at(f, block.insts.get(last)).op == .NOP { last -= 1; }
+	while last >= 0 and ssa.inst_at(f, block.insts.get(last)).op == .Nop { last -= 1; }
 	var k : i32 = 0;
 	while k <= last and e.ok {
 		const id = block.insts.get(k);
 		const inst = ssa.inst_at(f, id);
-		if k == last and inst.op == .YIELD_BLOCK and e.regions.size > 0 {
+		if k == last and inst.op == .YieldBlock and e.regions.size > 0 {
 			// the end of an `if` or a block is its exit, the end of a loop body jumps back
 			const top = e.regions.back();
-			emit_exit(e, f, inst, top, top.op == .LOOP);
+			emit_exit(e, f, inst, top, top.op == .Loop);
 		} else {
 			emit_instruction(e, f, id);
 		}
@@ -1148,7 +1148,7 @@ fn emit_return(e : *WasmEmitter, f : *ssa.Function, inst : *ssa.Inst) : void {
 			push_value(e, f, inst.op0);
 			copy_bytes(e, size_of_type(e, f.return_type));
 		}
-	} else if k != .VOID {
+	} else if k != .Void {
 		if inst.op0 != ssa.INVALID_VAL { push_value(e, f, inst.op0); }
 		else { push_zero(e, k); }
 	}
@@ -1175,53 +1175,53 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 	const k = kind_of(e, inst.value_type);
 	const loc = e.locs.get(id as i32);
 	match inst.op {
-		case .NOP, .PARAM, .ALLOCA: {}
-		case .CONST_INT, .CONST_BOOL, .CONST_FLOAT, .CONST_FUNC, .CONST_STRING, .GLOBAL_PTR, .CONST_PTR: {}
-		case .CONST_ZERO:
-			if loc.place == .FRAME {
+		case .Nop, .Param, .Alloca: {}
+		case .ConstInt, .ConstBool, .ConstFloat, .ConstFunc, .ConstString, .GlobalPtr, .ConstPtr: {}
+		case .ConstZero:
+			if loc.place == .Frame {
 				push_frame_address(e, loc.index);
 				put_i32_const(w, 0);
 				put_i32_const(w, size_of_type(e, inst.value_type) as i32);
 				put_memory_fill(w);
 			}
-		case .CONST_BYTES:
-			if loc.place == .LOCAL {
+		case .ConstBytes:
+			if loc.place == .Local {
 				put_i32_const(w, (e.const_base + inst.aux_u32) as i32);
 				put_access(w, load_opcode(k), 0);
 				put_local_set(w, loc.index);
 			}
-		case .PTR_OFFSET:
+		case .PtrOffset:
 			push_value(e, f, inst.op0);
 			put_i64_const(w, inst.aux_u32 as i64);
 			put_byte(w, W_I64_ADD);
 			set_local(e, id);
-		case .INDEX_PTR:
+		case .IndexPtr:
 			push_value(e, f, inst.op0);
 			push_as_i64(e, f, inst.op1);
 			put_i64_const(w, inst.aux_u32 as i64);
 			put_byte(w, W_I64_MUL);
 			put_byte(w, W_I64_ADD);
 			set_local(e, id);
-		case .LOAD, .EXTRACT: emit_load(e, f, inst, id, k);
-		case .STORE: emit_store(e, f, inst.op0, inst.aux_u32, inst.op1);
-		case .MEMCPY:
+		case .Load, .Extract: emit_load(e, f, inst, id, k);
+		case .Store: emit_store(e, f, inst.op0, inst.aux_u32, inst.op1);
+		case .Memcpy:
 			push_address(e, f, inst.op0, 0);
 			push_address(e, f, inst.op1, 0);
 			copy_bytes(e, inst.aux_u32);
-		case .MEMZERO:
+		case .Memzero:
 			push_address(e, f, inst.op0, 0);
 			put_i32_const(w, 0);
 			put_i32_const(w, inst.aux_u32 as i32);
 			put_memory_fill(w);
-		case .INSERT: emit_insert(e, f, inst, id, k);
-		case .ADD, .SUB, .MUL, .BIT_AND, .BIT_OR, .BIT_XOR:
+		case .Insert: emit_insert(e, f, inst, id, k);
+		case .Add, .Sub, .Mul, .BitAnd, .BitOr, .BitXor:
 			push_value(e, f, inst.op0);
 			push_value(e, f, inst.op1);
 			put_byte(w, arithmetic_opcode(inst.op, k));
 			normalize(e, k);
 			set_local(e, id);
-		case .DIV, .MOD: emit_division(e, f, inst, id, k);
-		case .NEG:
+		case .Div, .Mod: emit_division(e, f, inst, id, k);
+		case .Neg:
 			if ssa.type_is_float(k) {
 				push_value(e, f, inst.op0);
 				put_byte(w, k == .F32 ? W_F32_NEG : W_F64_NEG);
@@ -1232,28 +1232,28 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 				normalize(e, k);
 			}
 			set_local(e, id);
-		case .SQRT:
+		case .Sqrt:
 			push_value(e, f, inst.op0);
 			put_byte(w, k == .F32 ? W_F32_SQRT : W_F64_SQRT);
 			set_local(e, id);
-		case .NOT:
+		case .Not:
 			push_value(e, f, inst.op0);
 			put_byte(w, W_I32_EQZ);
 			set_local(e, id);
-		case .BIT_NOT:
+		case .BitNot:
 			push_value(e, f, inst.op0);
 			push_int(e, k, 0xffffffffffffffff);
 			put_byte(w, is_wide_kind(k) ? W_I64_XOR : W_I32_XOR);
 			normalize(e, k);
 			set_local(e, id);
-		case .SHL, .SHR: emit_shift(e, f, inst, id, k);
-		case .EQ, .NE, .LT, .LE, .GT, .GE:
+		case .Shl, .Shr: emit_shift(e, f, inst, id, k);
+		case .Eq, .Ne, .Lt, .Le, .Gt, .Ge:
 			push_value(e, f, inst.op0);
 			push_value(e, f, inst.op1);
 			put_byte(w, compare_opcode(inst.op, value_kind(e, f, inst.op0)));
 			set_local(e, id);
-		case .CAST: emit_cast(e, f, inst, id, k);
-		case .SELECT:
+		case .Cast: emit_cast(e, f, inst, id, k);
+		case .Select:
 			if is_memory_kind(k) { push_frame_address(e, loc.index); }
 			push_value(e, f, inst.op1);
 			push_value(e, f, inst.op2);
@@ -1261,26 +1261,26 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 			put_byte(w, W_SELECT);
 			if is_memory_kind(k) { copy_bytes(e, size_of_type(e, inst.value_type)); }
 			else { set_local(e, id); }
-		case .BOUNDS_CHECK:
+		case .BoundsCheck:
 			push_as_i64(e, f, inst.op0);
 			put_i64_const(w, inst.imm_u64 as i64);
 			put_byte(w, W_I64_GE_U);
 			trap_if(e, f, id, "index out of bounds");
-		case .SLICE_MAKE:
+		case .SliceMake:
 			push_frame_address(e, loc.index);
 			push_value(e, f, inst.op0);
 			put_access(w, W_I64_STORE, 0);
 			push_frame_address(e, loc.index);
 			push_as_i64(e, f, inst.op1);
 			put_access(w, W_I64_STORE, 8);
-		case .SLICE_SUB: emit_slice_sub(e, f, inst, id);
-		case .SLICE_PTR: emit_slice_ptr(e, f, inst, id);
-		case .SLICE_LEN:
+		case .SliceSub: emit_slice_sub(e, f, inst, id);
+		case .SlicePtr: emit_slice_ptr(e, f, inst, id);
+		case .SliceLen:
 			const rest = push_base(e, f, inst.op0, 0);
 			put_access(w, W_I64_LOAD, rest + 8);
 			if not is_wide_kind(k) { put_byte(w, W_I32_WRAP_I64); }
 			set_local(e, id);
-		case .SLICE_EQ:
+		case .SliceEq:
 			push_value(e, f, inst.op0);
 			push_value(e, f, inst.op1);
 			put_i32_const(w, inst.aux_u32 as i32);
@@ -1288,27 +1288,27 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 			put_i32_const(w, element == .EX_TYPE_F32 ? 4 : (element == .EX_TYPE_F64 ? 8 : 0));
 			put_call(w, helper_index(e, HELPER_SLICE_EQ));
 			set_local(e, id);
-		case .CALL_DIRECT: emit_call_direct(e, f, inst, id, k);
-		case .CALL_INDIRECT: emit_call_indirect(e, f, inst, id, k);
-		case .YIELD: wasm_fail(e, "yield is not supported by the wasm backend");
-		case .PANIC: emit_panic(e, f, inst, id);
-		case .UNREACHABLE: emit_trap(e, f, id, "unreachable");
-		case .RETURN: emit_return(e, f, inst);
-		case .REGION_RESULT:
+		case .CallDirect: emit_call_direct(e, f, inst, id, k);
+		case .CallIndirect: emit_call_indirect(e, f, inst, id, k);
+		case .Yield: wasm_fail(e, "yield is not supported by the wasm backend");
+		case .Panic: emit_panic(e, f, inst, id);
+		case .Unreachable: emit_trap(e, f, id, "unreachable");
+		case .Return: emit_return(e, f, inst);
+		case .RegionResult:
 			const region = ssa.inst_at(f, inst.op0);
 			const source = e.result_locs.get((region.result_start + inst.aux_u32) as i32);
-			if loc.place == .LOCAL {
+			if loc.place == .Local {
 				put_local_get(w, source.index);
 				put_local_set(w, loc.index);
-			} else if loc.place == .FRAME {
+			} else if loc.place == .Frame {
 				push_frame_address(e, loc.index);
 				push_frame_address(e, source.index);
 				copy_bytes(e, size_of_type(e, inst.value_type));
 			}
-		case .IF:
+		case .If:
 			push_value(e, f, inst.op0);
 			open_label(e, W_IF);
-			_ = e.regions.push(WasmRegion { .IF, id, ssa.INVALID_BLOCK, e.labels });
+			_ = e.regions.push(WasmRegion { .If, id, ssa.INVALID_BLOCK, e.labels });
 			emit_block(e, f, inst.block0);
 			if inst.block1 != ssa.INVALID_BLOCK and not c_body.block_is_empty_yield(f, inst.block1) {
 				put_byte(w, W_ELSE);
@@ -1316,7 +1316,7 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 			}
 			e.regions.size -= 1;
 			close_label(e);
-		case .LOOP:
+		case .Loop:
 			const body = ssa.block_at(f, inst.block0);
 			var count = inst.extra_count as u32;
 			if count > body.params.size as u32 { count = body.params.size as u32; }
@@ -1324,7 +1324,7 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 				copy_to(e, f, e.locs.get(body.params.get(p as i32) as i32), c_body.extra_val(f, inst, p));
 			}
 			open_label(e, W_BLOCK);
-			_ = e.regions.push(WasmRegion { .LOOP, id, inst.block0, e.labels });
+			_ = e.regions.push(WasmRegion { .Loop, id, inst.block0, e.labels });
 			open_label(e, W_LOOP);
 			emit_block(e, f, inst.block0);
 			// a body that reaches its end runs again
@@ -1332,19 +1332,19 @@ fn emit_instruction(e : *WasmEmitter, f : *ssa.Function, id : u32) : void {
 			close_label(e);
 			e.regions.size -= 1;
 			close_label(e);
-		case .BLOCK:
+		case .Block:
 			open_label(e, W_BLOCK);
-			_ = e.regions.push(WasmRegion { .BLOCK, id, inst.block0, e.labels });
+			_ = e.regions.push(WasmRegion { .Block, id, inst.block0, e.labels });
 			emit_block(e, f, inst.block0);
 			e.regions.size -= 1;
 			close_label(e);
-		case .YIELD_BLOCK:
+		case .YieldBlock:
 			if e.regions.size == 0 { wasm_fail(e, "YIELD_BLOCK outside region"); return; }
 			emit_exit(e, f, inst, e.regions.back(), true);
-		case .BREAK:
+		case .Break:
 			const target = wasm_region(e, inst.aux_u32, false) else { wasm_fail(e, "BREAK target not found"); return; };
 			emit_exit(e, f, inst, target, true);
-		case .CONTINUE: emit_continue(e, f, inst);
+		case .Continue: emit_continue(e, f, inst);
 	}
 }
 
@@ -1413,7 +1413,7 @@ fn emit_function(e : *WasmEmitter, f : *ssa.Function) : void {
 	}
 
 	if f.entry_block != ssa.INVALID_BLOCK { emit_block(e, f, f.entry_block); }
-	if kind_of(e, f.return_type) == .VOID or sret != 0 { epilogue(e); }
+	if kind_of(e, f.return_type) == .Void or sret != 0 { epilogue(e); }
 	else { put_byte(w, W_UNREACHABLE); }
 	end_body(e, signature, f.name.length > 0 ? f.name : "<anonymous>");
 }
@@ -1619,10 +1619,10 @@ fn emit_extern(e : *WasmEmitter, f : *ssa.Function, fi : i32) : void {
 		if sret != 0 { put_local_get(w, 0); }
 		for i in 0..f.param_types.size {
 			put_local_get(w, sret + i as u32);
-			if kind_of(e, f.param_types.get(i)) == .PTR { put_byte(w, W_I32_WRAP_I64); }
+			if kind_of(e, f.param_types.get(i)) == .Ptr { put_byte(w, W_I32_WRAP_I64); }
 		}
 		put_call(w, import_index as u32);
-		if result == .PTR { put_byte(w, W_I64_EXTEND_I32_U); }
+		if result == .Ptr { put_byte(w, W_I64_EXTEND_I32_U); }
 	} else {
 		put_byte(w, W_UNREACHABLE); // nothing refers to it
 	}
@@ -1652,10 +1652,10 @@ fn emit_export_thunk(e : *WasmEmitter, f : *ssa.Function, fi : u32) : void {
 	if sret != 0 { put_local_get(w, 0); }
 	for i in 0..f.param_types.size {
 		put_local_get(w, sret + i as u32);
-		if kind_of(e, f.param_types.get(i)) == .PTR { put_byte(w, W_I64_EXTEND_I32_U); }
+		if kind_of(e, f.param_types.get(i)) == .Ptr { put_byte(w, W_I64_EXTEND_I32_U); }
 	}
 	put_call(w, function_index(e, fi));
-	if result == .PTR { put_byte(w, W_I32_WRAP_I64); }
+	if result == .Ptr { put_byte(w, W_I32_WRAP_I64); }
 	end_body(e, signature, f.name);
 }
 
@@ -1664,11 +1664,11 @@ fn emit_start(e : *WasmEmitter, main_function : *ssa.Function, main_index : u32)
 	const parameters = main_function.param_types.size;
 	var bad = parameters != 0 and parameters != 2;
 	if parameters == 2 {
-		bad = not ssa.type_is_int(kind_of(e, main_function.param_types.get(0))) or kind_of(e, main_function.param_types.get(1)) != .PTR;
+		bad = not ssa.type_is_int(kind_of(e, main_function.param_types.get(0))) or kind_of(e, main_function.param_types.get(1)) != .Ptr;
 	}
 	if bad { wasm_fail(e, "main takes either nothing or (argc : i32, argv : cptr)"); return; }
 	const result = kind_of(e, main_function.return_type);
-	if result != .VOID and result != .BOOL and not ssa.type_is_int(result) {
+	if result != .Void and result != .Bool and not ssa.type_is_int(result) {
 		wasm_fail(e, "main must return void or an integer");
 		return;
 	}
@@ -1687,7 +1687,7 @@ fn emit_start(e : *WasmEmitter, main_function : *ssa.Function, main_index : u32)
 		put_byte(w, W_I64_EXTEND_I32_U);
 	}
 	put_call(w, function_index(e, main_index));
-	if result == .VOID { put_i32_const(w, 0); }
+	if result == .Void { put_i32_const(w, 0); }
 	else if is_wide_kind(result) { put_byte(w, W_I32_WRAP_I64); }
 	end_body(e, signature, "_start");
 }

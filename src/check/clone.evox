@@ -21,19 +21,19 @@ import "coro"
 
 fn make_comptime_value_expression(c : *Checker, unit : *Unit, arg : ComptimeValue) : *Expression {
 	match arg.kind {
-		case .TYPE:
-			const type_expr = new_expr_in(unit.arena, ResolvedTypeExpression, .RESOLVED_TYPE);
+		case .Type:
+			const type_expr = new_expr_in(unit.arena, ResolvedTypeExpression, .ResolvedType);
 			type_expr.base.resolved_type = arg.value_type;
 			return cast(type_expr, Expression);
-		case .VALUE:
-			if not is_resolved(arg.value_type) { return new_expr_in(unit.arena, Expression, .INVALID); }
-			const expr = new_expr_in(unit.arena, Expression, .CONSTANT);
+		case .Value:
+			if not is_resolved(arg.value_type) { return new_expr_in(unit.arena, Expression, .Invalid); }
+			const expr = new_expr_in(unit.arena, Expression, .Constant);
 			expr.resolved_type = arg.value_type;
 			expr.eval_stage = comptime_stage_for_type(c, arg.value_type);
 			// Freeze the existing value instead of decoding it into literal syntax.
 			set_expr_comptime_value(unit.arena, expr, persist(unit.arena, arg));
 			return expr;
-		case: return new_expr_in(unit.arena, Expression, .INVALID);
+		case: return new_expr_in(unit.arena, Expression, .Invalid);
 	}
 }
 
@@ -92,7 +92,7 @@ fn clone_attributes(c : *Checker, unit : *Unit, attributes : ?*List(Attribute), 
 }
 
 pub fn clone_function(c : *Checker, unit : *Unit, source : *FunctionExpression, bindings : ?*TemplateBindings) : *FunctionExpression {
-	const function = new_expr_in(unit.arena, FunctionExpression, .FUNCTION);
+	const function = new_expr_in(unit.arena, FunctionExpression, .Function);
 	function.params.init(unit.arena);
 	function.template_function_instances.init(unit.arena);
 	function.bytecode_index = NO_INDEX;
@@ -120,7 +120,7 @@ pub fn clone_function(c : *Checker, unit : *Unit, source : *FunctionExpression, 
 
 // A name bound by the template becomes the bound value, anything else stays a name.
 fn clone_name(c : *Checker, unit : *Unit, src : *Expression, bindings : ?*TemplateBindings) : *Expression {
-	if src.kind == .IDENTIFIER {
+	if src.kind == .Identifier {
 		const id = cast(src, IdentifierExpression);
 		if const map = c.coro_locals {
 			if const slot = id.slot {
@@ -129,13 +129,13 @@ fn clone_name(c : *Checker, unit : *Unit, src : *Expression, bindings : ?*Templa
 			}
 		}
 		if const binding = find_template_binding(bindings, id.base.token.value) { return make_comptime_value_expression(c, unit, binding.arg); }
-		const copy = new_expr_in(unit.arena, IdentifierExpression, .IDENTIFIER);
+		const copy = new_expr_in(unit.arena, IdentifierExpression, .Identifier);
 		copy.base.token = src.token;
 		return cast(copy, Expression);
 	}
 	const generic = cast(src, GenericIdentifierExpression);
 	if const bound = find_template_binding(bindings, generic.name) { return make_comptime_value_expression(c, unit, bound.arg); }
-	const name = new_expr_in(unit.arena, GenericIdentifierExpression, .GENERIC_IDENTIFIER);
+	const name = new_expr_in(unit.arena, GenericIdentifierExpression, .GenericIdentifier);
 	name.name = generic.name;
 	return cast(name, Expression);
 }
@@ -144,86 +144,86 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 	const arena = unit.arena;
 	var out : ?*Expression = null;
 	match src.kind {
-		case .CONSTANT: out = make_comptime_value_expression(c, unit, expr_comptime_value(src));
-		case .IDENTIFIER, .GENERIC_IDENTIFIER: out = clone_name(c, unit, src, bindings);
-		case .UNION_TYPE:
+		case .Constant: out = make_comptime_value_expression(c, unit, expr_comptime_value(src));
+		case .Identifier, .GenericIdentifier: out = clone_name(c, unit, src, bindings);
+		case .UnionType:
 			const union_source = cast(src, UnionTypeExpression);
 			const union_copy = new_expr_in(arena, UnionTypeExpression, src.kind);
 			clone_list(c, unit, &union_copy.members, &union_source.members, bindings);
 			out = cast(union_copy, Expression);
-		case .INT_LITERAL:
+		case .IntLiteral:
 			const int_copy = new_expr_in(arena, IntLiteralExpression, src.kind);
 			int_copy.value = cast(src, IntLiteralExpression).value;
 			out = cast(int_copy, Expression);
-		case .FLOAT_LITERAL:
+		case .FloatLiteral:
 			const float_copy = new_expr_in(arena, FloatLiteralExpression, src.kind);
 			float_copy.value = cast(src, FloatLiteralExpression).value;
 			out = cast(float_copy, Expression);
-		case .STRING_LITERAL:
+		case .StringLiteral:
 			const string_copy = new_expr_in(arena, StringLiteralExpression, src.kind);
 			string_copy.value = cast(src, StringLiteralExpression).value;
 			out = cast(string_copy, Expression);
-		case .BOOL_LITERAL:
+		case .BoolLiteral:
 			const bool_copy = new_expr_in(arena, BoolLiteralExpression, src.kind);
 			bool_copy.value = cast(src, BoolLiteralExpression).value;
 			out = cast(bool_copy, Expression);
-		case .TYPEOF:
+		case .Typeof:
 			const typeof_copy = new_expr_in(arena, TypeofExpression, src.kind);
 			typeof_copy.operand = clone_expression(c, unit, cast(src, TypeofExpression).operand, bindings);
 			out = cast(typeof_copy, Expression);
-		case .TYPE_LITERAL:
+		case .TypeLiteral:
 			const literal_copy = new_expr_in(arena, TypeLiteralExpression, src.kind);
 			literal_copy.literal = cast(src, TypeLiteralExpression).literal;
 			out = cast(literal_copy, Expression);
-		case .RESOLVED_TYPE:
+		case .ResolvedType:
 			const resolved_copy = new_expr_in(arena, ResolvedTypeExpression, src.kind);
 			resolved_copy.base.resolved_type = src.resolved_type;
 			out = cast(resolved_copy, Expression);
-		case .ARRAY_TYPE:
+		case .ArrayType:
 			const array_source = cast(src, ArrayTypeExpression);
 			const array_copy = new_expr_in(arena, ArrayTypeExpression, src.kind);
 			array_copy.size = clone_expression(c, unit, array_source.size, bindings);
 			array_copy.element_type = clone_expression(c, unit, array_source.element_type, bindings);
 			out = cast(array_copy, Expression);
-		case .TUPLE_TYPE:
+		case .TupleType:
 			const tuple_source = cast(src, TupleTypeExpression);
 			const tuple_copy = new_expr_in(arena, TupleTypeExpression, src.kind);
 			clone_list(c, unit, &tuple_copy.elements, &tuple_source.elements, bindings);
 			out = cast(tuple_copy, Expression);
-		case .POINTER_TYPE:
+		case .PointerType:
 			const pointer_source = cast(src, PointerTypeExpression);
 			const pointer_copy = new_expr_in(arena, PointerTypeExpression, src.kind);
 			pointer_copy.inner = clone_expression(c, unit, pointer_source.inner, bindings);
 			pointer_copy.is_const = pointer_source.is_const;
 			out = cast(pointer_copy, Expression);
-		case .DEREFERENCE:
+		case .Dereference:
 			const deref_copy = new_expr_in(arena, DereferenceExpression, src.kind);
 			deref_copy.subject = clone_expression(c, unit, cast(src, DereferenceExpression).subject, bindings);
 			out = cast(deref_copy, Expression);
-		case .ADDRESSOF:
+		case .Addressof:
 			const address_copy = new_expr_in(arena, AddressOfExpression, src.kind);
 			address_copy.subject = clone_expression(c, unit, cast(src, AddressOfExpression).subject, bindings);
 			address_copy.of_temporary = cast(src, AddressOfExpression).of_temporary;
 			out = cast(address_copy, Expression);
-		case .AWAIT:
+		case .Await:
 			const await_copy = new_expr_in(arena, AwaitExpression, src.kind);
 			await_copy.subject = clone_expression(c, unit, cast(src, AwaitExpression).subject, bindings);
 			out = cast(await_copy, Expression);
-		case .IMPORT:
+		case .Import:
 			const imp_copy = new_expr_in(arena, ImportExpression, src.kind);
 			imp_copy.path = clone_expression(c, unit, cast(src, ImportExpression).path, bindings);
 			out = cast(imp_copy, Expression);
-		case .SLICE_TYPE:
+		case .SliceType:
 			const slice_type_source = cast(src, SliceTypeExpression);
 			const slice_type_copy = new_expr_in(arena, SliceTypeExpression, src.kind);
 			slice_type_copy.element_type = clone_expression(c, unit, slice_type_source.element_type, bindings);
 			slice_type_copy.is_const = slice_type_source.is_const;
 			out = cast(slice_type_copy, Expression);
-		case .NULLABLE_TYPE:
+		case .NullableType:
 			const nullable_copy = new_expr_in(arena, NullableTypeExpression, src.kind);
 			nullable_copy.inner = clone_expression(c, unit, cast(src, NullableTypeExpression).inner, bindings);
 			out = cast(nullable_copy, Expression);
-		case .FUNCTION_TYPE:
+		case .FunctionType:
 			const fn_source = cast(src, FunctionTypeExpression);
 			const fn_copy = new_expr_in(arena, FunctionTypeExpression, src.kind);
 			fn_copy.is_extern = fn_source.is_extern;
@@ -235,31 +235,31 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			}
 			fn_copy.return_type = clone_expression(c, unit, fn_source.return_type, bindings);
 			out = cast(fn_copy, Expression);
-		case .SIZEOF:
+		case .Sizeof:
 			const size_source = cast(src, SizeofExpression);
 			const size_copy = new_expr_in(arena, SizeofExpression, src.kind);
 			size_copy.type_expr = clone_expression(c, unit, size_source.type_expr, bindings);
 			size_copy.is_align = size_source.is_align;
 			out = cast(size_copy, Expression);
-		case .PANIC:
+		case .Panic:
 			const panic_copy = new_expr_in(arena, PanicExpression, src.kind);
 			const panic_source = cast(src, PanicExpression);
 			clone_list(c, unit, &panic_copy.messages, &panic_source.messages, bindings);
 			out = cast(panic_copy, Expression);
-		case .CALL:
+		case .Call:
 			const call_source = cast(src, CallExpression);
 			const call_copy = new_expr_in(arena, CallExpression, src.kind);
 			call_copy.callee = clone_expression(c, unit, call_source.callee, bindings);
 			clone_list(c, unit, &call_copy.args, &call_source.args, bindings);
 			call_copy.variadic_args_packed = call_source.variadic_args_packed;
 			out = cast(call_copy, Expression);
-		case .UNARY:
+		case .Unary:
 			const unary_source = cast(src, UnaryExpression);
 			const unary_copy = new_expr_in(arena, UnaryExpression, src.kind);
 			unary_copy.op = unary_source.op;
 			unary_copy.expression = clone_expression(c, unit, unary_source.expression, bindings);
 			out = cast(unary_copy, Expression);
-		case .BINARY:
+		case .Binary:
 			const binary_source = cast(src, BinaryExpression);
 			const binary_copy = new_expr_in(arena, BinaryExpression, src.kind);
 			binary_copy.op = binary_source.op;
@@ -267,21 +267,21 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			binary_copy.lhs = clone_expression(c, unit, binary_source.lhs, bindings);
 			binary_copy.rhs = clone_expression(c, unit, binary_source.rhs, bindings);
 			out = cast(binary_copy, Expression);
-		case .TERNARY:
+		case .Ternary:
 			const ternary_source = cast(src, TernaryExpression);
 			const ternary_copy = new_expr_in(arena, TernaryExpression, src.kind);
 			ternary_copy.condition = clone_expression(c, unit, ternary_source.condition, bindings);
 			ternary_copy.true_expr = clone_expression(c, unit, ternary_source.true_expr, bindings);
 			ternary_copy.false_expr = clone_expression(c, unit, ternary_source.false_expr, bindings);
 			out = cast(ternary_copy, Expression);
-		case .CAST:
+		case .Cast:
 			const cast_source = cast(src, CastExpression);
 			const cast_copy = new_expr_in(arena, CastExpression, src.kind);
 			cast_copy.expression = clone_expression(c, unit, cast_source.expression, bindings);
 			cast_copy.type_expr = clone_expression(c, unit, cast_source.type_expr, bindings);
 			out = cast(cast_copy, Expression);
-		case .MEMBER: out = clone_member(c, unit, cast(src, MemberExpression), bindings);
-		case .TYPE_MEMBER:
+		case .Member: out = clone_member(c, unit, cast(src, MemberExpression), bindings);
+		case .TypeMember:
 			const type_member_source = cast(src, TypeMemberExpression);
 			const type_member_copy = new_expr_in(arena, TypeMemberExpression, src.kind);
 			type_member_copy.expression = clone_expression(c, unit, type_member_source.expression, bindings);
@@ -289,11 +289,11 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			type_member_copy.comptime_string = type_member_source.comptime_string;
 			type_member_copy.reflected_type = type_member_source.reflected_type;
 			out = cast(type_member_copy, Expression);
-		case .UNPACK_TUPLE:
+		case .UnpackTuple:
 			const unpack_copy = new_expr_in(arena, UnpackTupleExpression, src.kind);
 			unpack_copy.subject = clone_expression(c, unit, cast(src, UnpackTupleExpression).subject, bindings);
 			out = cast(unpack_copy, Expression);
-		case .BRACKET:
+		case .Bracket:
 			const bracket_source = cast(src, BracketExpression);
 			const bracket_copy = new_expr_in(arena, BracketExpression, src.kind);
 			bracket_copy.subject = clone_expression(c, unit, bracket_source.subject, bindings);
@@ -302,14 +302,14 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			bracket_copy.tuple_index = bracket_source.tuple_index;
 			bracket_copy.is_unpack_element = bracket_source.is_unpack_element;
 			out = cast(bracket_copy, Expression);
-		case .SLICE:
+		case .Slice:
 			const slice_source = cast(src, SliceExpression);
 			const slice_copy = new_expr_in(arena, SliceExpression, src.kind);
 			slice_copy.subject = clone_expression(c, unit, slice_source.subject, bindings);
 			slice_copy.begin = clone_optional(c, unit, slice_source.begin, bindings);
 			slice_copy.end = clone_optional(c, unit, slice_source.end, bindings);
 			out = cast(slice_copy, Expression);
-		case .STRUCT_LITERAL:
+		case .StructLiteral:
 			const literal_source = cast(src, StructLiteralExpression);
 			const struct_literal_copy = new_expr_in(arena, StructLiteralExpression, src.kind);
 			struct_literal_copy.type_expr = clone_optional(c, unit, literal_source.type_expr, bindings);
@@ -320,19 +320,19 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 				_ = struct_literal_copy.entries.push(StructLiteralEntry { entry.name, clone_expression(c, unit, entry.value, bindings), entry.resolved_field_index });
 			}
 			out = cast(struct_literal_copy, Expression);
-		case .ARRAY_LITERAL:
+		case .ArrayLiteral:
 			const elements_source = cast(src, ArrayLiteralExpression);
 			const elements_copy = new_expr_in(arena, ArrayLiteralExpression, src.kind);
 			clone_list(c, unit, &elements_copy.values, &elements_source.values, bindings);
 			elements_copy.is_variadic_pack = elements_source.is_variadic_pack;
 			out = cast(elements_copy, Expression);
-		case .TUPLE_LITERAL:
+		case .TupleLiteral:
 			const values_source = cast(src, TupleLiteralExpression);
 			const values_copy = new_expr_in(arena, TupleLiteralExpression, src.kind);
 			clone_list(c, unit, &values_copy.values, &values_source.values, bindings);
 			out = cast(values_copy, Expression);
-		case .FUNCTION: out = cast(clone_function(c, unit, cast(src, FunctionExpression), bindings), Expression);
-		case .CLOSURE:
+		case .Function: out = cast(clone_function(c, unit, cast(src, FunctionExpression), bindings), Expression);
+		case .Closure:
 			const cl_source = cast(src, ClosureExpression);
 			const cl_copy = new_expr_in(arena, ClosureExpression, src.kind);
 			cl_copy.param_names.init(arena);
@@ -340,8 +340,8 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			cl_copy.captures.init(arena);
 			cl_copy.body = cast(clone_statement(c, unit, cast(cl_source.body, Statement), bindings), BlockStatement);
 			out = cast(cl_copy, Expression);
-		case .STRUCT: out = clone_struct(c, unit, cast(src, StructExpression), bindings);
-		case .ENUM:
+		case .Struct: out = clone_struct(c, unit, cast(src, StructExpression), bindings);
+		case .Enum:
 			const enum_source = cast(src, EnumExpression);
 			const enum_copy = new_expr_in(arena, EnumExpression, src.kind);
 			enum_copy.members.init(arena);
@@ -362,15 +362,15 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 }
 
 fn clone_member(c : *Checker, unit : *Unit, source : *MemberExpression, bindings : ?*TemplateBindings) : *Expression {
-	const copy = new_expr_in(unit.arena, MemberExpression, .MEMBER);
+	const copy = new_expr_in(unit.arena, MemberExpression, .Member);
 	// In a qualified type name (`lib.Foo`) the left identifier is an import alias, not a binding.
 	var alias = false;
 	if const object = source.expression {
-		if object.kind == .IDENTIFIER {
+		if object.kind == .Identifier {
 			alias = find_imported_unit_by_alias(c, unit, cast(object, IdentifierExpression).base.token.value) != null;
 		}
 		if alias {
-			const id = new_expr_in(unit.arena, IdentifierExpression, .IDENTIFIER);
+			const id = new_expr_in(unit.arena, IdentifierExpression, .Identifier);
 			id.base.token = object.token;
 			copy.expression = cast(id, Expression);
 		}
@@ -387,7 +387,7 @@ fn clone_member(c : *Checker, unit : *Unit, source : *MemberExpression, bindings
 }
 
 fn clone_struct(c : *Checker, unit : *Unit, source : *StructExpression, bindings : ?*TemplateBindings) : *Expression {
-	const copy = new_expr_in(unit.arena, StructExpression, .STRUCT);
+	const copy = new_expr_in(unit.arena, StructExpression, .Struct);
 	copy.fields.init(unit.arena);
 	copy.operators.init(unit.arena);
 	copy.cached_name = "";
@@ -413,7 +413,7 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 	const arena = unit.arena;
 	var out : ?*Statement = null;
 	match src.kind {
-		case .BLOCK:
+		case .Block:
 			const block_source = cast(src, BlockStatement);
 			const block_copy = new_statement_in(arena, BlockStatement, src.kind);
 			block_copy.statements.init(arena);
@@ -421,15 +421,15 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 				_ = block_copy.statements.push(clone_statement(c, unit, block_source.statements.get(i), bindings));
 			}
 			out = cast(block_copy, Statement);
-		case .EXPRESSION:
+		case .Expression:
 			const expression_copy = new_statement_in(arena, ExpressionStatement, src.kind);
 			expression_copy.expression = clone_expression(c, unit, cast(src, ExpressionStatement).expression, bindings);
 			out = cast(expression_copy, Statement);
-		case .RETURN:
+		case .Return:
 			const return_copy = new_statement_in(arena, ReturnStatement, src.kind);
 			return_copy.expression = clone_optional(c, unit, cast(src, ReturnStatement).expression, bindings);
 			out = cast(return_copy, Statement);
-		case .VAR_DECL:
+		case .VarDecl:
 			const var_source = cast(src, VarDeclStatement);
 			if const map = c.coro_locals {
 				const fname = map_find_slot(map, &var_source.slot);
@@ -447,7 +447,7 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 			var_copy.is_immutable = var_source.is_immutable;
 			var_copy.is_comptime = var_source.is_comptime;
 			out = cast(var_copy, Statement);
-		case .ASSIGN:
+		case .Assign:
 			const assign_source = cast(src, AssignStatement);
 			const assign_copy = new_statement_in(arena, AssignStatement, src.kind);
 			assign_copy.lhs = clone_expression(c, unit, assign_source.lhs, bindings);
@@ -455,11 +455,11 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 			assign_copy.op = assign_source.op;
 			assign_copy.discard = assign_source.discard;
 			out = cast(assign_copy, Statement);
-		case .IF:
+		case .If:
 			const if_source = cast(src, IfStatement);
 			const if_copy = new_statement_in(arena, IfStatement, src.kind);
 			if const source_binding = if_source.nullable_binding {
-				const binding = new_statement_in(arena, VarDeclStatement, .VAR_DECL);
+				const binding = new_statement_in(arena, VarDeclStatement, .VarDecl);
 				init_var_decl_types(binding);
 				binding.name = source_binding.name;
 				binding.name_token = source_binding.name_token;
@@ -471,14 +471,14 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 			if_copy.body = clone_block(c, unit, if_source.body, bindings);
 			if_copy.else_branch = clone_optional_statement(c, unit, if_source.else_branch, bindings);
 			out = cast(if_copy, Statement);
-		case .MATCH: out = clone_match(c, unit, cast(src, MatchStatement), bindings);
-		case .WHILE:
+		case .Match: out = clone_match(c, unit, cast(src, MatchStatement), bindings);
+		case .While:
 			const while_source = cast(src, WhileStatement);
 			const while_copy = new_statement_in(arena, WhileStatement, src.kind);
 			while_copy.condition = clone_expression(c, unit, while_source.condition, bindings);
 			while_copy.body = clone_block(c, unit, while_source.body, bindings);
 			out = cast(while_copy, Statement);
-		case .FOR:
+		case .For:
 			const for_source = cast(src, ForStatement);
 			const for_copy = new_statement_in(arena, ForStatement, src.kind);
 			init_for_types(for_copy);
@@ -498,20 +498,20 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 			for_copy.end = clone_optional(c, unit, for_source.end, bindings);
 			for_copy.body = clone_block(c, unit, for_source.body, bindings);
 			out = cast(for_copy, Statement);
-		case .BREAK:
+		case .Break:
 			const break_copy = new_statement_in(arena, BreakStatement, src.kind);
 			break_copy.label = cast(src, BreakStatement).label;
 			out = cast(break_copy, Statement);
-		case .CONTINUE:
+		case .Continue:
 			const continue_copy = new_statement_in(arena, ContinueStatement, src.kind);
 			continue_copy.label = cast(src, ContinueStatement).label;
 			out = cast(continue_copy, Statement);
-		case .DEFER:
+		case .Defer:
 			const defer_copy = new_statement_in(arena, DeferStatement, src.kind);
 			defer_copy.statement = clone_statement(c, unit, cast(src, DeferStatement).statement, bindings);
 			out = cast(defer_copy, Statement);
-		case .YIELD: out = cast(new_statement_in(arena, YieldStatement, src.kind), Statement);
-		case .LABEL:
+		case .Yield: out = cast(new_statement_in(arena, YieldStatement, src.kind), Statement);
+		case .Label:
 			const label_source = cast(src, LabelStatement);
 			const label_copy = new_statement_in(arena, LabelStatement, src.kind);
 			label_copy.name = label_source.name;
@@ -525,7 +525,7 @@ pub fn clone_statement(c : *Checker, unit : *Unit, src : *Statement, bindings : 
 }
 
 fn clone_match(c : *Checker, unit : *Unit, source : *MatchStatement, bindings : ?*TemplateBindings) : *Statement {
-	const copy = new_statement_in(unit.arena, MatchStatement, .MATCH);
+	const copy = new_statement_in(unit.arena, MatchStatement, .Match);
 	copy.arms.init(unit.arena);
 	copy.comptime_arm = -1;
 	copy.subject = clone_expression(c, unit, source.subject, bindings);

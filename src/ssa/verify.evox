@@ -70,7 +70,7 @@ fn check_val(v : *Verifier, value : u32, user : u32) : bool {
 		verify_fail(v, "use of value not dominating use site", user);
 		return false;
 	}
-	if ssa.inst_at(v.f, value).op == .NOP {
+	if ssa.inst_at(v.f, value).op == .Nop {
 		verify_fail(v, "use of NOP instruction as operand", user);
 		return false;
 	}
@@ -84,8 +84,8 @@ fn types_structurally_equal(v : *Verifier, a : u32, b : u32) : bool {
 	const ta = ssa.get_type(v.mod, a);
 	const tb = ssa.get_type(v.mod, b);
 	if ta.kind != tb.kind or ta.byte_size != tb.byte_size or ta.alignment != tb.alignment { return false; }
-	if ta.kind == .SLICE { return types_structurally_equal(v, ta.element_type, tb.element_type); }
-	if ta.kind == .AGGREGATE {
+	if ta.kind == .Slice { return types_structurally_equal(v, ta.element_type, tb.element_type); }
+	if ta.kind == .Aggregate {
 		if ta.element_count != tb.element_count or ta.field_count != tb.field_count { return false; }
 		if ta.element_count > 0 and not types_structurally_equal(v, ta.element_type, tb.element_type) { return false; }
 		for i in 0..ta.field_count {
@@ -148,7 +148,7 @@ fn verify_block(v : *Verifier, bid : u32, owner_region : u32) : void {
 			continue;
 		}
 		const param = ssa.inst_at(v.f, pid);
-		if param.op != .PARAM or param.block != bid { verify_fail(v, "non-PARAM in block params", pid); }
+		if param.op != .Param or param.block != bid { verify_fail(v, "non-PARAM in block params", pid); }
 		_ = check_type(v, param.value_type, pid);
 		set_defined(v, pid, true);
 		_ = scope.push(pid);
@@ -162,7 +162,7 @@ fn verify_block(v : *Verifier, bid : u32, owner_region : u32) : void {
 			continue;
 		}
 		const inst = ssa.inst_at(v.f, id);
-		if inst.op == .NOP { continue; }
+		if inst.op == .Nop { continue; }
 		if saw_terminator {
 			verify_fail(v, "instruction after block terminator", id);
 			break;
@@ -185,7 +185,7 @@ fn find_frame(v : *Verifier, depth_in : u32, loops_only : bool) : i32 {
 	var k = v.regions.size - 1;
 	while k >= 0 {
 		const kind = v.regions.at(k).kind;
-		if kind == .LOOP or (not loops_only and kind == .BLOCK) {
+		if kind == .Loop or (not loops_only and kind == .Block) {
 			if depth == 0 { return k; }
 			depth -= 1;
 		}
@@ -207,76 +207,76 @@ fn check_exit_values(v : *Verifier, inst : *ssa.Inst, region : *ssa.Inst, arity_
 
 fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 	match inst.op {
-		case .NOP, .PARAM: verify_fail(v, "unexpected PARAM in block body", id);
-		case .CONST_INT, .CONST_FLOAT, .CONST_BOOL, .CONST_ZERO, .CONST_BYTES,
-			.CONST_STRING, .CONST_FUNC, .GLOBAL_PTR, .CONST_PTR, .YIELD, .UNREACHABLE: {}
-		case .ALLOCA:
+		case .Nop, .Param: verify_fail(v, "unexpected PARAM in block body", id);
+		case .ConstInt, .ConstFloat, .ConstBool, .ConstZero, .ConstBytes,
+			.ConstString, .ConstFunc, .GlobalPtr, .ConstPtr, .Yield, .Unreachable: {}
+		case .Alloca:
 			_ = check_type(v, inst.aux_u32, id);
 			if inst.value_type != ssa.TYPE_PTR { verify_fail(v, "ALLOCA must return PTR", id); }
-		case .PTR_OFFSET:
+		case .PtrOffset:
 			check_typed(v, inst.op0, ssa.TYPE_PTR, "PTR_OFFSET op0 must be PTR", id);
 			if inst.value_type != ssa.TYPE_PTR { verify_fail(v, "PTR_OFFSET must return PTR", id); }
-		case .INDEX_PTR:
+		case .IndexPtr:
 			check_typed(v, inst.op0, ssa.TYPE_PTR, "INDEX_PTR op0 must be PTR", id);
 			if check_val(v, inst.op1, id) and not ssa.type_is_int(kind_of_val(v, inst.op1)) { verify_fail(v, "INDEX_PTR op1 must be integer", id); }
 			if inst.value_type != ssa.TYPE_PTR { verify_fail(v, "INDEX_PTR must return PTR", id); }
-		case .LOAD: check_typed(v, inst.op0, ssa.TYPE_PTR, "LOAD op0 must be PTR", id);
-		case .STORE:
+		case .Load: check_typed(v, inst.op0, ssa.TYPE_PTR, "LOAD op0 must be PTR", id);
+		case .Store:
 			check_typed(v, inst.op0, ssa.TYPE_PTR, "STORE op0 must be PTR", id);
 			_ = check_val(v, inst.op1, id);
-		case .MEMCPY:
+		case .Memcpy:
 			check_typed(v, inst.op0, ssa.TYPE_PTR, "MEMCPY dst must be PTR", id);
 			check_typed(v, inst.op1, ssa.TYPE_PTR, "MEMCPY src must be PTR", id);
-		case .MEMZERO: check_typed(v, inst.op0, ssa.TYPE_PTR, "MEMZERO dst must be PTR", id);
-		case .EXTRACT: _ = check_val(v, inst.op0, id);
-		case .INSERT:
+		case .Memzero: check_typed(v, inst.op0, ssa.TYPE_PTR, "MEMZERO dst must be PTR", id);
+		case .Extract: _ = check_val(v, inst.op0, id);
+		case .Insert:
 			_ = check_val(v, inst.op0, id);
 			_ = check_val(v, inst.op1, id);
-		case .ADD, .SUB, .MUL, .DIV, .MOD, .BIT_AND, .BIT_OR, .BIT_XOR:
+		case .Add, .Sub, .Mul, .Div, .Mod, .BitAnd, .BitOr, .BitXor:
 			if check_val(v, inst.op0, id) and check_val(v, inst.op1, id) {
 				check_types(v, type_of_val(v, inst.op0), type_of_val(v, inst.op1), "binary operand type mismatch", id);
 				check_types(v, inst.value_type, type_of_val(v, inst.op0), "binary result type mismatch", id);
 			}
-		case .SHL, .SHR:
+		case .Shl, .Shr:
 			if check_val(v, inst.op0, id) and check_val(v, inst.op1, id) {
 				check_types(v, inst.value_type, type_of_val(v, inst.op0), "shift result type mismatch", id);
 				if not ssa.type_is_int(kind_of_val(v, inst.op1)) { verify_fail(v, "shift count must be integer", id); }
 			}
-		case .NEG, .SQRT, .NOT, .BIT_NOT:
+		case .Neg, .Sqrt, .Not, .BitNot:
 			if check_val(v, inst.op0, id) { check_types(v, inst.value_type, type_of_val(v, inst.op0), "unary result type mismatch", id); }
-		case .EQ, .NE, .LT, .LE, .GT, .GE:
+		case .Eq, .Ne, .Lt, .Le, .Gt, .Ge:
 			if check_val(v, inst.op0, id) and check_val(v, inst.op1, id) {
 				check_types(v, type_of_val(v, inst.op0), type_of_val(v, inst.op1), "compare operand type mismatch", id);
 			}
 			if inst.value_type != ssa.TYPE_BOOL { verify_fail(v, "comparison must return BOOL", id); }
-		case .CAST: _ = check_val(v, inst.op0, id);
-		case .SELECT:
+		case .Cast: _ = check_val(v, inst.op0, id);
+		case .Select:
 			check_typed(v, inst.op0, ssa.TYPE_BOOL, "SELECT condition must be BOOL", id);
 			if check_val(v, inst.op1, id) and check_val(v, inst.op2, id) {
 				check_types(v, type_of_val(v, inst.op1), type_of_val(v, inst.op2), "SELECT arms type mismatch", id);
 				check_types(v, inst.value_type, type_of_val(v, inst.op1), "SELECT result type mismatch", id);
 			}
-		case .BOUNDS_CHECK:
+		case .BoundsCheck:
 			if check_val(v, inst.op0, id) and not ssa.type_is_int(kind_of_val(v, inst.op0)) { verify_fail(v, "BOUNDS_CHECK index must be integer", id); }
-		case .SLICE_MAKE:
+		case .SliceMake:
 			check_typed(v, inst.op0, ssa.TYPE_PTR, "SLICE_MAKE base must be PTR", id);
 			check_typed(v, inst.op1, ssa.TYPE_I64, "SLICE_MAKE len must be I64", id);
-		case .SLICE_SUB:
+		case .SliceSub:
 			_ = check_val(v, inst.op0, id);
 			if inst.op1 != ssa.INVALID_VAL { _ = check_val(v, inst.op1, id); }
 			if inst.op2 != ssa.INVALID_VAL { _ = check_val(v, inst.op2, id); }
-		case .SLICE_PTR:
-			if check_val(v, inst.op0, id) and kind_of_val(v, inst.op0) != .SLICE { verify_fail(v, "SLICE_PTR op0 must be SLICE", id); }
+		case .SlicePtr:
+			if check_val(v, inst.op0, id) and kind_of_val(v, inst.op0) != .Slice { verify_fail(v, "SLICE_PTR op0 must be SLICE", id); }
 			if check_val(v, inst.op1, id) and not ssa.type_is_int(kind_of_val(v, inst.op1)) { verify_fail(v, "SLICE_PTR index must be integer", id); }
 			if inst.value_type != ssa.TYPE_PTR { verify_fail(v, "SLICE_PTR must return PTR", id); }
-		case .SLICE_LEN:
-			if check_val(v, inst.op0, id) and kind_of_val(v, inst.op0) != .SLICE { verify_fail(v, "SLICE_LEN op0 must be SLICE", id); }
+		case .SliceLen:
+			if check_val(v, inst.op0, id) and kind_of_val(v, inst.op0) != .Slice { verify_fail(v, "SLICE_LEN op0 must be SLICE", id); }
 			if inst.value_type != ssa.TYPE_I64 { verify_fail(v, "SLICE_LEN must return I64", id); }
-		case .SLICE_EQ:
+		case .SliceEq:
 			_ = check_val(v, inst.op0, id);
 			_ = check_val(v, inst.op1, id);
 			if inst.value_type != ssa.TYPE_BOOL { verify_fail(v, "SLICE_EQ must return BOOL", id); }
-		case .CALL_DIRECT: {
+		case .CallDirect: {
 			var found : ?*ssa.Function = null;
 			if inst.aux_u32 < (v.mod.functions.size as u32) { found = v.mod.functions.at(inst.aux_u32 as i32).*; }
 			if found == null {
@@ -295,19 +295,19 @@ fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 				check_types(v, inst.value_type, callee.return_type, "CALL_DIRECT return type mismatch", id);
 			}
 		}
-		case .CALL_INDIRECT:
+		case .CallIndirect:
 			_ = check_val(v, inst.op0, id);
 			for i in 0..(inst.extra_count as u32) { _ = check_val(v, operand_at(v, inst, i), id); }
-		case .PANIC: _ = check_val(v, inst.op0, id);
-		case .IF:
+		case .Panic: _ = check_val(v, inst.op0, id);
+		case .If:
 			check_typed(v, inst.op0, ssa.TYPE_BOOL, "IF condition must be BOOL", id);
 			if inst.result_count > 0 and inst.block1 == ssa.INVALID_BLOCK { verify_fail(v, "IF with results must have else_block", id); }
 			check_result_range(v, inst, "IF region_result_types out of range", id);
-			push_frame(v, .IF, id, ssa.INVALID_BLOCK);
+			push_frame(v, .If, id, ssa.INVALID_BLOCK);
 			verify_block(v, inst.block0, id);
 			if inst.block1 != ssa.INVALID_BLOCK { verify_block(v, inst.block1, id); }
 			pop_frame(v);
-		case .LOOP: {
+		case .Loop: {
 			const body_id = inst.block0;
 			if body_id == ssa.INVALID_BLOCK or body_id >= (v.f.blocks.size as u32) {
 				verify_fail(v, "LOOP missing body block", id);
@@ -324,36 +324,36 @@ fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 						}
 					}
 				}
-				push_frame(v, .LOOP, id, body_id);
+				push_frame(v, .Loop, id, body_id);
 				verify_block(v, body_id, id);
 				pop_frame(v);
 			}
 		}
-		case .BLOCK:
+		case .Block:
 			check_result_range(v, inst, "BLOCK region_result_types out of range", id);
-			push_frame(v, .BLOCK, id, inst.block0);
+			push_frame(v, .Block, id, inst.block0);
 			verify_block(v, inst.block0, id);
 			pop_frame(v);
-		case .REGION_RESULT:
+		case .RegionResult:
 			if check_val(v, inst.op0, id) {
 				const region = ssa.inst_at(v.f, inst.op0);
 				if not ssa.op_is_region(region.op) { verify_fail(v, "REGION_RESULT op0 must be IF/LOOP/BLOCK", id); }
 				else if inst.aux_u32 >= (region.result_count as u32) { verify_fail(v, "REGION_RESULT index out of range", id); }
 				else { check_types(v, inst.value_type, result_type_at(v, region, inst.aux_u32), "REGION_RESULT type mismatch", id); }
 			}
-		case .YIELD_BLOCK: {
+		case .YieldBlock: {
 			if v.regions.size == 0 {
 				verify_fail(v, "YIELD_BLOCK outside region", id);
 			} else {
 				const top = v.regions.at(v.regions.size - 1);
-				if top.kind == .LOOP {
+				if top.kind == .Loop {
 					verify_fail(v, "LOOP body must terminate with CONTINUE/BREAK/RETURN/UNREACHABLE, not YIELD_BLOCK", id);
 				} else {
 					check_exit_values(v, inst, ssa.inst_at(v.f, top.region_val), "YIELD_BLOCK arity mismatch", "YIELD_BLOCK result type mismatch", id);
 				}
 			}
 		}
-		case .BREAK: {
+		case .Break: {
 			const found = find_frame(v, inst.aux_u32, false);
 			if found < 0 {
 				verify_fail(v, "BREAK depth out of range", id);
@@ -362,7 +362,7 @@ fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 				check_exit_values(v, inst, target, "BREAK arity mismatch with target region results", "BREAK result type mismatch", id);
 			}
 		}
-		case .CONTINUE: {
+		case .Continue: {
 			const found = find_frame(v, inst.aux_u32, true);
 			if found < 0 {
 				verify_fail(v, "CONTINUE depth out of range", id);
@@ -380,7 +380,7 @@ fn verify_inst(v : *Verifier, id : u32, inst : *ssa.Inst) : void {
 				}
 			}
 		}
-		case .RETURN:
+		case .Return:
 			if v.f.return_type == ssa.TYPE_VOID {
 				if inst.op0 != ssa.INVALID_VAL { verify_fail(v, "void function RETURN has value", id); }
 			} else if check_val(v, inst.op0, id) {
@@ -414,67 +414,67 @@ pub fn ssa_verify_module(mod : *ssa.Module, host : *ex_host) : bool {
 
 fn ssa_op_name(op : ssa.Opcode) : []const u8 {
 	match op {
-		case .NOP: return "nop";
-		case .PARAM: return "param";
-		case .CONST_INT: return "const_int";
-		case .CONST_FLOAT: return "const_float";
-		case .CONST_BOOL: return "const_bool";
-		case .CONST_ZERO: return "const_zero";
-		case .CONST_BYTES: return "const_bytes";
-		case .CONST_STRING: return "const_string";
-		case .CONST_FUNC: return "const_func";
-		case .ALLOCA: return "alloca";
-		case .GLOBAL_PTR: return "global_ptr";
-		case .CONST_PTR: return "const_ptr";
-		case .PTR_OFFSET: return "ptr_offset";
-		case .INDEX_PTR: return "index_ptr";
-		case .LOAD: return "load";
-		case .STORE: return "store";
-		case .MEMCPY: return "memcpy";
-		case .MEMZERO: return "memzero";
-		case .EXTRACT: return "extract";
-		case .INSERT: return "insert";
-		case .ADD: return "add";
-		case .SUB: return "sub";
-		case .MUL: return "mul";
-		case .DIV: return "div";
-		case .MOD: return "mod";
-		case .NEG: return "neg";
-		case .SQRT: return "sqrt";
-		case .NOT: return "not";
-		case .BIT_AND: return "bit_and";
-		case .BIT_OR: return "bit_or";
-		case .BIT_XOR: return "bit_xor";
-		case .BIT_NOT: return "bit_not";
-		case .SHL: return "shl";
-		case .SHR: return "shr";
-		case .EQ: return "eq";
-		case .NE: return "ne";
-		case .LT: return "lt";
-		case .LE: return "le";
-		case .GT: return "gt";
-		case .GE: return "ge";
-		case .CAST: return "cast";
-		case .SELECT: return "select";
-		case .BOUNDS_CHECK: return "bounds_check";
-		case .SLICE_MAKE: return "slice_make";
-		case .SLICE_SUB: return "slice_sub";
-		case .SLICE_PTR: return "slice_ptr";
-		case .SLICE_LEN: return "slice_len";
-		case .SLICE_EQ: return "slice_eq";
-		case .CALL_DIRECT: return "call";
-		case .CALL_INDIRECT: return "call_indirect";
-		case .YIELD: return "yield";
-		case .PANIC: return "panic";
-		case .IF: return "if";
-		case .LOOP: return "loop";
-		case .BLOCK: return "block";
-		case .REGION_RESULT: return "region_result";
-		case .YIELD_BLOCK: return "yield_block";
-		case .BREAK: return "break";
-		case .CONTINUE: return "continue";
-		case .RETURN: return "return";
-		case .UNREACHABLE: return "unreachable";
+		case .Nop: return "nop";
+		case .Param: return "param";
+		case .ConstInt: return "const_int";
+		case .ConstFloat: return "const_float";
+		case .ConstBool: return "const_bool";
+		case .ConstZero: return "const_zero";
+		case .ConstBytes: return "const_bytes";
+		case .ConstString: return "const_string";
+		case .ConstFunc: return "const_func";
+		case .Alloca: return "alloca";
+		case .GlobalPtr: return "global_ptr";
+		case .ConstPtr: return "const_ptr";
+		case .PtrOffset: return "ptr_offset";
+		case .IndexPtr: return "index_ptr";
+		case .Load: return "load";
+		case .Store: return "store";
+		case .Memcpy: return "memcpy";
+		case .Memzero: return "memzero";
+		case .Extract: return "extract";
+		case .Insert: return "insert";
+		case .Add: return "add";
+		case .Sub: return "sub";
+		case .Mul: return "mul";
+		case .Div: return "div";
+		case .Mod: return "mod";
+		case .Neg: return "neg";
+		case .Sqrt: return "sqrt";
+		case .Not: return "not";
+		case .BitAnd: return "bit_and";
+		case .BitOr: return "bit_or";
+		case .BitXor: return "bit_xor";
+		case .BitNot: return "bit_not";
+		case .Shl: return "shl";
+		case .Shr: return "shr";
+		case .Eq: return "eq";
+		case .Ne: return "ne";
+		case .Lt: return "lt";
+		case .Le: return "le";
+		case .Gt: return "gt";
+		case .Ge: return "ge";
+		case .Cast: return "cast";
+		case .Select: return "select";
+		case .BoundsCheck: return "bounds_check";
+		case .SliceMake: return "slice_make";
+		case .SliceSub: return "slice_sub";
+		case .SlicePtr: return "slice_ptr";
+		case .SliceLen: return "slice_len";
+		case .SliceEq: return "slice_eq";
+		case .CallDirect: return "call";
+		case .CallIndirect: return "call_indirect";
+		case .Yield: return "yield";
+		case .Panic: return "panic";
+		case .If: return "if";
+		case .Loop: return "loop";
+		case .Block: return "block";
+		case .RegionResult: return "region_result";
+		case .YieldBlock: return "yield_block";
+		case .Break: return "break";
+		case .Continue: return "continue";
+		case .Return: return "return";
+		case .Unreachable: return "unreachable";
 	}
 	return "?";
 }
@@ -532,7 +532,7 @@ fn dump_block(d : *Dumper, bid : u32, indent : i32) : void {
 	for i in 0..blk.insts.size {
 		const id = blk.insts.at(i).*;
 		const inst = ssa.inst_at(d.f, id);
-		if inst.op == .NOP { continue; }
+		if inst.op == .Nop { continue; }
 		dump_indent(d, indent);
 		if inst.value_type != ssa.TYPE_VOID {
 			dump_value(d, "%v", id);
@@ -544,12 +544,12 @@ fn dump_block(d : *Dumper, bid : u32, indent : i32) : void {
 		dump_value(d, " %v", inst.op0);
 		dump_value(d, ", %v", inst.op1);
 		dump_value(d, ", %v", inst.op2);
-		if inst.op == .CONST_INT {
+		if inst.op == .ConstInt {
 			dump_text(d, " ");
 			dump_number(d, inst.imm_u64);
 		}
 		match inst.op {
-			case .IF:
+			case .If:
 				dump_text(d, " {");
 				dump_view(d, newline());
 				dump_block(d, inst.block0, indent + 1);
@@ -561,7 +561,7 @@ fn dump_block(d : *Dumper, bid : u32, indent : i32) : void {
 				}
 				dump_indent(d, indent);
 				dump_text(d, "}");
-			case .LOOP, .BLOCK:
+			case .Loop, .Block:
 				dump_text(d, " {");
 				dump_view(d, newline());
 				dump_block(d, inst.block0, indent + 1);

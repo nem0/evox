@@ -23,18 +23,18 @@ import "coro"
 // A declaration guard must prevent execution from reaching the declaration on every path.
 fn statement_always_terminates(st : *Statement) : bool {
 	match st.kind {
-		case .RETURN, .BREAK, .CONTINUE: return true;
-		case .EXPRESSION:
+		case .Return, .Break, .Continue: return true;
+		case .Expression:
 			const expression = cast(st, ExpressionStatement).expression;
-			return expression.kind == .PANIC;
-		case .BLOCK:
+			return expression.kind == .Panic;
+		case .Block:
 			const block = cast(st, BlockStatement);
 			for i in 0..block.statements.size {
 				if statement_always_terminates(block.statements.get(i)) { return true; }
 			}
 			return false;
-		case .LABEL: return statement_always_terminates(cast(st, LabelStatement).statement);
-		case .IF:
+		case .Label: return statement_always_terminates(cast(st, LabelStatement).statement);
+		case .If:
 			const ifst = cast(st, IfStatement);
 			if ifst.comptime_known {
 				var selected = ifst.else_branch;
@@ -44,7 +44,7 @@ fn statement_always_terminates(st : *Statement) : bool {
 			}
 			var else_branch = ifst.else_branch else return false;
 			return statement_always_terminates(cast(ifst.body, Statement)) and statement_always_terminates(else_branch);
-		case .MATCH:
+		case .Match:
 			const ms = cast(st, MatchStatement);
 			if ms.comptime_known {
 				if ms.comptime_arm < 0 { return false; }
@@ -64,17 +64,17 @@ fn statement_always_terminates(st : *Statement) : bool {
 
 fn is_exhaustive_subject(subject : *Expression) : bool {
 	const t = subject.resolved_type;
-	return is_kind(t, .UNION) or is_kind(t, .ENUM);
+	return is_kind(t, .Union) or is_kind(t, .Enum);
 }
 
 // Conservative: loops are never credited and `match` needs a fallback or an exhaustive subject.
 fn statement_always_returns(st : *Statement) : bool {
 	match st.kind {
-		case .RETURN: return true;
-		case .EXPRESSION: return cast(st, ExpressionStatement).expression.kind == .PANIC;
-		case .BLOCK: return block_always_returns(cast(st, BlockStatement));
-		case .LABEL: return statement_always_returns(cast(st, LabelStatement).statement);
-		case .IF:
+		case .Return: return true;
+		case .Expression: return cast(st, ExpressionStatement).expression.kind == .Panic;
+		case .Block: return block_always_returns(cast(st, BlockStatement));
+		case .Label: return statement_always_returns(cast(st, LabelStatement).statement);
+		case .If:
 			const ifst = cast(st, IfStatement);
 			if ifst.comptime_known {
 				var selected = ifst.else_branch;
@@ -84,7 +84,7 @@ fn statement_always_returns(st : *Statement) : bool {
 			}
 			var else_branch = ifst.else_branch else return false;
 			return block_always_returns(ifst.body) and statement_always_returns(else_branch);
-		case .MATCH:
+		case .Match:
 			const ms = cast(st, MatchStatement);
 			if ms.comptime_known {
 				if ms.comptime_arm < 0 { return false; }
@@ -112,15 +112,15 @@ pub fn block_always_returns(block : *BlockStatement) : bool {
 // True when every path exits the loop containing the statement.
 fn statement_always_exits_loop(st : *Statement) : bool {
 	match st.kind {
-		case .BREAK, .CONTINUE: return true;
-		case .BLOCK:
+		case .Break, .Continue: return true;
+		case .Block:
 			const block = cast(st, BlockStatement);
 			for i in 0..block.statements.size {
 				if statement_always_exits_loop(block.statements.get(i)) { return true; }
 			}
 			return false;
-		case .LABEL: return statement_always_exits_loop(cast(st, LabelStatement).statement);
-		case .IF:
+		case .Label: return statement_always_exits_loop(cast(st, LabelStatement).statement);
+		case .If:
 			const ifst = cast(st, IfStatement);
 			var else_branch = ifst.else_branch else return false;
 			return statement_always_exits_loop(cast(ifst.body, Statement)) and statement_always_exits_loop(else_branch);
@@ -155,7 +155,7 @@ pub fn check_function_body(c : *Checker, unit : *Unit, function : *FunctionExpre
 	}
 	if not ok { return false; }
 
-	if return_type.kind != .VOID and not block_always_returns(body) {
+	if return_type.kind != .Void and not block_always_returns(body) {
 		error_line(c, function.base.token, "Function must return a value on all code paths");
 		return false;
 	}
@@ -177,7 +177,7 @@ fn check_comptime_var(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, v
 	var value = eval_comptime(c, unit, var_decl.expression, ctx, no_bindings(), no_frame(), no_type());
 	if failed(value) { return false; }
 	if const wanted = annotation {
-		if value.kind == .VALUE and (wanted.kind == .NULLABLE or wanted.kind == .UNION or is_untyped_numeric(value.value_type)) {
+		if value.kind == .Value and (wanted.kind == .Nullable or wanted.kind == .Union or is_untyped_numeric(value.value_type)) {
 			value = coerce_comptime_value(c, value, wanted);
 			if failed(value) {
 				_ = error_type(c, token, "Cannot convert comptime initializer to annotated type ", wanted);
@@ -186,13 +186,13 @@ fn check_comptime_var(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, v
 		}
 	}
 
-	if value.kind == .TYPE { var_decl.resolved_type = make_meta(unit.arena, value.value_type); }
+	if value.kind == .Type { var_decl.resolved_type = make_meta(unit.arena, value.value_type); }
 	else {
 		var_decl.resolved_type = value.value_type;
 		if const wanted = annotation { var_decl.resolved_type = wanted; }
 	}
 
-	if value.kind == .VALUE and is_resolved(value.value_type) { value = persist(unit.arena, value); }
+	if value.kind == .Value and is_resolved(value.value_type) { value = persist(unit.arena, value); }
 	add_comptime_local(ctx, var_decl.name, var_decl.resolved_type, value, &var_decl.name_token);
 	return true;
 }
@@ -200,7 +200,7 @@ fn check_comptime_var(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, v
 // Checks `var x = union_or_nullable else ...;` and narrows the declared type.
 fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStatement, expr_type : *ResolvedType, annotation : *?*ResolvedType, return_type : *ResolvedType, residual_return : bool) : bool {
 	const token = var_decl.base.token;
-	if expr_type.kind == .NULLABLE {
+	if expr_type.kind == .Nullable {
 		const inner = cast(expr_type, NullableResolvedType).inner;
 		if const wanted = annotation.* {
 			if not types_equal(wanted, inner) {
@@ -209,7 +209,7 @@ fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStateme
 			}
 		}
 		if annotation.* == null { annotation.* = inner; }
-		if residual_return and return_type.kind != .VOID {
+		if residual_return and return_type.kind != .Void {
 			error_line(c, token, "else return with a nullable initializer requires a void function");
 			return false;
 		}
@@ -217,13 +217,13 @@ fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStateme
 		return true;
 	}
 	var expected : ?*ResolvedType = null;
-	if expr_type.kind == .UNION { expected = annotation.*; }
+	if expr_type.kind == .Union { expected = annotation.*; }
 	const target = expected else {
 		error_line(c, token, "else return requires a union or nullable initializer");
 		return false;
 	};
 	const source = cast(expr_type, UnionResolvedType);
-	const target_is_union = target.kind == .UNION;
+	const target_is_union = target.kind == .Union;
 	const residual = new_type_list(unit.arena);
 	for i in 0..source.members.size {
 		const member = source.members.get(i);
@@ -246,7 +246,7 @@ fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStateme
 		return false;
 	}
 	if residual_return { var_decl.guard_residual_type = union_or_single(c, residual); }
-	const checks_residual = residual_return and (return_type.kind == .STRUCT or return_type.kind == .UNION);
+	const checks_residual = residual_return and (return_type.kind == .Struct or return_type.kind == .Union);
 	if checks_residual and not can_implicitly_convert(var_decl.guard_residual_type, return_type) {
 		error_format(c, token, `else return residual type {var_decl.guard_residual_type} cannot be returned from function returning {return_type}`);
 		return false;
@@ -256,7 +256,7 @@ fn check_else_guard_types(c : *Checker, unit : *Unit, var_decl : *VarDeclStateme
 
 pub fn is_residual_return_guard(declaration : *VarDeclStatement) : bool {
 	var guard = declaration.else_guard else return false;
-	if guard.kind != .RETURN { return false; }
+	if guard.kind != .Return { return false; }
 	return cast(guard, ReturnStatement).expression == null;
 }
 
@@ -273,10 +273,10 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 		annotation = eval_type(c, unit, type_expr, ctx, no_bindings());
 		if annotation == null { return false; }
 	}
-	if var_decl.expression.kind == .ZERO and annotation == null {
+	if var_decl.expression.kind == .Zero and annotation == null {
 		return variable_error(c, token, var_decl.name, " must have a type annotation if initialized with zero");
 	}
-	if var_decl.expression.kind == .UNDEFINED {
+	if var_decl.expression.kind == .Undefined {
 		if annotation == null { return variable_error(c, token, var_decl.name, " must have a type annotation if initialized with undefined"); }
 		if var_decl.is_immutable { return variable_error(c, token, var_decl.name, " cannot be immutable if initialized with undefined"); }
 	}
@@ -294,7 +294,7 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 		}
 	}
 
-	ctx.coro_yield_allowed = var_decl.expression.kind == .YIELD or var_decl.expression.kind == .AWAIT;
+	ctx.coro_yield_allowed = var_decl.expression.kind == .Yield or var_decl.expression.kind == .Await;
 	var expr_type = check_expr_for_target(c, unit, ctx, var_decl.expression, annotation) else {
 		ctx.coro_yield_allowed = false;
 		if const wanted = annotation {
@@ -319,7 +319,7 @@ fn check_var_decl_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCont
 			return false;
 		}
 	}
-	if is_kind(annotation, .ANY) and var_decl.slot.storage == .GLOBAL {
+	if is_kind(annotation, .Any) and var_decl.slot.storage == .Global {
 		error_line(c, token, "any value cannot reference a temporary or local storage in a global initializer");
 		return false;
 	}
@@ -351,26 +351,26 @@ fn conversion_stmt_error(c : *Checker, token : Token, prefix : []const u8, from 
 
 fn compound_base_op(op : TokenType) : TokenType {
 	match op {
-		case .PLUS_EQUAL: return .PLUS;
-		case .MINUS_EQUAL: return .MINUS;
-		case .STAR_EQUAL: return .STAR;
-		case .AMPERSAND_EQUAL: return .AMPERSAND;
-		case .PIPE_EQUAL: return .PIPE;
-		case .CARET_EQUAL: return .CARET;
-		case .SHIFT_LEFT_EQUAL: return .SHIFT_LEFT;
-		case .SHIFT_RIGHT_EQUAL: return .SHIFT_RIGHT;
-		case: return .SLASH;
+		case .PlusEqual: return .Plus;
+		case .MinusEqual: return .Minus;
+		case .StarEqual: return .Star;
+		case .AmpersandEqual: return .Ampersand;
+		case .PipeEqual: return .Pipe;
+		case .CaretEqual: return .Caret;
+		case .ShiftLeftEqual: return .ShiftLeft;
+		case .ShiftRightEqual: return .ShiftRight;
+		case: return .Slash;
 	}
 }
 
 fn check_discard(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, assign : *AssignStatement) : bool {
 	const token = assign.base.token;
-	if assign.op != .EQUAL { return stmt_error(c, token, "Discard target _ can only be assigned with ="); }
-	ctx.coro_yield_allowed = assign.rhs.kind == .YIELD or assign.rhs.kind == .AWAIT;
+	if assign.op != .Equal { return stmt_error(c, token, "Discard target _ can only be assigned with ="); }
+	ctx.coro_yield_allowed = assign.rhs.kind == .Yield or assign.rhs.kind == .Await;
 	const rhs_ok = check_expr(c, unit, ctx, assign.rhs, no_type()) != null;
 	ctx.coro_yield_allowed = false;
 	if not rhs_ok { return false; }
-	if assign.rhs.resolved_type.kind == .VOID { return stmt_error(c, token, "Cannot discard a void value"); }
+	if assign.rhs.resolved_type.kind == .Void { return stmt_error(c, token, "Cannot discard a void value"); }
 	if not require_materializable(c, assign.rhs, "an assignment value") { return false; }
 	_ = make_concrete(c, assign.rhs, no_type(), true);
 	assign.discard = true;
@@ -379,15 +379,15 @@ fn check_discard(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, assign
 
 // The union type a narrowed variable was declared with, so it can be assigned any member.
 fn assignment_target_type(ctx : *FunctionCheckContext, assign : *AssignStatement, lhs_type : *ResolvedType) : *ResolvedType {
-	if assign.lhs.kind != .IDENTIFIER { return lhs_type; }
+	if assign.lhs.kind != .Identifier { return lhs_type; }
 	const id = cast(assign.lhs, IdentifierExpression);
 	var slot = id.slot else return lhs_type;
 	var target = lhs_type;
-	if is_kind(slot.value_type, .UNION) { target = slot.value_type; }
+	if is_kind(slot.value_type, .Union) { target = slot.value_type; }
 	var i = ctx.locals.size - 2;
 	while i >= 0 {
 		const binding = ctx.locals.at(i);
-		if binding.name == id.base.token.value and same_slot(binding.slot, slot) and binding.value_type.kind == .UNION {
+		if binding.name == id.base.token.value and same_slot(binding.slot, slot) and binding.value_type.kind == .Union {
 			return binding.value_type;
 		}
 		i -= 1;
@@ -398,8 +398,8 @@ fn assignment_target_type(ctx : *FunctionCheckContext, assign : *AssignStatement
 fn check_overloaded_compound(c : *Checker, unit : *Unit, assign : *AssignStatement, lhs_type : *ResolvedType, rhs_type : *ResolvedType) : bool {
 	const token = assign.base.token;
 	var host : ?*StructExpression = null;
-	if lhs_type.kind == .STRUCT { host = struct_host(lhs_type); }
-	else if rhs_type.kind == .STRUCT { host = struct_host(rhs_type); }
+	if lhs_type.kind == .Struct { host = struct_host(lhs_type); }
+	else if rhs_type.kind == .Struct { host = struct_host(rhs_type); }
 	const owner = host else {
 		_ = error_type(c, token, "No matching operator overload for compound assignment on type ", lhs_type);
 		return false;
@@ -407,11 +407,11 @@ fn check_overloaded_compound(c : *Checker, unit : *Unit, assign : *AssignStateme
 	var op_result = unresolved_type();
 	var op_fn : ?*FunctionExpression = null;
 	match resolve_operator_overload(c, unit, compound_base_op(assign.op), 2, assign.lhs, assign.rhs, lhs_type, rhs_type, owner, &op_result, &op_fn) {
-		case .FOUND: assign.resolved_op_fn = op_fn;
-		case .AMBIGUOUS:
+		case .Found: assign.resolved_op_fn = op_fn;
+		case .Ambiguous:
 			_ = error_type(c, token, "Ambiguous operator overload for compound assignment on type ", lhs_type);
 			return false;
-		case .FAILED: return false;
+		case .Failed: return false;
 		case:
 			_ = error_type(c, token, "No matching operator overload for compound assignment on type ", lhs_type);
 			return false;
@@ -424,7 +424,7 @@ fn check_overloaded_compound(c : *Checker, unit : *Unit, assign : *AssignStateme
 
 fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, assign : *AssignStatement) : bool {
 	const token = assign.base.token;
-	if assign.lhs.kind == .IDENTIFIER and cast(assign.lhs, IdentifierExpression).base.token.value == "_" {
+	if assign.lhs.kind == .Identifier and cast(assign.lhs, IdentifierExpression).base.token.value == "_" {
 		return check_discard(c, unit, ctx, assign);
 	}
 	var writable = false;
@@ -434,21 +434,21 @@ fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 	const lhs_type = lhs_expr.resolved_type;
 	assign.lhs.resolved_type = lhs_type;
 
-	const shift_assign = assign.op == .SHIFT_LEFT_EQUAL or assign.op == .SHIFT_RIGHT_EQUAL;
-	const bitwise_assign = shift_assign or assign.op == .AMPERSAND_EQUAL or assign.op == .PIPE_EQUAL or assign.op == .CARET_EQUAL;
+	const shift_assign = assign.op == .ShiftLeftEqual or assign.op == .ShiftRightEqual;
+	const bitwise_assign = shift_assign or assign.op == .AmpersandEqual or assign.op == .PipeEqual or assign.op == .CaretEqual;
 	if bitwise_assign and is_numeric_type(lhs_type) and not is_integer_type(lhs_type) {
 		_ = error_type(c, token, "Bitwise compound assignment expects an integer target, got ", lhs_type);
 		return false;
 	}
 
-	const custom_compound = assign.op != .EQUAL and not is_numeric_type(lhs_type);
+	const custom_compound = assign.op != .Equal and not is_numeric_type(lhs_type);
 	var checked_rhs : ?*ResolvedType = null;
 	if custom_compound or shift_assign {
 		var expr = check_expr(c, unit, ctx, assign.rhs, no_type()) else { return false; };
 		checked_rhs = expr.resolved_type;
 	}
 	else {
-		ctx.coro_yield_allowed = assign.op == .EQUAL and (assign.rhs.kind == .YIELD or assign.rhs.kind == .AWAIT);
+		ctx.coro_yield_allowed = assign.op == .Equal and (assign.rhs.kind == .Yield or assign.rhs.kind == .Await);
 		checked_rhs = check_expr_for_target(c, unit, ctx, assign.rhs, lhs_type);
 		ctx.coro_yield_allowed = false;
 	}
@@ -463,7 +463,7 @@ fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 			return false;
 		}
 		if is_negative_literal(assign.rhs) { return stmt_error(c, token, "Shift count must not be negative"); }
-		if rhs_type.kind == .UNTYPED_INT and make_concrete(c, assign.rhs, primitive(c, .U64), true) == null { return false; }
+		if rhs_type.kind == .UntypedInt and make_concrete(c, assign.rhs, primitive(c, .U64), true) == null { return false; }
 		return true;
 	}
 
@@ -474,7 +474,7 @@ fn check_assign_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 		return true;
 	}
 
-	if assign.op == .EQUAL {
+	if assign.op == .Equal {
 		if not can_convert_expr(c, unit, assign.rhs, rhs_type, assignment_target) {
 			return conversion_stmt_error(c, token, "Cannot convert ", rhs_type, " for assignment to ", assignment_target);
 		}
@@ -501,16 +501,16 @@ fn narrowed_binding_type(c : *Checker, unit : *Unit, narrowing : *Narrowing, t :
 
 // Detects `x is T` to narrow x inside the respective branch.
 fn find_narrowing(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, condition : *Expression, n : *Narrowing) : void {
-	if condition.kind != .BINARY { return; }
+	if condition.kind != .Binary { return; }
 	const bin = cast(condition, BinaryExpression);
-	if bin.op != .IS { return; }
-	if bin.lhs.kind != .IDENTIFIER and bin.lhs.kind != .DEREFERENCE { return; }
+	if bin.op != .Is { return; }
+	if bin.lhs.kind != .Identifier and bin.lhs.kind != .Dereference { return; }
 	var found : ?*IdentifierExpression = null;
 	n.subject_type = bin.lhs.resolved_type;
-	if bin.lhs.kind == .IDENTIFIER { found = cast(bin.lhs, IdentifierExpression); }
+	if bin.lhs.kind == .Identifier { found = cast(bin.lhs, IdentifierExpression); }
 	else {
 		const subject = cast(bin.lhs, DereferenceExpression).subject;
-		if subject.kind == .IDENTIFIER and is_kind(subject.resolved_type, .POINTER) {
+		if subject.kind == .Identifier and is_kind(subject.resolved_type, .Pointer) {
 			found = cast(subject, IdentifierExpression);
 			const pointer = cast(subject.resolved_type, PointerResolvedType);
 			n.pointer = pointer;
@@ -528,7 +528,7 @@ fn find_narrowing(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, condi
 		n.slot = local.slot;
 	}
 	else if const symbol = id.symbol {
-		n.is_immutable = symbol.kind != .VARIABLE;
+		n.is_immutable = symbol.kind != .Variable;
 		n.slot = id.slot;
 	}
 	n.in_true = true;
@@ -560,9 +560,9 @@ fn check_branch(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, info : 
 fn fold_condition(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, ifst : *IfStatement) : void {
 	const stack_mark = c.comptime_stack_used;
 	const value = quietly_get(c, ComptimeValue) -> { return eval_comptime(c, unit, ifst.condition, ctx, no_bindings(), no_frame(), no_type()); };
-	if value.kind == .VALUE {
-		const nullable = ifst.nullable_binding != null and value.value_type.kind == .NULLABLE;
-		if nullable or value.value_type.kind == .BOOL {
+	if value.kind == .Value {
+		const nullable = ifst.nullable_binding != null and value.value_type.kind == .Nullable;
+		if nullable or value.value_type.kind == .Bool {
 			ifst.comptime_known = true;
 			ifst.comptime_value = nullable ? nullable_has_value(cast(value.value_type, NullableResolvedType).inner, bytes_of(value)) : bytes_of(value).* != 0;
 		}
@@ -585,7 +585,7 @@ fn check_if_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, i
 		var cond = check_expr(c, unit, ctx, binding.expression, no_type()) else { return false; };
 		binding.expression = cond;
 		ifst.condition = cond;
-		if cond.resolved_type.kind != .NULLABLE {
+		if cond.resolved_type.kind != .Nullable {
 			_ = error_type(c, binding.base.token, "Nullable if binding requires a nullable expression, got ", cond.resolved_type);
 			return false;
 		}
@@ -595,7 +595,7 @@ fn check_if_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, i
 		binding.slot.value_type = payload_type;
 	}
 	else {
-		const bool_type = primitive(c, .BOOL);
+		const bool_type = primitive(c, .Bool);
 		var cond = check_expr(c, unit, ctx, ifst.condition, bool_type) else { return false; };
 		ifst.condition = cond;
 		if not types_equal(cond.resolved_type, bool_type) {
@@ -613,7 +613,7 @@ fn check_if_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, i
 	var residual_type : ?*ResolvedType = null;
 	var excluded = unresolved_type();
 	if const member = narrowing.member { excluded = member; }
-	if narrowing.subject_type.kind == .UNION and is_resolved(excluded) {
+	if narrowing.subject_type.kind == .Union and is_resolved(excluded) {
 		const residual = new_type_list(unit.arena);
 		const un = cast(narrowing.subject_type, UnionResolvedType);
 		for i in 0..un.members.size {
@@ -651,31 +651,31 @@ fn check_if_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, i
 
 // `unroll for` over an array needs the element expressions: trace to the backing literal.
 fn resolve_unroll_elements(expr : *Expression) : ?*ArrayLiteralExpression {
-	if expr.kind == .ARRAY_LITERAL { return cast(expr, ArrayLiteralExpression); }
-	if expr.kind != .IDENTIFIER { return null; }
+	if expr.kind == .ArrayLiteral { return cast(expr, ArrayLiteralExpression); }
+	if expr.kind != .Identifier { return null; }
 	const id = cast(expr, IdentifierExpression);
 	var symbol = id.symbol else return null;
-	if symbol.kind != .COMPTIME { return null; }
+	if symbol.kind != .Comptime { return null; }
 	const expression = symbol.expression else return null;
 	return resolve_unroll_elements(expression);
 }
 
 enum UnrollKind : i32 {
-	SLICE,
-	RANGE,
-	FUNCTIONS, // each iteration has its own type, so there is no slice of them
-	VARIABLES
+	Slice,
+	Range,
+	Functions, // each iteration has its own type, so there is no slice of them
+	Variables
 }
 
 struct UnrollSource {
 	kind : UnrollKind;
 	data : cptr;
 	element_type : *ResolvedType;
-	symbols : ?*Vec(*Symbol); // of .FUNCTIONS and .VARIABLES
+	symbols : ?*Vec(*Symbol); // of .Functions and .Variables
 }
 
 fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, source : *UnrollSource, i : i64) : void {
-	if source.kind == .RANGE {
+	if source.kind == .Range {
 		var value = fs.unroll_begin + i;
 		const copied = copy_comptime_value(c, source.element_type, (&value) as cptr, type_byte_size(source.element_type));
 		add_comptime_local(ctx, fs.value_var, source.element_type, copied, &fs.value_token);
@@ -686,7 +686,7 @@ fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 		const i32_type = primitive(c, .I32);
 		add_comptime_local(ctx, fs.key_var, i32_type, copy_comptime_value(c, i32_type, (&index) as cptr, 4), null);
 	}
-	if source.kind == .FUNCTIONS {
+	if source.kind == .Functions {
 		const functions = source.symbols else return;
 		const sym = functions.get(i as i32);
 		const function = as_function_expression(sym) else return;
@@ -696,7 +696,7 @@ fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 		if const binding = find_local(ctx, fs.value_var) { binding.function = function; }
 		return;
 	}
-	if source.kind == .VARIABLES {
+	if source.kind == .Variables {
 		const variables = source.symbols else return;
 		const sym = variables.get(i as i32);
 		// not a copy: the binding uses the storage of the global
@@ -707,13 +707,13 @@ fn bind_unroll_iteration(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 	const stride = type_byte_size(source.element_type) as u64;
 	const value = value_at(source.element_type, byte_at(source.data, stride * (i as u64)));
 	var declared = source.element_type;
-	if value.kind == .TYPE { declared = make_meta(unit.arena, value.value_type); }
+	if value.kind == .Type { declared = make_meta(unit.arena, value.value_type); }
 	add_comptime_local(ctx, fs.value_var, declared, value, &fs.value_token);
 }
 
 // Replaces the body of an `unroll for` by `count` checked copies of it.
 fn expand_unroll(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, return_type : *ResolvedType, label : []const u8, count : i64, source : *UnrollSource) : bool {
-	const expanded = new_statement_in(unit.arena, BlockStatement, .BLOCK);
+	const expanded = new_statement_in(unit.arena, BlockStatement, .Block);
 	expanded.statements.init(unit.arena);
 	expanded.base.token = fs.body.base.token;
 	_ = ctx.loop_labels.push(label);
@@ -727,7 +727,7 @@ fn expand_unroll(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *
 			if const binding = find_local(ctx, fs.value_var) {
 				if binding.is_comptime {
 					var value = binding.comptime_value;
-					if value.kind == .VALUE { value = persist(unit.arena, value); }
+					if value.kind == .Value { value = persist(unit.arena, value); }
 					_ = values.push(value);
 				}
 			}
@@ -747,7 +747,7 @@ fn detect_coro_iterator(fs : *ForStatement, begin_type : *ResolvedType) : void {
 	const iterator = cast(begin_type, StructResolvedType);
 	if not iterator.decl.is_coro_frame { return; }
 	if const cf = iterator.decl.coro_fn {
-		if cf.coro_yield_resolved.kind != .VOID and cf.coro_resume_resolved.kind == .VOID and cf.coro_return_resolved.kind == .VOID {
+		if cf.coro_yield_resolved.kind != .Void and cf.coro_resume_resolved.kind == .Void and cf.coro_return_resolved.kind == .Void {
 			fs.is_coro_iterator = true;
 			fs.iterator_element_type = cf.coro_yield_resolved;
 		}
@@ -768,9 +768,9 @@ fn check_range_bounds(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, f
 	if const end_expr = check_expr(c, unit, ctx, end_node, is_untyped_numeric(first_type) ? null : resolved_or_null(first_type)) {
 		const checked_end = end_expr.resolved_type;
 		end_type = checked_end;
-		if first_type.kind == .UNTYPED_INT { begin_type = make_concrete(c, fs.begin, is_integer_type(checked_end) ? resolved_or_null(checked_end) : null, true); }
+		if first_type.kind == .UntypedInt { begin_type = make_concrete(c, fs.begin, is_integer_type(checked_end) ? resolved_or_null(checked_end) : null, true); }
 		if const begin = begin_type {
-			if checked_end.kind == .UNTYPED_INT { end_type = make_concrete(c, end_node, is_integer_type(begin) ? resolved_or_null(begin) : null, true); }
+			if checked_end.kind == .UntypedInt { end_type = make_concrete(c, end_node, is_integer_type(begin) ? resolved_or_null(begin) : null, true); }
 		}
 	}
 	if const begin = begin_type {
@@ -787,15 +787,15 @@ fn check_range_bounds(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, f
 
 fn check_sequence_bound(c : *Checker, fs : *ForStatement, begin_type : *ResolvedType) : bool {
 	const token = fs.base.token;
-	if begin_type.kind == .STRUCT { detect_coro_iterator(fs, begin_type); }
-	const sequence = begin_type.kind == .ARRAY or begin_type.kind == .SLICE;
+	if begin_type.kind == .Struct { detect_coro_iterator(fs, begin_type); }
+	const sequence = begin_type.kind == .Array or begin_type.kind == .Slice;
 	if not fs.is_coro_iterator and not sequence {
 		_ = error_type(c, token, "For loop over a single bound must be an array, slice, or generator coroutine, got ", begin_type);
 		return false;
 	}
 	if not fs.is_unroll and not fs.is_coro_iterator and sequence {
 		const element = child_type(begin_type) else return true;
-		if not is_runtime_materializable(c, element) and fs.begin.eval_stage != .RUNTIME {
+		if not is_runtime_materializable(c, element) and fs.begin.eval_stage != .Runtime {
 			return stmt_error(c, token, "Runtime for cannot iterate over a compile-time-only sequence");
 		}
 	}
@@ -807,10 +807,10 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 	if fs.value_by_reference { return stmt_error(c, token, "Mutable for-in references are not supported by unroll for"); }
 	const elements = eval_quietly(c, unit, fs.begin, ctx);
 	var slice_unroll = false;
-	if fs.end == null and elements.kind == .VALUE { slice_unroll = is_kind(elements.value_type, .SLICE); }
+	if fs.end == null and elements.kind == .Value { slice_unroll = is_kind(elements.value_type, .Slice); }
 	if slice_unroll {
 		const slice = read_slice(bytes_of(elements));
-		var source = UnrollSource { .SLICE, slice.data, cast(elements.value_type, SliceResolvedType).element_type, null };
+		var source = UnrollSource { .Slice, slice.data, cast(elements.value_type, SliceResolvedType).element_type, null };
 		done.* = true;
 		return expand_unroll(c, unit, ctx, fs, return_type, "", slice.length, &source);
 	}
@@ -819,7 +819,7 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 			return stmt_error(c, token, "unroll for bounds must be compile-time constant integers");
 		}
 		// The loop variable is a comptime binding so it can index a heterogeneous tuple.
-		var source = UnrollSource { .RANGE, null, begin_type, null };
+		var source = UnrollSource { .Range, null, begin_type, null };
 		done.* = true;
 		return expand_unroll(c, unit, ctx, fs, return_type, pending_label, fs.unroll_end - fs.unroll_begin, &source);
 	}
@@ -831,11 +831,11 @@ fn check_unroll_for(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs 
 // Whether `sym` belongs to `T::functions` or `T::variables`.
 fn is_enumerable(sym : *Symbol, member : TypeMemberKind) : bool {
 	const function = as_function_expression(sym);
-	if member == .FUNCTIONS {
+	if member == .Functions {
 		const declared = function else return false;
 		return declared.attributes != null;
 	}
-	if sym.kind != .VARIABLE or sym.attributes == null { return false; }
+	if sym.kind != .Variable or sym.attributes == null { return false; }
 	// `extern fn` is a variable only internally
 	if const declared = function { return not declared.is_extern; }
 	return true;
@@ -853,10 +853,10 @@ fn collect_annotated(c : *Checker, t : *ResolvedType, member : TypeMemberKind, f
 			const sym = unit.symbols.at(s);
 			if not is_enumerable(sym, member) { continue; }
 			const attributes = sym.attributes else continue;
-			if sym.check_state == .UNCHECKED {
+			if sym.check_state == .Unchecked {
 				if not check_symbol(c, unit, sym) { return false; }
 			}
-			if sym.check_state == .FAILED { return false; }
+			if sym.check_state == .Failed { return false; }
 			for a in 0..attributes.size {
 				const attribute = attributes.at(a);
 				if is_resolved(attribute.resolved_type) and types_equal(attribute.resolved_type, t) {
@@ -876,22 +876,22 @@ fn check_unroll_annotated(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 	if fs.value_by_reference { return stmt_error(c, token, "Mutable for-in references are not supported by unroll for"); }
 	const member = cast(fs.begin, TypeMemberExpression);
 	const t = eval_type(c, unit, member.expression, ctx, no_bindings()) else return false;
-	const variables = member.member == .VARIABLES;
-	if t.kind != .STRUCT { return stmt_error(c, token, variables ? "::variables requires a struct type" : "::functions requires a struct type"); }
+	const variables = member.member == .Variables;
+	if t.kind != .Struct { return stmt_error(c, token, variables ? "::variables requires a struct type" : "::functions requires a struct type"); }
 	// code would find the storage of the other local by name
 	if variables and find_local(ctx, fs.value_var) != null { return stmt_error(c, token, "Loop variable shadows an existing local or parameter"); }
-	fs.begin.eval_stage = .COMPTIME_ONLY;
+	fs.begin.eval_stage = .ComptimeOnly;
 	var symbols : Vec(*Symbol) = undefined;
 	symbols.init(unit.arena);
 	if not collect_annotated(c, t, member.member, &symbols) { return false; }
-	var source = UnrollSource { variables ? .VARIABLES : .FUNCTIONS, null, t, &symbols };
+	var source = UnrollSource { variables ? .Variables : .Functions, null, t, &symbols };
 	return expand_unroll(c, unit, ctx, fs, return_type, pending_label, symbols.size as i64, &source);
 }
 
 fn is_annotated_sequence(expression : *Expression) : bool {
-	if expression.kind != .TYPE_MEMBER { return false; }
+	if expression.kind != .TypeMember { return false; }
 	const member = cast(expression, TypeMemberExpression).member;
-	return member == .FUNCTIONS or member == .VARIABLES;
+	return member == .Functions or member == .Variables;
 }
 
 fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *ForStatement, return_type : *ResolvedType, pending_label : []const u8) : bool {
@@ -913,7 +913,7 @@ fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 	else if not check_sequence_bound(c, fs, begin_type) { return false; }
 
 	if fs.value_by_reference and (is_range or fs.is_coro_iterator) { return stmt_error(c, token, "Mutable for-in references require an array or slice"); }
-	if fs.value_by_reference and begin_type.kind == .SLICE and cast(begin_type, SliceResolvedType).is_const {
+	if fs.value_by_reference and begin_type.kind == .Slice and cast(begin_type, SliceResolvedType).is_const {
 		return stmt_error(c, token, "Cannot use a mutable for-in reference with a read-only slice");
 	}
 
@@ -931,7 +931,7 @@ fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 	}
 
 	return with_scope(ctx) -> {
-		if not is_range and fs.is_key_value { _ = add_local(ctx, fs.key_var, primitive(c, .ISIZE), true, &fs.index_slot, &fs.key_token); }
+		if not is_range and fs.is_key_value { _ = add_local(ctx, fs.key_var, primitive(c, .Isize), true, &fs.index_slot, &fs.key_token); }
 		_ = add_local(ctx, fs.value_var, element_type, not fs.value_by_reference, &fs.slot, &fs.value_token);
 		_ = ctx.loop_labels.push(pending_label);
 		defer ctx.loop_labels.size -= 1;
@@ -950,7 +950,7 @@ fn check_label_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 		if ctx.label_names.get(i) == label.name { return label_error(c, token, label.name, " already declared in this function"); }
 	}
 	const kind = label.statement.kind;
-	const labeled_loop = kind == .WHILE or kind == .FOR;
+	const labeled_loop = kind == .While or kind == .For;
 	if labeled_loop {
 		// Reusing a name for a different loop construct is ambiguous to lowering.
 		var known_label = false;
@@ -990,7 +990,7 @@ struct MatchState {
 }
 
 fn is_bare_member(expr : *Expression) : bool {
-	return expr.kind == .MEMBER and cast(expr, MemberExpression).expression == null;
+	return expr.kind == .Member and cast(expr, MemberExpression).expression == null;
 }
 
 fn pattern_matches(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, state : *MatchState, subject : ComptimeValue, pattern : *MatchPattern) : bool {
@@ -1005,7 +1005,7 @@ fn pattern_matches(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, stat
 	var range_end = pattern.end else return comptime_values_equal(c, subject, begin);
 	const end = eval_comptime(c, unit, range_end, ctx, no_bindings(), no_frame(), no_type());
 	if failed(end) { return false; }
-	if subject.kind != .VALUE or begin.kind != .VALUE or end.kind != .VALUE { return false; }
+	if subject.kind != .Value or begin.kind != .Value or end.kind != .Value { return false; }
 	if not is_numeric_or_untyped(subject.value_type) or not is_numeric_or_untyped(begin.value_type) or not is_numeric_or_untyped(end.value_type) { return false; }
 	return compare_comptime_numeric(subject, begin) >= 0 and compare_comptime_numeric(subject, end) <= 0;
 }
@@ -1060,7 +1060,7 @@ fn check_interface_pattern(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCont
 	if pattern.end != null { return stmt_error(c, token, "Range patterns are not valid for interface matches"); }
 	if check_expr(c, unit, ctx, pattern.begin, no_type()) == null { return false; }
 	var member = eval_type(c, unit, pattern.begin, ctx, no_bindings()) else { return false; };
-	if member.kind != .POINTER or cast(member, PointerResolvedType).inner.kind == .INTERFACE {
+	if member.kind != .Pointer or cast(member, PointerResolvedType).inner.kind == .Interface {
 		error_format(c, token, `Interface match pattern must be a concrete pointer type, got {member}`);
 		return false;
 	}
@@ -1076,8 +1076,8 @@ fn check_interface_pattern(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCont
 }
 
 fn named_type_name(t : *ResolvedType) : []const u8 {
-	if t.kind == .STRUCT { return cast(t, StructResolvedType).decl.cached_name; }
-	if t.kind == .ENUM { return cast(t, EnumResolvedType).decl.cached_name; }
+	if t.kind == .Struct { return cast(t, StructResolvedType).decl.cached_name; }
+	if t.kind == .Enum { return cast(t, EnumResolvedType).decl.cached_name; }
 	return "";
 }
 
@@ -1086,7 +1086,7 @@ fn check_union_pattern(c : *Checker, unit : *Unit, state : *MatchState, pattern 
 	var un = state.union_type else return false;
 	if pattern.end != null { return stmt_error(c, token, "Range patterns are not valid for union matches"); }
 	var found : ?*ResolvedType = null;
-	if pattern.begin.kind == .IDENTIFIER {
+	if pattern.begin.kind == .Identifier {
 		const name = cast(pattern.begin, IdentifierExpression).base.token.value;
 		for i in 0..un.members.size {
 			const candidate = un.members.get(i);
@@ -1138,7 +1138,7 @@ fn check_value_pattern(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 			_ = state.covered_strings.push(value);
 		}
 	}
-	if state.enum_type != null and pattern.begin.kind == .MEMBER {
+	if state.enum_type != null and pattern.begin.kind == .Member {
 		var enum_type = state.enum_type else return false;
 		const member = cast(pattern.begin, MemberExpression);
 		const i = find_enum_member(enum_type, member.name.value);
@@ -1174,7 +1174,7 @@ fn check_match_arm_body(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext,
 		}
 	}
 	const body = cast(arm.body, Statement);
-	if ms.subject.kind != .IDENTIFIER { return check_statement(c, unit, ctx, body, return_type, ""); }
+	if ms.subject.kind != .Identifier { return check_statement(c, unit, ctx, body, return_type, ""); }
 	const narrowed = narrowed_type else return check_statement(c, unit, ctx, body, return_type, "");
 	const id = cast(ms.subject, IdentifierExpression);
 	var is_immutable = false;
@@ -1183,7 +1183,7 @@ fn check_match_arm_body(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext,
 		is_immutable = local.is_immutable;
 		slot = local.slot;
 	}
-	else if const symbol = id.symbol { is_immutable = symbol.kind != .VARIABLE; }
+	else if const symbol = id.symbol { is_immutable = symbol.kind != .Variable; }
 	return with_scope(ctx) -> {
 		_ = add_local(ctx, id.base.token.value, narrowed, is_immutable, slot, null);
 		return check_statement(c, unit, ctx, body, return_type, "");
@@ -1191,7 +1191,7 @@ fn check_match_arm_body(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext,
 }
 
 fn is_string_subject(t : *ResolvedType) : bool {
-	if t.kind != .SLICE { return false; }
+	if t.kind != .Slice { return false; }
 	const slice = cast(t, SliceResolvedType);
 	return slice.is_const and is_kind(slice.element_type, .U8);
 }
@@ -1204,12 +1204,12 @@ fn check_match_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 	state.subject = subject;
 	state.is_numeric = is_numeric_or_untyped(subject);
 	state.is_string = is_string_subject(subject);
-	state.is_any = subject.kind == .ANY;
-	state.is_interface = subject.kind == .INTERFACE;
+	state.is_any = subject.kind == .Any;
+	state.is_interface = subject.kind == .Interface;
 	state.enum_type = null;
 	state.union_type = null;
-	if subject.kind == .ENUM { state.enum_type = cast(subject, EnumResolvedType); }
-	if subject.kind == .UNION { state.union_type = cast(subject, UnionResolvedType); }
+	if subject.kind == .Enum { state.enum_type = cast(subject, EnumResolvedType); }
+	if subject.kind == .Union { state.union_type = cast(subject, UnionResolvedType); }
 	state.covered_enum_count = 0;
 	state.covered_union_count = 0;
 	state.covered_enum.init(unit.arena);
@@ -1275,11 +1275,11 @@ fn check_block(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, block : 
 
 fn check_expression_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, st : *ExpressionStatement) : bool {
 	const expr = st.expression;
-	ctx.coro_yield_allowed = expr.kind == .YIELD or expr.kind == .AWAIT;
+	ctx.coro_yield_allowed = expr.kind == .Yield or expr.kind == .Await;
 	const ok = check_expr(c, unit, ctx, expr, no_type()) != null;
 	ctx.coro_yield_allowed = false;
 	if not ok { return false; }
-	if expr.kind == .CALL and expr.resolved_type.kind != .VOID {
+	if expr.kind == .Call and expr.resolved_type.kind != .Void {
 		return stmt_error(c, expr.token, "Result of call is ignored; assign it to _ to discard it");
 	}
 	if not require_materializable(c, expr, "a runtime expression") { return false; }
@@ -1289,7 +1289,7 @@ fn check_expression_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckCo
 }
 
 fn is_local_identifier(expr : *Expression) : bool {
-	if expr.kind != .IDENTIFIER { return false; }
+	if expr.kind != .Identifier { return false; }
 	const id = cast(expr, IdentifierExpression);
 	// globals have a slot too, but only they have a symbol; `storage` is not set until lowering
 	return id.slot != null and id.symbol == null;
@@ -1299,16 +1299,16 @@ fn is_local_identifier(expr : *Expression) : bool {
 // pointer or a slice lives elsewhere.
 fn is_local_storage(expr : *Expression) : bool {
 	match expr.kind {
-		case .IDENTIFIER: return is_local_identifier(expr);
-		case .MEMBER:
+		case .Identifier: return is_local_identifier(expr);
+		case .Member:
 			const member = cast(expr, MemberExpression);
 			if member.resolved_symbol != null { return false; }
 			const object = member.expression else return false;
-			return not is_kind(object.resolved_type, .POINTER) and is_local_storage(object);
-		case .BRACKET:
+			return not is_kind(object.resolved_type, .Pointer) and is_local_storage(object);
+		case .Bracket:
 			const subject = cast(expr, BracketExpression).subject;
 			const kind = subject.resolved_type.kind;
-			return (kind == .ARRAY or kind == .TUPLE or kind == .STRUCT) and is_local_storage(subject);
+			return (kind == .Array or kind == .Tuple or kind == .Struct) and is_local_storage(subject);
 		case: return false;
 	}
 }
@@ -1317,22 +1317,22 @@ fn is_local_storage(expr : *Expression) : bool {
 // through a pointer or a slice. Anything else is a local or a temporary.
 fn is_persistent_storage(expr : *Expression) : bool {
 	match expr.kind {
-		case .IDENTIFIER:
+		case .Identifier:
 			const symbol = cast(expr, IdentifierExpression).symbol else return false;
-			return symbol.kind == .VARIABLE or symbol.kind == .CONST;
-		case .MEMBER:
+			return symbol.kind == .Variable or symbol.kind == .Const;
+		case .Member:
 			const member = cast(expr, MemberExpression);
-			if const symbol = member.resolved_symbol { return symbol.kind == .VARIABLE or symbol.kind == .CONST; }
+			if const symbol = member.resolved_symbol { return symbol.kind == .Variable or symbol.kind == .Const; }
 			const object = member.expression else return false;
 			// the length of an array is a constant, not a part of it
-			if is_kind(object.resolved_type, .ARRAY) and member.name.value == "length" { return false; }
-			return is_kind(object.resolved_type, .POINTER) or is_persistent_storage(object);
-		case .BRACKET:
+			if is_kind(object.resolved_type, .Array) and member.name.value == "length" { return false; }
+			return is_kind(object.resolved_type, .Pointer) or is_persistent_storage(object);
+		case .Bracket:
 			const subject = cast(expr, BracketExpression).subject;
 			const kind = subject.resolved_type.kind;
-			if kind == .SLICE or kind == .POINTER or kind == .CSTR { return true; }
+			if kind == .Slice or kind == .Pointer or kind == .Cstr { return true; }
 			return is_persistent_storage(subject);
-		case .DEREFERENCE: return true;
+		case .Dereference: return true;
 		case: return false;
 	}
 }
@@ -1341,14 +1341,14 @@ fn is_persistent_storage(expr : *Expression) : bool {
 // Unlike an address or a slice, it refers to the source itself, so a temporary is not enough.
 fn any_captures_local(expr : *Expression) : bool {
 	match expr.kind {
-		case .NULL_LITERAL, .ZERO, .UNDEFINED, .PANIC: return false;
-		case .TERNARY:
+		case .NullLiteral, .Zero, .Undefined, .Panic: return false;
+		case .Ternary:
 			const ternary = cast(expr, TernaryExpression);
 			return any_captures_local(ternary.true_expr) or any_captures_local(ternary.false_expr);
 		case:
 	}
 	// an `any` copied from another `any` keeps referring to the other's source
-	if expr.resolved_type.kind == .ANY { return false; }
+	if expr.resolved_type.kind == .Any { return false; }
 	return not is_persistent_storage(expr);
 }
 
@@ -1356,20 +1356,20 @@ fn any_captures_local(expr : *Expression) : bool {
 // address, a slice or an `any`, directly or inside a literal.
 fn captures_local(expr : *Expression, target : *ResolvedType) : bool {
 	match target.kind {
-		case .NULLABLE: return captures_local(expr, cast(target, NullableResolvedType).inner);
-		case .ANY: return any_captures_local(expr);
+		case .Nullable: return captures_local(expr, cast(target, NullableResolvedType).inner);
+		case .Any: return any_captures_local(expr);
 		// an array converts to a slice of itself
-		case .SLICE:
-			if expr.resolved_type.kind == .ARRAY { if is_local_storage(expr) { return true; } }
+		case .Slice:
+			if expr.resolved_type.kind == .Array { if is_local_storage(expr) { return true; } }
 		case:
 	}
 	match expr.kind {
-		case .ADDRESSOF: return is_local_storage(cast(expr, AddressOfExpression).subject);
-		case .SLICE:
+		case .Addressof: return is_local_storage(cast(expr, AddressOfExpression).subject);
+		case .Slice:
 			const subject = cast(expr, SliceExpression).subject;
-			return subject.resolved_type.kind != .SLICE and is_local_storage(subject);
-		case .STRUCT_LITERAL:
-			if expr.resolved_type.kind != .STRUCT { return false; }
+			return subject.resolved_type.kind != .Slice and is_local_storage(subject);
+		case .StructLiteral:
+			if expr.resolved_type.kind != .Struct { return false; }
 			const struct_type = cast(expr.resolved_type, StructResolvedType);
 			const literal = cast(expr, StructLiteralExpression);
 			for i in 0..literal.entries.size {
@@ -1377,21 +1377,21 @@ fn captures_local(expr : *Expression, target : *ResolvedType) : bool {
 				if entry.resolved_field_index < 0 { continue; }
 				if captures_local(entry.value, struct_type.fields.get(entry.resolved_field_index).value_type) { return true; }
 			}
-		case .TUPLE_LITERAL:
-			if expr.resolved_type.kind != .TUPLE { return false; }
+		case .TupleLiteral:
+			if expr.resolved_type.kind != .Tuple { return false; }
 			const tuple_type = cast(expr.resolved_type, TupleResolvedType);
 			const literal = cast(expr, TupleLiteralExpression);
 			for i in 0..literal.values.size {
 				if captures_local(literal.values.get(i), tuple_type.elements.get(i)) { return true; }
 			}
-		case .ARRAY_LITERAL:
-			if expr.resolved_type.kind != .ARRAY { return false; }
+		case .ArrayLiteral:
+			if expr.resolved_type.kind != .Array { return false; }
 			const element_type = cast(expr.resolved_type, ArrayResolvedType).element_type;
 			const literal = cast(expr, ArrayLiteralExpression);
 			for i in 0..literal.values.size {
 				if captures_local(literal.values.get(i), element_type) { return true; }
 			}
-		case .TERNARY:
+		case .Ternary:
 			const ternary = cast(expr, TernaryExpression);
 			return captures_local(ternary.true_expr, target) or captures_local(ternary.false_expr, target);
 		case:
@@ -1402,7 +1402,7 @@ fn captures_local(expr : *Expression, target : *ResolvedType) : bool {
 fn check_return_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, ret : *ReturnStatement, return_type : *ResolvedType) : bool {
 	const token = ret.base.token;
 	if ctx.in_defer != 0 { return stmt_error(c, token, "Defer statement cannot contain a return statement"); }
-	if return_type.kind == .VOID {
+	if return_type.kind == .Void {
 		if ret.expression != null { return stmt_error(c, token, "Cannot return a value from a void function"); }
 		return true;
 	}
@@ -1414,7 +1414,7 @@ fn check_return_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 	if captures_local(expression, return_type) {
 		return stmt_error(c, token, "Return value would outlive local storage");
 	}
-	if return_type.kind != .META and not require_materializable(c, expression, "a return value") { return false; }
+	if return_type.kind != .Meta and not require_materializable(c, expression, "a return value") { return false; }
 	if not can_convert_expr(c, unit, expression, expr_type, return_type) {
 		return conversion_stmt_error(c, token, "Cannot convert return expression of type ", expr_type, " to function return type ", return_type);
 	}
@@ -1423,7 +1423,7 @@ fn check_return_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContex
 
 fn check_jump_statement(c : *Checker, ctx : *FunctionCheckContext, st : *Statement) : bool {
 	var label = "";
-	if st.kind == .BREAK { label = cast(st, BreakStatement).label; }
+	if st.kind == .Break { label = cast(st, BreakStatement).label; }
 	else { label = cast(st, ContinueStatement).label; }
 	var matching = false;
 	if label.length == 0 { matching = ctx.loop_labels.size > 0; }
@@ -1441,12 +1441,12 @@ fn check_jump_statement(c : *Checker, ctx : *FunctionCheckContext, st : *Stateme
 
 pub fn check_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, st : *Statement, return_type : *ResolvedType, pending_label : []const u8) : bool {
 	match st.kind {
-		case .BLOCK: return check_block(c, unit, ctx, cast(st, BlockStatement), return_type);
-		case .EXPRESSION: return check_expression_statement(c, unit, ctx, cast(st, ExpressionStatement));
-		case .RETURN: return check_return_statement(c, unit, ctx, cast(st, ReturnStatement), return_type);
-		case .WHILE:
+		case .Block: return check_block(c, unit, ctx, cast(st, BlockStatement), return_type);
+		case .Expression: return check_expression_statement(c, unit, ctx, cast(st, ExpressionStatement));
+		case .Return: return check_return_statement(c, unit, ctx, cast(st, ReturnStatement), return_type);
+		case .While:
 			const ws = cast(st, WhileStatement);
-			const bool_type = primitive(c, .BOOL);
+			const bool_type = primitive(c, .Bool);
 			var cond = check_expr(c, unit, ctx, ws.condition, bool_type) else { return false; };
 			if not types_equal(cond.resolved_type, bool_type) {
 				_ = error_type(c, st.token, "While condition must be of type bool, got ", cond.resolved_type);
@@ -1456,17 +1456,17 @@ pub fn check_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 			const ok = check_statement(c, unit, ctx, cast(ws.body, Statement), return_type, "");
 			ctx.loop_labels.size -= 1;
 			return ok;
-		case .BREAK, .CONTINUE: return check_jump_statement(c, ctx, st);
-		case .DEFER:
+		case .Break, .Continue: return check_jump_statement(c, ctx, st);
+		case .Defer:
 			ctx.in_defer += 1;
 			const deferred_ok = check_statement(c, unit, ctx, cast(st, DeferStatement).statement, return_type, "");
 			ctx.in_defer -= 1;
 			return deferred_ok;
-		case .YIELD:
+		case .Yield:
 			if ctx.in_defer != 0 { return stmt_error(c, st.token, "Yield statement cannot be used in a defer statement"); }
 			const ys = cast(st, YieldStatement);
 			if ctx.in_coro {
-				if ctx.coro_yield_type.kind == .VOID {
+				if ctx.coro_yield_type.kind == .Void {
 					if ys.value != null { return stmt_error(c, st.token, "Coroutine does not yield values"); }
 				} else {
 					const val_expr = ys.value else return stmt_error(c, st.token, "Coroutine yield requires a value");
@@ -1480,12 +1480,12 @@ pub fn check_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 				return stmt_error(c, st.token, "Yield value is only allowed inside a coroutine");
 			}
 			return true;
-		case .FOR: return check_for_statement(c, unit, ctx, cast(st, ForStatement), return_type, pending_label);
-		case .VAR_DECL: return check_var_decl_statement(c, unit, ctx, cast(st, VarDeclStatement), return_type);
-		case .ASSIGN: return check_assign_statement(c, unit, ctx, cast(st, AssignStatement));
-		case .IF: return check_if_statement(c, unit, ctx, cast(st, IfStatement), return_type);
-		case .LABEL: return check_label_statement(c, unit, ctx, cast(st, LabelStatement), return_type);
-		case .MATCH: return check_match_statement(c, unit, ctx, cast(st, MatchStatement), return_type);
+		case .For: return check_for_statement(c, unit, ctx, cast(st, ForStatement), return_type, pending_label);
+		case .VarDecl: return check_var_decl_statement(c, unit, ctx, cast(st, VarDeclStatement), return_type);
+		case .Assign: return check_assign_statement(c, unit, ctx, cast(st, AssignStatement));
+		case .If: return check_if_statement(c, unit, ctx, cast(st, IfStatement), return_type);
+		case .Label: return check_label_statement(c, unit, ctx, cast(st, LabelStatement), return_type);
+		case .Match: return check_match_statement(c, unit, ctx, cast(st, MatchStatement), return_type);
 		case: return false;
 	}
 }

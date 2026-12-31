@@ -197,7 +197,7 @@ fn sum_arr() : i32 {
 		while pc < code.length {
 			if pc + 4 > code.length { break; }
 			const op = code[pc] as Op;
-			check(op as u32 > Op.INVALID as u32 and op as u32 < Op.COUNT as u32, "invalid opcode");
+			check(op as u32 > Op.Invalid as u32 and op as u32 < Op.Count as u32, "invalid opcode");
 			check(op_name(op) != "UNKNOWN", "unnamed opcode");
 			const size = ((1 + op_extra_words(op)) * 4) as isize;
 			check(pc + size <= code.length, "truncated instruction");
@@ -355,7 +355,7 @@ fn main() : i32 {
 	expect_i32(2);
 	end();
 
-	// 5. evalComptime evaluates UNTYPED_INT binary ops using unsigned u64 arithmetic,
+	// 5. evalComptime evaluates UntypedInt binary ops using unsigned u64 arithmetic,
 	//    breaking signed comparisons and signed division on negative untyped integers.
 	begin("AuditComptimeUntypedIntSignedComparisonAndDivision");
 	load("

@@ -184,7 +184,7 @@ fn main() : void {
 	end();
 
 	returns("DefaultFieldValuesAllowPartialDesignatedInitializer", "
-enum Op : u8 { NOP, MOV, ADD }
+enum Op : u8 { Nop, Mov, Add }
 comptime INVALID_VAL : u32 = 99;
 
 struct Inst {
@@ -196,10 +196,10 @@ struct Inst {
 }
 
 fn main() : i32 {
-	const a = Inst { .op = .MOV, .dst = 4 };
-	const b = Inst { .op = .ADD, .dst = 1, .src0 = 2, .flag = false };
+	const a = Inst { .op = .Mov, .dst = 4 };
+	const b = Inst { .op = .Add, .dst = 1, .src0 = 2, .flag = false };
 	if not a.flag or b.flag { return 0; }
-	if a.op != .MOV or b.op != .ADD { return 0; }
+	if a.op != .Mov or b.op != .Add { return 0; }
 	return (a.dst as i32) + (a.src0 as i32) + a.src1 + (b.dst as i32) + (b.src0 as i32) + b.src1;
 }
 	", "main", 104);
@@ -224,7 +224,7 @@ fn main() : i32 {
 	", "main", 42);
 
 	returns("DefaultFieldValuesWorkForComptimeAndGlobals", "
-enum Mode : u8 { OFF, ON }
+enum Mode : u8 { Off, On }
 
 struct Inner {
 	x : i32 = 7;
@@ -233,7 +233,7 @@ struct Inner {
 
 struct Settings {
 	id : i32;
-	mode : Mode = .ON;
+	mode : Mode = .On;
 	inner : Inner = { .x = 11 };
 	opt_none : ?i32 = null;
 	opt_some : ?i32 = 5;
@@ -244,7 +244,7 @@ var g_settings : Settings = { .id = 10 };
 comptime c_settings = Settings { .id = 6 };
 
 fn main() : i32 {
-	if g_settings.mode != .ON or c_settings.mode != .ON { return 0; }
+	if g_settings.mode != .On or c_settings.mode != .On { return 0; }
 	if g_settings.opt_none != null or c_settings.opt_none != null { return 0; }
 	if g_settings.name.length != 2 or c_settings.name.length != 2 { return 0; }
 	const g_some = g_settings.opt_some else return 0;

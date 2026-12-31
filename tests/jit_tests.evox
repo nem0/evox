@@ -87,7 +87,7 @@ fn force_vm(bytecode : *ex_bytecode, name : []const u8) : void {
 	vm_code_count += 1;
 	const bytes = mem.bytes_from_ptr(storage, size as i64 + 4) as []u8;
 	mem.memcpy(mem.bytes_from_ptr(storage, size as i64), mem.bytes_from_ptr(function.code, size as i64));
-	bytes[size] = Op.INVALID as u8;
+	bytes[size] = Op.Invalid as u8;
 	bytes[size + 1] = 0;
 	bytes[size + 2] = 0;
 	bytes[size + 3] = 0;
@@ -153,11 +153,11 @@ fn cast_enum(kind : ex_type_kind) : void {
 	begin_raw();
 	defer end_raw();
 	// r0 = 0x80000001; CAST r0, r0 (ENUM -> kind)
-	emit_abc(.LOAD_CONST_32, 0, 0, 0);
+	emit_abc(.LoadConst32, 0, 0, 0);
 	emit(0x80000001);
-	emit_abc(.CAST, 0, 0, 0);
+	emit_abc(.Cast, 0, 0, 0);
 	emit(ex_type_kind.EX_TYPE_ENUM as u32 | (kind as u32 << 8));
-	emit_abc(.RETURN_BASE, 0, 0, 0);
+	emit_abc(.ReturnBase, 0, 0, 0);
 	raw_functions[1] = script_function("cast_enum", (&words[0]) as cptr, word_count, 0, 8, 16, kind);
 	link_raw(2);
 	const jit = open_session(&raw_bytecode, &raw_host, true);
@@ -183,9 +183,9 @@ fn cast_to_bool(is_f64 : bool) : void {
 	begin_raw();
 	defer end_raw();
 	const source_kind = is_f64 ? ex_type_kind.EX_TYPE_F64 : ex_type_kind.EX_TYPE_F32;
-	emit_abc(.CAST, 0, 0, 0);
+	emit_abc(.Cast, 0, 0, 0);
 	emit(source_kind as u32 | (ex_type_kind.EX_TYPE_BOOL as u32 << 8));
-	emit_abc(.RETURN_BASE, 0, 0, 0);
+	emit_abc(.ReturnBase, 0, 0, 0);
 	const param_size : u32 = is_f64 ? 8 : 4;
 	raw_functions[1] = script_function("cast_fb", (&words[0]) as cptr, word_count, param_size, 1, 16, .EX_TYPE_BOOL);
 	link_raw(2);
@@ -206,19 +206,19 @@ fn cast_to_bool(is_f64 : bool) : void {
 	}
 }
 
-// LOAD_PTR/STORE_PTR of 16 bytes between overlapping ranges must behave like memmove
+// LoadPtr/StorePtr of 16 bytes between overlapping ranges must behave like memmove
 fn overlap(is_store : bool) : void {
 	begin_raw();
 	defer end_raw();
-	emit_ad(.LOAD_I16_64, 0, 11);
-	emit_ad(.LOAD_I16_64, 1, 22);
-	emit_ad(.LOAD_I16_64, 2, 33);
+	emit_ad(.LoadI16_64, 0, 11);
+	emit_ad(.LoadI16_64, 1, 22);
+	emit_ad(.LoadI16_64, 2, 33);
 	// r4 (offset 32) = the address of the frame
-	emit_abc(.FRAME_PTR, 4, 0, 0);
+	emit_abc(.FramePtr, 4, 0, 0);
 	emit(0);
 	if not is_store {
 		// dst = 8, ptr = 32, offset = 0, size = 16
-		emit_abc(.LOAD_PTR, 0, 0, 0);
+		emit_abc(.LoadPtr, 0, 0, 0);
 		emit(8);
 		emit(32);
 		emit(0);
@@ -226,17 +226,17 @@ fn overlap(is_store : bool) : void {
 	}
 	else {
 		// ptr = 32, offset = 8, src = 0, size = 16
-		emit_abc(.STORE_PTR, 0, 0, 0);
+		emit_abc(.StorePtr, 0, 0, 0);
 		emit(32);
 		emit(8);
 		emit(0);
 		emit(16);
 	}
 	// r0 = r1 * 100 + r2, a broken overlap gives 1111 instead of 1122
-	emit_ad(.LOAD_I16_64, 5, 100);
-	emit_abc(.MUL_I64, 1, 1, 5);
-	emit_abc(.ADD_I64, 0, 1, 2);
-	emit_abc(.RETURN_BASE, 0, 0, 0);
+	emit_ad(.LoadI16_64, 5, 100);
+	emit_abc(.MulI64, 1, 1, 5);
+	emit_abc(.AddI64, 0, 1, 2);
+	emit_abc(.ReturnBase, 0, 0, 0);
 	raw_functions[1] = script_function("test_overlap", (&words[0]) as cptr, word_count, 0, 8, 64, .EX_TYPE_I64);
 	link_raw(2);
 	const jit = open_session(&raw_bytecode, &raw_host, true);
@@ -364,12 +364,12 @@ fn main() : i32 {
 	// a function without code returns INVALID_FUNCTION_CALL
 	begin_raw();
 	defer end_raw();
-	emit_ad(.LOAD_I16, 0, 0);
-	emit_abc(.CALL_INDIRECT, 0, 0, 0);
+	emit_ad(.LoadI16, 0, 0);
+	emit_abc(.CallIndirect, 0, 0, 0);
 	emit(0);
 	emit(0);
 	emit(0);
-	emit_abc(.RETURN_BASE, 0, 0, 0);
+	emit_abc(.ReturnBase, 0, 0, 0);
 	raw_functions[1] = script_function("call_null_fn", (&words[0]) as cptr, word_count, 0, 0, 32, .EX_TYPE_VOID);
 	link_raw(2);
 	const session = open_session(&raw_bytecode, &raw_host, true);
@@ -509,16 +509,16 @@ fn t_VmCallDirectToJitRuntimeErrorPreservesErrorCode() : void {
 	begin_raw();
 	defer end_raw();
 	// function 1, kept in the VM by the INVALID tail, calls function 2
-	emit_abc(.CALL_DIRECT, 0, 0, 0);
+	emit_abc(.CallDirect, 0, 0, 0);
 	emit(2);
 	emit(32);
-	emit_abc(.RETURN_BASE, 0, 0, 0);
-	emit_abc(.INVALID, 0, 0, 0);
+	emit_abc(.ReturnBase, 0, 0, 0);
+	emit_abc(.Invalid, 0, 0, 0);
 	const caller_count = word_count;
 	// function 2, compiled, dereferences null
-	emit_ad(.LOAD_I16_64, 1, 0);
-	emit_abc(.LOAD_PTR_32, 0, 1, 0);
-	emit_abc(.RETURN_BASE, 0, 0, 0);
+	emit_ad(.LoadI16_64, 1, 0);
+	emit_abc(.LoadPtr32, 0, 1, 0);
+	emit_abc(.ReturnBase, 0, 0, 0);
 	raw_functions[1] = script_function("vm_caller", (&words[0]) as cptr, caller_count, 0, 0, 64, .EX_TYPE_VOID);
 	raw_functions[2] = script_function("jit_null_deref", (&words[caller_count]) as cptr, word_count - caller_count, 0, 0, 32, .EX_TYPE_VOID);
 	link_raw(3);

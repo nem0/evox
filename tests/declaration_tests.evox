@@ -401,7 +401,7 @@ pub const COUNT = 4;
 import \"lib\" as lib
 
 fn main() : i32 {
-	var value : [lib.COUNT]i32 = undefined;
+	var value : [lib.Count]i32 = undefined;
 	return 42;
 }
 	");

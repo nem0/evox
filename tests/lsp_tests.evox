@@ -110,7 +110,7 @@ fn lsp_assist_tests(server : *LspServer) : void {
 	const util = "file:///c%3A/evox_lsp_test/util.evox";
 	lsp_change(server, util, "pub struct Counter { value : i32; }\npub fn bump(c : *Counter, by : i32) : void { c.value += by; }");
 
-	const head = "import \"util\"\nenum Color { RED, GREEN }\nfn add(a : i32, b : i32) : i32 { return a + b; }\n";
+	const head = "import \"util\"\nenum Color { Red, Green }\nfn add(a : i32, b : i32) : i32 { return a + b; }\n";
 	var text : Buffer = zero;
 	defer buf_free(&text);
 	buf_add(&text, head);
@@ -136,7 +136,7 @@ fn lsp_assist_tests(server : *LspServer) : void {
 	text.size = head_length;
 	buf_add(&text, "fn main() : void {\n\tconst c = Color.|\n}\n");
 	lsp_at_cursor(server, completion, buf_text(&text));
-	lsp_said(server, "LspCompleteEnum", "\"label\":\"GREEN\",\"kind\":20");
+	lsp_said(server, "LspCompleteEnum", "\"label\":\"Green\",\"kind\":20");
 
 	lsp_at_cursor(server, completion, "import \"util\" as u\nfn main() : void {\n\tu.|\n}\n");
 	lsp_said(server, "LspCompleteModule", "\"label\":\"Counter\",\"kind\":22");

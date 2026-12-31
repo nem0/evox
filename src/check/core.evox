@@ -238,10 +238,10 @@ pub fn new_context(arena : *ex_arena) : *FunctionCheckContext {
 
 pub fn no_context() : ?*FunctionCheckContext { return null; }
 pub fn no_bindings() : ?*TemplateBindings { return null; }
-pub fn no_value() : ComptimeValue { return ComptimeValue { .FAILURE, unresolved_type(), null }; }
-pub fn value_of(value_type : *ResolvedType, bytes : *u8) : ComptimeValue { return ComptimeValue { .VALUE, value_type, bytes }; }
-pub fn type_value(value_type : *ResolvedType) : ComptimeValue { return ComptimeValue { .TYPE, value_type, null }; }
-pub fn failed(value : ComptimeValue) : bool { return value.kind == .FAILURE; }
+pub fn no_value() : ComptimeValue { return ComptimeValue { .Failure, unresolved_type(), null }; }
+pub fn value_of(value_type : *ResolvedType, bytes : *u8) : ComptimeValue { return ComptimeValue { .Value, value_type, bytes }; }
+pub fn type_value(value_type : *ResolvedType) : ComptimeValue { return ComptimeValue { .Type, value_type, null }; }
+pub fn failed(value : ComptimeValue) : bool { return value.kind == .Failure; }
 
 //
 // A diagnostic is reported as
@@ -313,14 +313,14 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 		return;
 	}
 	match t.kind {
-		case .UNTYPED_INT: err(c, "{untyped integer}");
-		case .UNTYPED_FLOAT: err(c, "{untyped float}");
-		case .META: err(c, "type");
-		case .ENUM:
+		case .UntypedInt: err(c, "{untyped integer}");
+		case .UntypedFloat: err(c, "{untyped float}");
+		case .Meta: err(c, "type");
+		case .Enum:
 			const en = cast(t, EnumResolvedType);
 			if en.decl.cached_name.length == 0 { err(c, "<anonymous>"); }
 			else { err_view(c, en.decl.cached_name); }
-		case .STRUCT:
+		case .Struct:
 			const st = cast(t, StructResolvedType);
 			if const owner = st.decl.cached_owner {
 				if owner.path.length > 0 {
@@ -330,7 +330,7 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 			}
 			if st.decl.cached_name.length == 0 { err(c, "<anonymous>"); }
 			else { err_view(c, st.decl.cached_name); }
-		case .INTERFACE:
+		case .Interface:
 			const iface = cast(t, InterfaceResolvedType);
 			if const owner = iface.decl.cached_owner {
 				if owner.path.length > 0 {
@@ -340,7 +340,7 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 			}
 			if iface.decl.cached_name.length == 0 { err(c, "<anonymous>"); }
 			else { err_view(c, iface.decl.cached_name); }
-		case .FUNCTION:
+		case .Function:
 			const function = cast(t, FunctionResolvedType);
 			err(c, function.is_closure ? "closure(" : "fn(");
 			for i in 0..function.params.size {
@@ -350,26 +350,26 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 			}
 			err(c, ") : ");
 			err_type(c, function.return_type);
-		case .ARRAY:
+		case .Array:
 			const array = cast(t, ArrayResolvedType);
 			err_type(c, array.element_type);
 			err(c, "[");
 			err_int(c, array.size);
 			err(c, "]");
-		case .SLICE:
+		case .Slice:
 			const slice = cast(t, SliceResolvedType);
 			if slice.is_const { err(c, "[]const "); }
 			err_type(c, slice.element_type);
 			if not slice.is_const { err(c, "[]"); }
-		case .NULLABLE:
+		case .Nullable:
 			err(c, "?");
 			err_type(c, cast(t, NullableResolvedType).inner);
-		case .POINTER:
+		case .Pointer:
 			const pointer = cast(t, PointerResolvedType);
 			err(c, "*");
 			if pointer.is_const { err(c, "const "); }
 			err_type(c, pointer.inner);
-		case .UNION:
+		case .Union:
 			const un = cast(t, UnionResolvedType);
 			err(c, "union { ");
 			for i in 0..un.members.size {
@@ -378,7 +378,7 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 			}
 			err(c, " }");
 		case:
-			if kind_in(t.kind, .VOID, .BYTE) { err(c, primitive_type_name(t.kind)); }
+			if kind_in(t.kind, .Void, .Byte) { err(c, primitive_type_name(t.kind)); }
 			else { err(c, "<invalid>"); }
 	}
 }
@@ -389,7 +389,7 @@ pub fn primitive(c : *Checker, kind : TypeKind) : *ResolvedType {
 
 pub fn make_struct_type(arena : *ex_arena, first_name : []const u8, first : *ResolvedType, second_name : []const u8, second : *ResolvedType) : *ResolvedType {
 	const decl = alloc_zeroed(arena, StructExpression);
-	decl.base.kind = .STRUCT;
+	decl.base.kind = .Struct;
 	decl.fields.init(arena);
 	decl.operators.init(arena);
 	decl.cached_name = "";
@@ -402,7 +402,7 @@ pub fn make_struct_type(arena : *ex_arena, first_name : []const u8, first : *Res
 }
 
 fn add_struct_field(decl : *StructExpression, result : *StructResolvedType, name : []const u8, value_type : *ResolvedType) : void {
-	_ = decl.fields.push({ .name = Token { name, .IDENTIFIER, EX_INVALID_SOURCE_LOC } });
+	_ = decl.fields.push({ .name = Token { name, .Identifier, EX_INVALID_SOURCE_LOC } });
 	_ = result.fields.push(ResolvedStructField { value_type, 0 });
 }
 
@@ -436,31 +436,31 @@ pub fn init_checker(c : *Checker, module : *Module, host : *ex_host) : void {
 	c.interpreter_depth = 0;
 	c.loop_steps = 0;
 	c.keeps_temporaries = false;
-	for i in 0..(TypeKind.META as i32) {
+	for i in 0..(TypeKind.Meta as i32) {
 		const t = alloc_zeroed(arena, ResolvedType);
 		t.kind = i as TypeKind;
 		c.primitives[i] = t;
 	}
 
 	const decl = alloc_zeroed(arena, EnumExpression);
-	decl.base.kind = .ENUM;
+	decl.base.kind = .Enum;
 	decl.members.init(arena);
 	decl.cached_values.init(arena);
 	decl.cached_name = "TypeKind";
 	for i in 0..27 {
 		var member : EnumMember = undefined;
-		member.name = Token { type_kind_member_name(i), .IDENTIFIER, EX_INVALID_SOURCE_LOC };
+		member.name = Token { type_kind_member_name(i), .Identifier, EX_INVALID_SOURCE_LOC };
 		member.value = null;
 		_ = decl.members.push(member);
 	}
 	c.type_kind_decl = decl;
-	const type_kind = new_type(arena, EnumResolvedType, .ENUM);
+	const type_kind = new_type(arena, EnumResolvedType, .Enum);
 	type_kind.decl = decl;
 	type_kind.backing_type = unresolved_type();
 	c.type_kind = as_type(type_kind);
 
 	c.meta_value_type = make_meta(arena, unresolved_type());
-	c.import_type = new_type(arena, ResolvedType, .IMPORT);
+	c.import_type = new_type(arena, ResolvedType, .Import);
 	c.const_u8_slice = get_slice_type(c, primitive(c, .U8), true);
 	c.slice_of_types = get_slice_type(c, c.meta_value_type, false);
 	c.field_descriptor_type = make_struct_type(arena, "name", c.const_u8_slice, "type", c.meta_value_type);
@@ -503,44 +503,44 @@ fn type_kind_member_name(index : i32) : []const u8 {
 
 pub fn type_kind_index(kind : TypeKind) : i64 {
 	match kind {
-		case .BOOL: return 0;
+		case .Bool: return 0;
 		case .I8: return 1;
 		case .I16: return 2;
 		case .I32: return 3;
 		case .I64: return 4;
-		case .ISIZE: return 5;
+		case .Isize: return 5;
 		case .U8: return 6;
 		case .U16: return 7;
 		case .U32: return 8;
 		case .U64: return 9;
-		case .BYTE: return 10;
-		case .ANY: return 11;
+		case .Byte: return 10;
+		case .Any: return 11;
 		case .F32: return 12;
 		case .F64: return 13;
-		case .CSTR: return 14;
-		case .CPTR: return 15;
-		case .VOID: return 16;
-		case .META: return 17;
-		case .NULLABLE: return 18;
-		case .SLICE: return 19;
-		case .ARRAY: return 20;
-		case .ENUM: return 21;
-		case .STRUCT: return 22;
-		case .UNION: return 23;
-		case .TUPLE: return 24;
-		case .FUNCTION: return 25;
-		case .POINTER: return 26;
+		case .Cstr: return 14;
+		case .Cptr: return 15;
+		case .Void: return 16;
+		case .Meta: return 17;
+		case .Nullable: return 18;
+		case .Slice: return 19;
+		case .Array: return 20;
+		case .Enum: return 21;
+		case .Struct: return 22;
+		case .Union: return 23;
+		case .Tuple: return 24;
+		case .Function: return 25;
+		case .Pointer: return 26;
 		case: return -1;
 	}
 }
 
 pub fn slice_types_comparable(a : *ResolvedType, b : *ResolvedType) : bool {
-	if a.kind != .SLICE or b.kind != .SLICE { return false; }
+	if a.kind != .Slice or b.kind != .Slice { return false; }
 	const sa = cast(a, SliceResolvedType);
 	const sb = cast(b, SliceResolvedType);
 	if not is_resolved(sa.element_type) or not types_equal(sa.element_type, sb.element_type) { return false; }
 	const element = sa.element_type;
-	return is_numeric_type(element) or element.kind == .BOOL or element.kind == .BYTE or element.kind == .ENUM;
+	return is_numeric_type(element) or element.kind == .Bool or element.kind == .Byte or element.kind == .Enum;
 }
 
 // A compile-time function value is the function's bytecode index.
@@ -589,10 +589,10 @@ pub fn persist(arena : *ex_arena, value : ComptimeValue) : ComptimeValue {
 pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 	if types_equal(src, dst) { return true; }
 	// `any` is a runtime-erased, non-owning reference.
-	if dst.kind == .ANY { return is_resolved(src) and src.kind != .META and src.kind != .VOID and not is_closure_type(src); }
+	if dst.kind == .Any { return is_resolved(src) and src.kind != .Meta and src.kind != .Void and not is_closure_type(src); }
 	if not is_resolved(src) or not is_resolved(dst) { return false; }
 	// A plain non-capturing `fn(...)` implicitly converts to a compatible `closure(...)`.
-	if src.kind == .FUNCTION and is_closure_type(dst) {
+	if src.kind == .Function and is_closure_type(dst) {
 		const fa = cast(src, FunctionResolvedType);
 		const fb = cast(dst, FunctionResolvedType);
 		if not fa.is_extern and not fa.is_closure and fa.params.size == fb.params.size and types_equal(fa.return_type, fb.return_type) {
@@ -608,10 +608,10 @@ pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 			if match_params { return true; }
 		}
 	}
-	if src.kind == .META and dst.kind == .META { return true; }
-	if dst.kind == .UNION {
+	if src.kind == .Meta and dst.kind == .Meta { return true; }
+	if dst.kind == .Union {
 		const un = cast(dst, UnionResolvedType);
-		if src.kind != .UNION { return contains_type(&un.members, src); }
+		if src.kind != .Union { return contains_type(&un.members, src); }
 		const source_union = cast(src, UnionResolvedType);
 		for i in 0..source_union.members.size {
 			if not contains_type(&un.members, source_union.members.get(i)) { return false; }
@@ -619,34 +619,34 @@ pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 		return true;
 	}
 	// An untyped literal converts to any concrete numeric type.
-	if src.kind == .UNTYPED_INT { return is_numeric_type(dst); }
-	if src.kind == .UNTYPED_FLOAT { return is_float_type(dst); }
-	if src.kind == .ARRAY and dst.kind == .SLICE {
+	if src.kind == .UntypedInt { return is_numeric_type(dst); }
+	if src.kind == .UntypedFloat { return is_float_type(dst); }
+	if src.kind == .Array and dst.kind == .Slice {
 		return types_equal(cast(src, ArrayResolvedType).element_type, cast(dst, SliceResolvedType).element_type);
 	}
-	if src.kind == .SLICE and dst.kind == .SLICE {
+	if src.kind == .Slice and dst.kind == .Slice {
 		const source = cast(src, SliceResolvedType);
 		const target = cast(dst, SliceResolvedType);
 		return not source.is_const and target.is_const and types_equal(source.element_type, target.element_type);
 	}
-	if src.kind == .POINTER and dst.kind == .POINTER {
+	if src.kind == .Pointer and dst.kind == .Pointer {
 		const from = cast(src, PointerResolvedType);
 		const to = cast(dst, PointerResolvedType);
 		return not from.is_const and to.is_const and types_equal(from.inner, to.inner);
 	}
-	if src.kind == .NULLABLE and dst.kind == .NULLABLE {
+	if src.kind == .Nullable and dst.kind == .Nullable {
 		const from = cast(src, NullableResolvedType).inner;
 		const to = cast(dst, NullableResolvedType).inner;
-		if from.kind == .POINTER and to.kind == .POINTER {
+		if from.kind == .Pointer and to.kind == .Pointer {
 			return can_implicitly_convert(from, to);
 		}
 	}
-	if dst.kind == .NULLABLE {
+	if dst.kind == .Nullable {
 		const inner = cast(dst, NullableResolvedType).inner;
 		if types_equal(src, inner) { return true; }
 		// a nullable source would be ambiguous: is its null the null of `?any`, or a value held by it
-		if inner.kind == .ANY { return src.kind != .NULLABLE and can_implicitly_convert(src, inner); }
-		if src.kind == .POINTER and inner.kind == .POINTER { return can_implicitly_convert(src, inner); }
+		if inner.kind == .Any { return src.kind != .Nullable and can_implicitly_convert(src, inner); }
+		if src.kind == .Pointer and inner.kind == .Pointer { return can_implicitly_convert(src, inner); }
 	}
 	return false;
 }
@@ -722,39 +722,39 @@ fn hash_bytes_of(h : u64, data : *u8, size : u64) : u64 {
 // Equal for values that are `comptime_values_equal`.
 pub fn comptime_value_hash(v : ComptimeValue) : u64 {
 	var h = hash_mix(0x9E3779B97F4A7C15, v.kind as u64);
-	if v.kind == .VALUE and is_resolved(v.value_type) and is_numeric_or_untyped(v.value_type) {
+	if v.kind == .Value and is_resolved(v.value_type) and is_numeric_or_untyped(v.value_type) {
 		// numbers are equal across types
 		var number = comptime_to_f64(bytes_of(v), v.value_type.kind);
 		if number == 0.0 { number = 0.0; } // -0.0
 		return hash_bytes_of(h, from_cptr((&number) as cptr, u8), 8);
 	}
-	if v.kind == .TYPE { return hash_mix(h, type_hash(v.value_type)); }
+	if v.kind == .Type { return hash_mix(h, type_hash(v.value_type)); }
 	// `[]T` and `[]const T` values compare by contents
 	if slice_types_comparable(v.value_type, v.value_type) {
 		const element = cast(v.value_type, SliceResolvedType).element_type;
 		h = hash_mix(h, type_hash(element));
-		if v.kind != .VALUE { return h; }
+		if v.kind != .Value { return h; }
 		const value = read_slice(bytes_of(v));
 		h = hash_mix(h, value.length as u64);
 		if element.kind == .F32 or element.kind == .F64 or value.length == 0 { return h; }
 		return hash_bytes_of(h, from_cptr(value.data, u8), (value.length as u64) * (type_byte_size(element) as u64));
 	}
 	h = hash_mix(h, type_hash(v.value_type));
-	if v.kind != .VALUE or not is_resolved(v.value_type) { return h; }
+	if v.kind != .Value or not is_resolved(v.value_type) { return h; }
 	return hash_bytes_of(h, bytes_of(v), type_byte_size(v.value_type) as u64);
 }
 
 pub fn comptime_values_equal(c : *Checker, a : ComptimeValue, b : ComptimeValue) : bool {
 	if a.kind != b.kind { return false; }
 	// before the relaxed rule for slice values: `[]T` and `[]const T` are different types
-	if a.kind == .TYPE { return types_equal(a.value_type, b.value_type); }
-	if a.kind == .VALUE and is_resolved(a.value_type) and is_resolved(b.value_type) and is_numeric_or_untyped(a.value_type) and is_numeric_or_untyped(b.value_type) {
+	if a.kind == .Type { return types_equal(a.value_type, b.value_type); }
+	if a.kind == .Value and is_resolved(a.value_type) and is_resolved(b.value_type) and is_numeric_or_untyped(a.value_type) and is_numeric_or_untyped(b.value_type) {
 		return compare_comptime_numeric(a, b) == 0;
 	}
 	// `[]T` and `[]const T` hold the same values; every other kind requires identical types.
 	const slices_comparable = slice_types_comparable(a.value_type, b.value_type);
 	if not slices_comparable and not types_equal(a.value_type, b.value_type) { return false; }
-	if a.kind != .VALUE or not is_resolved(a.value_type) { return false; }
+	if a.kind != .Value or not is_resolved(a.value_type) { return false; }
 
 	if slices_comparable or types_equal(a.value_type, c.const_u8_slice) {
 		const lhs = read_slice(bytes_of(a));
@@ -778,18 +778,18 @@ pub fn comptime_values_equal(c : *Checker, a : ComptimeValue, b : ComptimeValue)
 
 fn canon_inner(t : *ResolvedType) : *ResolvedType {
 	match t.kind {
-		case .POINTER: return cast(t, PointerResolvedType).inner;
-		case .SLICE: return cast(t, SliceResolvedType).element_type;
-		case .ARRAY: return cast(t, ArrayResolvedType).element_type;
+		case .Pointer: return cast(t, PointerResolvedType).inner;
+		case .Slice: return cast(t, SliceResolvedType).element_type;
+		case .Array: return cast(t, ArrayResolvedType).element_type;
 		case: return cast(t, NullableResolvedType).inner;
 	}
 }
 
 fn canon_extra(t : *ResolvedType) : i64 {
 	match t.kind {
-		case .POINTER: return cast(t, PointerResolvedType).is_const ? 1 : 0;
-		case .SLICE: return cast(t, SliceResolvedType).is_const ? 1 : 0;
-		case .ARRAY: return cast(t, ArrayResolvedType).size;
+		case .Pointer: return cast(t, PointerResolvedType).is_const ? 1 : 0;
+		case .Slice: return cast(t, SliceResolvedType).is_const ? 1 : 0;
+		case .Array: return cast(t, ArrayResolvedType).size;
 		case: return 0;
 	}
 }
@@ -831,28 +831,28 @@ fn canon_insert(c : *Checker, t : *ResolvedType) : void {
 }
 
 pub fn get_pointer_type(c : *Checker, inner : *ResolvedType, is_const : bool) : *ResolvedType {
-	if const found = canon_find(c, .POINTER, inner, is_const ? 1 : 0) { return found; }
+	if const found = canon_find(c, .Pointer, inner, is_const ? 1 : 0) { return found; }
 	const t = make_pointer_type(c.work_arena, inner, is_const);
 	canon_insert(c, t);
 	return t;
 }
 
 pub fn get_slice_type(c : *Checker, element_type : *ResolvedType, is_const : bool) : *ResolvedType {
-	if const found = canon_find(c, .SLICE, element_type, is_const ? 1 : 0) { return found; }
+	if const found = canon_find(c, .Slice, element_type, is_const ? 1 : 0) { return found; }
 	const t = make_slice_type(c.work_arena, element_type, is_const);
 	canon_insert(c, t);
 	return t;
 }
 
 pub fn get_array_type(c : *Checker, element_type : *ResolvedType, size : i64) : *ResolvedType {
-	if const found = canon_find(c, .ARRAY, element_type, size) { return found; }
+	if const found = canon_find(c, .Array, element_type, size) { return found; }
 	const t = make_array_type(c.work_arena, element_type, size);
 	canon_insert(c, t);
 	return t;
 }
 
 pub fn get_nullable_type(c : *Checker, inner : *ResolvedType) : *ResolvedType {
-	if const found = canon_find(c, .NULLABLE, inner, 0) { return found; }
+	if const found = canon_find(c, .Nullable, inner, 0) { return found; }
 	const t = make_nullable_type(c.work_arena, inner);
 	canon_insert(c, t);
 	return t;
@@ -864,7 +864,7 @@ pub fn get_union_type(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedTy
 	const unique = new_type_list(c.module.arena);
 	for i in 0..members.size {
 		const member = members.get(i);
-		if member.kind != .UNION {
+		if member.kind != .Union {
 			if not contains_type(unique, member) { _ = unique.push(member); }
 		}
 		else {
@@ -887,7 +887,7 @@ pub fn get_union_type(c : *Checker, members : *Vec(*ResolvedType)) : *ResolvedTy
 		}
 		if all { return as_type(existing); }
 	}
-	const result = new_type(c.module.arena, UnionResolvedType, .UNION);
+	const result = new_type(c.module.arena, UnionResolvedType, .Union);
 	result.members.init(c.module.arena);
 	for i in 0..unique.size { _ = result.members.push(unique.get(i)); }
 	_ = c.module.union_types.push(result);
@@ -905,12 +905,12 @@ pub fn bind_template_arg(c : *Checker, bindings : *TemplateBindings, name : []co
 }
 
 pub fn unwrap_meta(t : *ResolvedType) : *ResolvedType {
-	if t.kind == .META { return cast(t, MetaType).inner; }
+	if t.kind == .Meta { return cast(t, MetaType).inner; }
 	return t;
 }
 
 pub fn unwrap_nullable(t : *ResolvedType) : *ResolvedType {
-	if t.kind == .NULLABLE { return cast(t, NullableResolvedType).inner; }
+	if t.kind == .Nullable { return cast(t, NullableResolvedType).inner; }
 	return t;
 }
 
@@ -920,9 +920,9 @@ pub fn is_kind(t : ?*ResolvedType, kind : TypeKind) : bool {
 }
 
 pub fn combine_eval_stages(lhs : *Expression, rhs : *Expression) : EvalStage {
-	if lhs.eval_stage == .COMPTIME_ONLY or rhs.eval_stage == .COMPTIME_ONLY { return .COMPTIME_ONLY; }
-	if lhs.eval_stage == .COMPTIME_VALUE and rhs.eval_stage == .COMPTIME_VALUE { return .COMPTIME_VALUE; }
-	return .RUNTIME;
+	if lhs.eval_stage == .ComptimeOnly or rhs.eval_stage == .ComptimeOnly { return .ComptimeOnly; }
+	if lhs.eval_stage == .ComptimeValue and rhs.eval_stage == .ComptimeValue { return .ComptimeValue; }
+	return .Runtime;
 }
 
 pub fn require_materializable(c : *Checker, expr : *Expression, context : []const u8) : bool {
@@ -930,14 +930,14 @@ pub fn require_materializable(c : *Checker, expr : *Expression, context : []cons
 		error_format(c, expr.token, `closure cannot be used as {context}`);
 		return false;
 	}
-	if expr.eval_stage != .COMPTIME_ONLY { return true; }
+	if expr.eval_stage != .ComptimeOnly { return true; }
 	error_format(c, expr.token, `Compile-time-only value cannot be used as {context}`);
 	return false;
 }
 
 pub fn comptime_stage_for_type(c : *Checker, t : *ResolvedType) : EvalStage {
-	if is_resolved(t) and not is_runtime_materializable(c, t) { return .COMPTIME_ONLY; }
-	return .COMPTIME_VALUE;
+	if is_resolved(t) and not is_runtime_materializable(c, t) { return .ComptimeOnly; }
+	return .ComptimeValue;
 }
 
 pub fn runtime_meta_type(c : *Checker, unit : *Unit, inner : *ResolvedType) : *ResolvedType {
@@ -955,43 +955,43 @@ pub fn resolved(expr : *Expression, value_type : *ResolvedType, stage : EvalStag
 }
 
 pub fn is_runtime_meta(t : ?*ResolvedType) : bool {
-	if const found = t { return found.kind == .META and cast(found, MetaType).runtime; }
+	if const found = t { return found.kind == .Meta and cast(found, MetaType).runtime; }
 	return false;
 }
 
 // A type value used where a runtime `type` is expected becomes a runtime meta value.
 pub fn adopt_runtime_meta(c : *Checker, unit : *Unit, expr : *Expression, hint : ?*ResolvedType) : bool {
-	if not is_runtime_meta(hint) or expr.resolved_type.kind != .META { return false; }
+	if not is_runtime_meta(hint) or expr.resolved_type.kind != .Meta { return false; }
 	expr.resolved_type = runtime_meta_type(c, unit, cast(expr.resolved_type, MetaType).inner);
-	expr.eval_stage = .COMPTIME_VALUE;
+	expr.eval_stage = .ComptimeValue;
 	return true;
 }
 
 pub fn value_stage(operand : *Expression) : EvalStage {
-	return operand.eval_stage == .COMPTIME_VALUE ? .COMPTIME_VALUE : .RUNTIME;
+	return operand.eval_stage == .ComptimeValue ? .ComptimeValue : .Runtime;
 }
 
 pub fn is_runtime_materializable(c : *Checker, t : *ResolvedType) : bool {
 	match t.kind {
-		case .META: return cast(t, MetaType).runtime;
-		case .FUNCTION: return not cast(t, FunctionResolvedType).is_closure;
-		case .ARRAY: return is_runtime_materializable(c, cast(t, ArrayResolvedType).element_type);
-		case .SLICE: return is_runtime_materializable(c, cast(t, SliceResolvedType).element_type);
-		case .TUPLE:
+		case .Meta: return cast(t, MetaType).runtime;
+		case .Function: return not cast(t, FunctionResolvedType).is_closure;
+		case .Array: return is_runtime_materializable(c, cast(t, ArrayResolvedType).element_type);
+		case .Slice: return is_runtime_materializable(c, cast(t, SliceResolvedType).element_type);
+		case .Tuple:
 			const tu = cast(t, TupleResolvedType);
 			for i in 0..tu.elements.size {
 				if not is_runtime_materializable(c, tu.elements.get(i)) { return false; }
 			}
 			return true;
-		case .STRUCT:
+		case .Struct:
 			const st = cast(t, StructResolvedType);
 			for i in 0..st.fields.size {
 				const field = st.fields.at(i);
 				if not is_runtime_materializable(c, field.value_type) { return false; }
 			}
 			return true;
-		case .NULLABLE: return is_runtime_materializable(c, cast(t, NullableResolvedType).inner);
-		case .UNION:
+		case .Nullable: return is_runtime_materializable(c, cast(t, NullableResolvedType).inner);
+		case .Union:
 			const un = cast(t, UnionResolvedType);
 			for i in 0..un.members.size {
 				if not is_runtime_materializable(c, un.members.get(i)) { return false; }
@@ -1024,7 +1024,7 @@ pub fn find_local_or_outer(optional : ?*FunctionCheckContext, name : []const u8)
 
 fn record_capture(cl : *ClosureExpression, local : *SemanticLocalBinding) : void {
 	const slot = local.slot else return;
-	if slot.storage == .GLOBAL { return; }
+	if slot.storage == .Global { return; }
 	for i in 0..cl.captures.size {
 		const existing = cl.captures.at(i);
 		if existing.outer_slot == slot { return; }
@@ -1103,10 +1103,10 @@ pub fn union_member_index_of(un : *UnionResolvedType, t : *ResolvedType) : i32 {
 // The operand type of `?T`, `[]T`, `[N]T` or `*T`, null for any other type.
 pub fn child_type(t : *ResolvedType) : ?*ResolvedType {
 	match t.kind {
-		case .NULLABLE: return cast(t, NullableResolvedType).inner;
-		case .SLICE: return cast(t, SliceResolvedType).element_type;
-		case .ARRAY: return cast(t, ArrayResolvedType).element_type;
-		case .POINTER: return cast(t, PointerResolvedType).inner;
+		case .Nullable: return cast(t, NullableResolvedType).inner;
+		case .Slice: return cast(t, SliceResolvedType).element_type;
+		case .Array: return cast(t, ArrayResolvedType).element_type;
+		case .Pointer: return cast(t, PointerResolvedType).inner;
 		case: return no_type();
 	}
 }

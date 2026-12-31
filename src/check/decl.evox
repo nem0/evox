@@ -33,7 +33,7 @@ pub fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpre
 		const param = function.params.at(i);
 		param.resolved_type = or_unresolved(eval_type(c, unit, param.type_expr, no_context(), no_bindings()));
 		if not is_resolved(param.resolved_type) { return null; }
-		if not param.is_comptime and param.resolved_type.kind == .META {
+		if not param.is_comptime and param.resolved_type.kind == .Meta {
 			param.resolved_type = runtime_meta_type(c, unit, cast(param.resolved_type, MetaType).inner);
 		}
 		if param.is_comptime and is_closure_type(param.resolved_type) {
@@ -53,7 +53,7 @@ pub fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpre
 		_ = fn_type.params.push(FunctionResolvedParam { param.name.value, param.resolved_type, param.is_comptime });
 	}
 	const returned = eval_type(c, unit, function.return_type, no_context(), no_bindings()) else return null;
-	if returned.kind != .VOID and returned.kind != .META and not is_runtime_materializable(c, returned) {
+	if returned.kind != .Void and returned.kind != .Meta and not is_runtime_materializable(c, returned) {
 		error_format(c, function.return_type.token, `Type {returned} cannot be used as a return type`);
 		return null;
 	}
@@ -63,21 +63,21 @@ pub fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpre
 }
 
 pub enum OverloadResult : i32 {
-	NOT_FOUND,
-	FOUND,
-	AMBIGUOUS,
-	FAILED
+	NotFound,
+	Found,
+	Ambiguous,
+	Failed
 }
 
 pub fn as_function_type(t : *ResolvedType) : ?*FunctionResolvedType {
 	const inner = unwrap_meta(t);
-	if inner.kind == .FUNCTION { return cast(inner, FunctionResolvedType); }
+	if inner.kind == .Function { return cast(inner, FunctionResolvedType); }
 	return null;
 }
 
 pub fn as_function_expression(optional : ?*Symbol) : ?*FunctionExpression {
 	var symbol = optional else return null;
-	if const found = expression_of_kind(symbol, .FUNCTION) { return cast(found, FunctionExpression); }
+	if const found = expression_of_kind(symbol, .Function) { return cast(found, FunctionExpression); }
 	return null;
 }
 
@@ -94,7 +94,7 @@ fn prepare_call_arguments(c : *Checker, unit : *Unit, call : *CallExpression, pa
 		return false;
 	}
 	if variadic and not call.variadic_args_packed {
-		const pack = new_expr_in(unit.arena, ArrayLiteralExpression, .ARRAY_LITERAL);
+		const pack = new_expr_in(unit.arena, ArrayLiteralExpression, .ArrayLiteral);
 		pack.values.init(unit.arena);
 		pack.base.token = call.base.token;
 		pack.is_variadic_pack = true;
@@ -111,15 +111,15 @@ fn prepare_call_arguments(c : *Checker, unit : *Unit, call : *CallExpression, pa
 fn address_temporary_argument(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, index : i32, param_type : *ResolvedType) : bool {
 	if not is_resolved(param_type) { return true; }
 	var target = param_type;
-	if target.kind == .NULLABLE { target = cast(target, NullableResolvedType).inner; }
-	if target.kind != .POINTER { return true; }
+	if target.kind == .Nullable { target = cast(target, NullableResolvedType).inner; }
+	if target.kind != .Pointer { return true; }
 	const pointer = cast(target, PointerResolvedType);
 	const kind = pointer.inner.kind;
-	if not pointer.is_const or (kind != .STRUCT and kind != .ARRAY and kind != .TUPLE) { return true; }
+	if not pointer.is_const or (kind != .Struct and kind != .Array and kind != .Tuple) { return true; }
 
 	const arg = call.args.get(index);
 	match arg.kind {
-		case .STRUCT_LITERAL, .ARRAY_LITERAL, .TUPLE_LITERAL, .CALL, .BINARY, .UNARY: {}
+		case .StructLiteral, .ArrayLiteral, .TupleLiteral, .Call, .Binary, .Unary: {}
 		case: return true;
 	}
 	var value_type = check_expr_for_target(c, unit, ctx, arg, pointer.inner) else { return false; };
@@ -127,7 +127,7 @@ fn address_temporary_argument(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckC
 	if not types_equal(value_type, pointer.inner) { return true; }
 	if not require_materializable(c, arg, "a runtime function argument") { return false; }
 
-	const address = new_expr_in(unit.arena, AddressOfExpression, .ADDRESSOF);
+	const address = new_expr_in(unit.arena, AddressOfExpression, .Addressof);
 	address.base.token = arg.token;
 	address.subject = arg;
 	address.of_temporary = true;
@@ -163,14 +163,14 @@ pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCon
 		// A compile-time type value can be materialized when the destination is a runtime `type`.
 		const runtime_type = is_runtime_meta(param_type);
 		const arg_cv = expr_comptime_value(arg);
-		if runtime_type and arg_cv.kind == .TYPE and arg_type.kind != .META {
+		if runtime_type and arg_cv.kind == .Type and arg_type.kind != .Meta {
 			arg.resolved_type = runtime_meta_type(c, unit, arg_cv.value_type);
-			arg.eval_stage = .COMPTIME_VALUE;
+			arg.eval_stage = .ComptimeValue;
 			arg_type = arg.resolved_type;
 		}
 		if not runtime_type and not is_closure_type(param_type) and not require_materializable(c, arg, "a runtime function argument") { return null; }
 
-		if arg_type.kind == .INVALID or not is_resolved(param_type) or param_type.kind == .INVALID {
+		if arg_type.kind == .Invalid or not is_resolved(param_type) or param_type.kind == .Invalid {
 			error_format(c, arg.token, `Invalid type while checking argument {i + 1} of function call; expected {param_type}`);
 			return null;
 		}
@@ -182,8 +182,8 @@ pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCon
 
 	if resolved_fn != null { call.resolved_fn = resolved_fn; }
 	call.base.resolved_type = fn_type.return_type;
-	const comptime_only = fn_type.return_type.kind == .META or fn_type.return_type == c.type_kind;
-	call.base.eval_stage = comptime_only ? .COMPTIME_ONLY : .RUNTIME;
+	const comptime_only = fn_type.return_type.kind == .Meta or fn_type.return_type == c.type_kind;
+	call.base.eval_stage = comptime_only ? .ComptimeOnly : .Runtime;
 	return cast(call, Expression);
 }
 
@@ -212,11 +212,11 @@ pub fn resolve_operator_overload(c : *Checker, unit : *Unit, op : TokenType, ari
 			const p1 = fn_type.params.at(1);
 			if not operand_matches_param(c, second, second_type, p1.value_type) { continue; }
 		}
-		if matched_fn != null { return .AMBIGUOUS; }
+		if matched_fn != null { return .Ambiguous; }
 		matched_type = fn_type;
 		matched_fn = candidate.function;
 	}
-	const signature = matched_type else return .NOT_FOUND;
+	const signature = matched_type else return .NotFound;
 	// Commit pass: pin untyped numeric operands to the winning signature.
 	const q0 = signature.params.at(0);
 	_ = make_concrete(c, first, q0.value_type, true);
@@ -226,21 +226,21 @@ pub fn resolve_operator_overload(c : *Checker, unit : *Unit, op : TokenType, ari
 	}
 	result_type.* = signature.return_type;
 	result_fn.* = matched_fn;
-	return .FOUND;
+	return .Found;
 }
 
 fn is_c_abi_compatible_field_type(t : *ResolvedType) : bool {
 	// every scalar from BOOL to BYTE
-	if kind_in(t.kind, .BOOL, .BYTE) { return true; }
+	if kind_in(t.kind, .Bool, .Byte) { return true; }
 	match t.kind {
-		case .POINTER, .CPTR, .CSTR, .SLICE, .ENUM: return true;
+		case .Pointer, .Cptr, .Cstr, .Slice, .Enum: return true;
 		// A nullable pointer has the layout of a C pointer; null means no value.
-		case .NULLABLE: return cast(t, NullableResolvedType).inner.kind == .POINTER;
-		case .ARRAY: return is_c_abi_compatible_field_type(cast(t, ArrayResolvedType).element_type);
-		case .STRUCT:
+		case .Nullable: return cast(t, NullableResolvedType).inner.kind == .Pointer;
+		case .Array: return is_c_abi_compatible_field_type(cast(t, ArrayResolvedType).element_type);
+		case .Struct:
 			const st = cast(t, StructResolvedType);
 			return st.decl.is_extern;
-		case .FUNCTION: return cast(t, FunctionResolvedType).is_extern;
+		case .Function: return cast(t, FunctionResolvedType).is_extern;
 		case: return false;
 	}
 }
@@ -250,11 +250,11 @@ pub fn resolve_attributes(c : *Checker, unit : *Unit, optional : ?*List(Attribut
 	for i in 0..attributes.size {
 		const attribute = attributes.at(i);
 		attribute.resolved_type = or_unresolved(eval_type(c, unit, attribute.type_expr, no_context(), no_bindings()));
-		if not is_resolved(attribute.resolved_type) or attribute.resolved_type.kind != .STRUCT { return false; }
+		if not is_resolved(attribute.resolved_type) or attribute.resolved_type.kind != .Struct { return false; }
 		const value = cast(attribute.value, Expression);
 		if check_expr_for_target(c, unit, no_context(), value, attribute.resolved_type) == null { return false; }
 		const payload = eval_comptime(c, unit, value, no_context(), no_bindings(), no_frame(), attribute.resolved_type);
-		if payload.kind != .VALUE { return false; }
+		if payload.kind != .Value { return false; }
 		attribute.comptime_bytes = payload.value;
 		attribute.comptime_byte_size = type_byte_size(attribute.resolved_type);
 	}
@@ -263,16 +263,16 @@ pub fn resolve_attributes(c : *Checker, unit : *Unit, optional : ?*List(Attribut
 
 pub fn contains_struct_by_value(t : *ResolvedType, target : *ResolvedType, visited : *Vec(*ResolvedType)) : bool {
 	if t == target { return true; }
-	if t.kind == .ARRAY { return contains_struct_by_value(cast(t, ArrayResolvedType).element_type, target, visited); }
-	if t.kind == .NULLABLE { return contains_struct_by_value(cast(t, NullableResolvedType).inner, target, visited); }
-	if t.kind == .UNION {
+	if t.kind == .Array { return contains_struct_by_value(cast(t, ArrayResolvedType).element_type, target, visited); }
+	if t.kind == .Nullable { return contains_struct_by_value(cast(t, NullableResolvedType).inner, target, visited); }
+	if t.kind == .Union {
 		const un = cast(t, UnionResolvedType);
 		for i in 0..un.members.size {
 			if contains_struct_by_value(un.members.get(i), target, visited) { return true; }
 		}
 		return false;
 	}
-	if t.kind != .STRUCT { return false; }
+	if t.kind != .Struct { return false; }
 	for i in 0..visited.size {
 		if visited.get(i) == t { return false; }
 	}
@@ -290,15 +290,15 @@ pub fn contains_struct_by_value(t : *ResolvedType, target : *ResolvedType, visit
 // every such struct in `t`.
 pub fn wait_for_layouts(arena : *ex_arena, t : *ResolvedType, waiter : *StructResolvedType, visited : *Vec(*ResolvedType)) : void {
 	match t.kind {
-		case .ARRAY: wait_for_layouts(arena, cast(t, ArrayResolvedType).element_type, waiter, visited);
-		case .NULLABLE: wait_for_layouts(arena, cast(t, NullableResolvedType).inner, waiter, visited);
-		case .UNION:
+		case .Array: wait_for_layouts(arena, cast(t, ArrayResolvedType).element_type, waiter, visited);
+		case .Nullable: wait_for_layouts(arena, cast(t, NullableResolvedType).inner, waiter, visited);
+		case .Union:
 			const un = cast(t, UnionResolvedType);
 			for i in 0..un.members.size { wait_for_layouts(arena, un.members.get(i), waiter, visited); }
-		case .TUPLE:
+		case .Tuple:
 			const tup = cast(t, TupleResolvedType);
 			for i in 0..tup.elements.size { wait_for_layouts(arena, tup.elements.get(i), waiter, visited); }
-		case .STRUCT:
+		case .Struct:
 			for i in 0..visited.size {
 				if visited.get(i) == t { return; }
 			}
@@ -386,39 +386,39 @@ pub fn infer_from_type(c : *Checker, unit : *Unit, bindings : *TemplateBindings,
 
 fn infer_template_arg(c : *Checker, unit : *Unit, bindings : *TemplateBindings, pattern : *Expression, actual : ComptimeValue) : bool {
 	var actual_type : ?*ResolvedType = null;
-	if actual.kind == .TYPE { actual_type = resolved_or_null(actual.value_type); }
+	if actual.kind == .Type { actual_type = resolved_or_null(actual.value_type); }
 	var value = actual;
 	if const t = actual_type { value = type_value(t); }
 	match pattern.kind {
-		case .GENERIC_IDENTIFIER:
+		case .GenericIdentifier:
 			return bind_template_arg(c, bindings, cast(pattern, GenericIdentifierExpression).name, value);
-		case .IDENTIFIER:
+		case .Identifier:
 			const id = cast(pattern, IdentifierExpression);
 			if find_template_binding(bindings, id.base.token.value) != null { return bind_template_arg(c, bindings, id.base.token.value, value); }
 			if actual_type != null {
-				const ref = resolve_symbol(c, unit, "", id.base.token.value, .NAME_ONLY, no_type());
+				const ref = resolve_symbol(c, unit, "", id.base.token.value, .NameOnly, no_type());
 				if not symbol_found(ref) { return bind_template_arg(c, bindings, id.base.token.value, value); }
 			}
-		case .ARRAY_TYPE:
+		case .ArrayType:
 			const t = actual_type else return false;
-			if t.kind != .ARRAY { return false; }
+			if t.kind != .Array { return false; }
 			return infer_from_type(c, unit, bindings, cast(pattern, ArrayTypeExpression).element_type, cast(t, ArrayResolvedType).element_type);
-		case .SLICE_TYPE:
+		case .SliceType:
 			const t = actual_type else return false;
 			var element = unresolved_type();
-			if t.kind == .SLICE { element = cast(t, SliceResolvedType).element_type; }
-			else if t.kind == .ARRAY { element = cast(t, ArrayResolvedType).element_type; }
+			if t.kind == .Slice { element = cast(t, SliceResolvedType).element_type; }
+			else if t.kind == .Array { element = cast(t, ArrayResolvedType).element_type; }
 			else { return false; }
 			return infer_from_type(c, unit, bindings, cast(pattern, SliceTypeExpression).element_type, element);
-		case .NULLABLE_TYPE:
+		case .NullableType:
 			const t = actual_type else return false;
-			if t.kind != .NULLABLE { return false; }
+			if t.kind != .Nullable { return false; }
 			return infer_from_type(c, unit, bindings, cast(pattern, NullableTypeExpression).inner, cast(t, NullableResolvedType).inner);
-		case .POINTER_TYPE:
+		case .PointerType:
 			const t = actual_type else return false;
-			if t.kind != .POINTER { return false; }
+			if t.kind != .Pointer { return false; }
 			return infer_from_type(c, unit, bindings, cast(pattern, PointerTypeExpression).inner, cast(t, PointerResolvedType).inner);
-		case .CALL:
+		case .Call:
 			// `fn foo(v : Box($T))` - find the factory instance that produced the argument's type.
 			if const produced = actual_type {
 				const call = cast(pattern, CallExpression);
@@ -442,7 +442,7 @@ fn infer_template_arg(c : *Checker, unit : *Unit, bindings : *TemplateBindings, 
 			}
 		case: {}
 	}
-	if actual.kind != .TYPE { return false; }
+	if actual.kind != .Type { return false; }
 	var pattern_type = eval_type(c, unit, pattern, no_context(), bindings) else { return false; };
 	return types_equal(pattern_type, actual.value_type);
 }
@@ -573,14 +573,14 @@ pub fn instantiate_function_template(c : *Checker, unit : *Unit, function : *Fun
 	for i in 0..bindings.values.size {
 		const binding = bindings.values.at(i);
 		var arg = binding.arg;
-		if arg.kind == .VALUE and is_resolved(arg.value_type) { arg = persist(unit.arena, arg); }
+		if arg.kind == .Value and is_resolved(arg.value_type) { arg = persist(unit.arena, arg); }
 		_ = instance.args.push(arg);
 	}
 	insert_instance(function, hash, function.template_function_instances.size - 1);
 
 	// Functions returning a type are tiny, and they are run at compile time: create them under the
 	// lock. Everything else is created without it.
-	const returns_type = function.return_type.kind == .TYPE_LITERAL and cast(function.return_type, TypeLiteralExpression).literal == .META;
+	const returns_type = function.return_type.kind == .TypeLiteral and cast(function.return_type, TypeLiteralExpression).literal == .Meta;
 	if not returns_type {
 		unlock_shared(c);
 		locked = false;
@@ -632,8 +632,8 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 		const param = function.params.at(param_index);
 		var expected = no_type();
 		var is_type_param = false;
-		if param.is_comptime and param.type_expr.kind == .TYPE_LITERAL {
-			is_type_param = cast(param.type_expr, TypeLiteralExpression).literal == .META;
+		if param.is_comptime and param.type_expr.kind == .TypeLiteral {
+			is_type_param = cast(param.type_expr, TypeLiteralExpression).literal == .Meta;
 		}
 		if not is_type_param {
 			expected = quietly_get(c, ?*ResolvedType) -> { return eval_type(c, template_unit, param.type_expr, no_context(), bindings); };
@@ -665,7 +665,7 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 		var arg_type = check_expr_for_target(c, unit, ctx, arg, expected) else { return null; };
 		var inferred_type : *ResolvedType = arg_type;
 		if const wanted = expected {
-			if arg_type.kind == .INVALID or wanted.kind == .INVALID {
+			if arg_type.kind == .Invalid or wanted.kind == .Invalid {
 				error_format(c, arg.token, `Invalid type while checking argument {i + 1} of function call; expected {wanted}`);
 				return null;
 			}
@@ -673,7 +673,7 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 				conversion_error(c, arg.token, arg_type, wanted, i);
 				return null;
 			}
-			if wanted.kind == .META { inferred_type = unwrap_meta(arg_type); }
+			if wanted.kind == .Meta { inferred_type = unwrap_meta(arg_type); }
 			// The parameter's type is known and the argument converts to it, there is nothing to infer.
 			// Inference matches exactly, it would reject `*T` or `null` given to a `?*T` parameter.
 			else { continue; }
@@ -695,11 +695,11 @@ fn check_comptime_function_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : b
 	// Signature was built and published by check_symbol before dispatching here.
 	const fn_type = cast(function.base.resolved_type, FunctionResolvedType);
 	const op_token = token_from_operator_name(sym.name);
-	if op_token != .ERROR {
+	if op_token != .Error {
 		const arity = fn_type.params.size;
 		var bad_arity = arity != 2;
-		if op_token == .MINUS { bad_arity = arity != 1 and arity != 2; }
-		else if op_token == .TILDE { bad_arity = arity != 1; }
+		if op_token == .Minus { bad_arity = arity != 1 and arity != 2; }
+		else if op_token == .Tilde { bad_arity = arity != 1; }
 		if bad_arity {
 			error_line(c, sym.token, "Invalid operator arity");
 			return false;
@@ -707,7 +707,7 @@ fn check_comptime_function_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : b
 		var has_struct = false;
 		for i in 0..fn_type.params.size {
 			const param = fn_type.params.at(i);
-			if param.value_type.kind == .STRUCT { has_struct = true; }
+			if param.value_type.kind == .Struct { has_struct = true; }
 		}
 		if not has_struct {
 			error_line(c, sym.token, "Operator overloads must have at least one struct parameter");
@@ -715,11 +715,11 @@ fn check_comptime_function_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : b
 		}
 		for i in 0..fn_type.params.size {
 			const param = fn_type.params.at(i);
-			if param.value_type.kind == .TUPLE {
+			if param.value_type.kind == .Tuple {
 				error_line(c, sym.token, "Operator overloads cannot have tuple parameters");
 				return false;
 			}
-			if param.value_type.kind == .ENUM {
+			if param.value_type.kind == .Enum {
 				error_line(c, sym.token, "Operator overloads with enum parameters are not allowed; use a wrapper struct instead");
 				return false;
 			}
@@ -730,15 +730,15 @@ fn check_comptime_function_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : b
 }
 
 pub fn token_from_operator_name(name : []const u8) : TokenType {
-	const last_op = (TokenType.SHIFT_RIGHT as i32) + 1;
+	const last_op = (TokenType.ShiftRight as i32) + 1;
 	// PIPE precedes PLUS in the enum
-	if operator_symbol_name(.PIPE) == name { return .PIPE; }
-	for i in (TokenType.PLUS as i32)..last_op {
+	if operator_symbol_name(.Pipe) == name { return .Pipe; }
+	for i in (TokenType.Plus as i32)..last_op {
 		const op = i as TokenType;
 		const candidate = operator_symbol_name(op);
 		if candidate.length > 0 and candidate == name { return op; }
 	}
-	return .ERROR;
+	return .Error;
 }
 
 fn check_comptime_struct_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
@@ -789,17 +789,17 @@ fn resolve_enum_values(c : *Checker, unit : *Unit, t : *EnumResolvedType) : bool
 		var bits_value : u64 = 0;
 		if const value_expr = member.value {
 			var checked = check_expr(c, unit, no_context(), value_expr, no_type()) else { return false; };
-			if not is_integer_type(checked.resolved_type) and checked.resolved_type.kind != .UNTYPED_INT {
+			if not is_integer_type(checked.resolved_type) and checked.resolved_type.kind != .UntypedInt {
 				error_line(c, member.name, "Enum member value must be a compile-time integer");
 				return false;
 			}
 			const value = eval_comptime(c, unit, value_expr, no_context(), no_bindings(), no_frame(), no_type());
-			if value.kind != .VALUE {
+			if value.kind != .Value {
 				error_line(c, member.name, "Enum member value must be known at compile time");
 				return false;
 			}
 			const source_unsigned = is_unsigned_kind(value.value_type.kind)
-				or (value.value_type.kind == .UNTYPED_INT and untyped_int_is_unsigned(value_expr));
+				or (value.value_type.kind == .UntypedInt and untyped_int_is_unsigned(value_expr));
 			const unsigned_value = comptime_to_u64(bytes_of(value), value.value_type.kind);
 			const signed_value = comptime_to_i64(bytes_of(value), value.value_type.kind);
 			const negative = not source_unsigned and signed_value < 0;
@@ -837,7 +837,7 @@ fn check_comptime_enum_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool 
 	const en = cast(expression_of(sym), EnumExpression);
 	en.cached_name = sym.name;
 	en.cached_owner = unit;
-	const en_type = new_type(unit.arena, EnumResolvedType, .ENUM);
+	const en_type = new_type(unit.arena, EnumResolvedType, .Enum);
 	en_type.decl = en;
 	sym.resolved_type = make_meta(unit.arena, as_type(en_type));
 	en_type.backing_type = primitive(c, .I32);
@@ -871,7 +871,7 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 	var t = eval_comptime(c, unit, expression_of(sym), no_context(), no_bindings(), no_frame(), annotation);
 	if failed(t) { return false; }
 
-	if t.kind == .UNIT {
+	if t.kind == .Unit {
 		if annotation != null {
 			error_line(c, sym.token, "Import binding cannot have a type annotation");
 			return false;
@@ -884,7 +884,7 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 			}
 		}
 		_ = unit.imports.push(Import { loaded.path, sym.name, loaded, sym.token.src_loc, false });
-		sym.kind = .IMPORT;
+		sym.kind = .Import;
 		sym.expression = null;
 		sym.resolved_type = unresolved_type();
 		sym.comptime_value = t;
@@ -892,8 +892,8 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 	}
 
 	if const wanted = annotation {
-		if t.kind == .VALUE {
-			if wanted.kind == .NULLABLE or wanted.kind == .UNION or is_untyped_numeric(t.value_type) {
+		if t.kind == .Value {
+			if wanted.kind == .Nullable or wanted.kind == .Union or is_untyped_numeric(t.value_type) {
 				const initializer_type = t.value_type;
 				t = coerce_comptime_value(c, t, wanted);
 				if failed(t) {
@@ -909,7 +909,7 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 	}
 
 	sym.comptime_value = t;
-	if t.kind == .VALUE {
+	if t.kind == .Value {
 		sym.comptime_byte_size = type_byte_size(t.value_type);
 		const bytes = arena_bytes(unit.arena, sym.comptime_byte_size as u64);
 		copy_bytes(bytes, bytes_of(t), sym.comptime_byte_size);
@@ -917,7 +917,7 @@ fn check_comptime_value_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool
 		sym.comptime_value.value = bytes;
 		sym.resolved_type = t.value_type;
 	}
-	else if t.kind == .TYPE { sym.resolved_type = make_meta(unit.arena, t.value_type); }
+	else if t.kind == .Type { sym.resolved_type = make_meta(unit.arena, t.value_type); }
 	else { sym.resolved_type = t.value_type; }
 	return true;
 }
@@ -951,7 +951,7 @@ fn check_comptime_interface_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : 
 			_ = fn_type.params.push(FunctionResolvedParam { param.name.value, ptype, false });
 		}
 		const ret = eval_type(c, unit, sig.return_type, no_context(), no_bindings()) else return false;
-		if ret.kind != .VOID and not is_runtime_materializable(c, ret) {
+		if ret.kind != .Void and not is_runtime_materializable(c, ret) {
 			error_format(c, sig.return_type.token, `Interface function return type cannot be comptime-only: {ret}`);
 			return false;
 		}
@@ -1015,16 +1015,16 @@ fn record_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, vta
 pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
 	var src_inner = src;
 	var dst_inner = dst;
-	if dst_inner.kind == .NULLABLE {
+	if dst_inner.kind == .Nullable {
 		dst_inner = cast(dst_inner, NullableResolvedType).inner;
-		if src_inner.kind == .NULLABLE {
+		if src_inner.kind == .Nullable {
 			src_inner = cast(src_inner, NullableResolvedType).inner;
 		}
 	}
-	if src_inner.kind != .POINTER or dst_inner.kind != .INTERFACE { return false; }
+	if src_inner.kind != .Pointer or dst_inner.kind != .Interface { return false; }
 	const src_ptr = cast(src_inner, PointerResolvedType);
 	const target = src_ptr.inner;
-	if target.kind == .INTERFACE or not is_runtime_materializable(c, target) { return false; }
+	if target.kind == .Interface or not is_runtime_materializable(c, target) { return false; }
 	const src_is_const = src_ptr.is_const;
 	const iface = cast(dst_inner, InterfaceResolvedType);
 
@@ -1037,7 +1037,7 @@ pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression
 	for i in 0..iface.methods.size {
 		const m = iface.methods.at(i);
 		var coro_func : ?*FunctionExpression = null;
-		if target.kind == .STRUCT {
+		if target.kind == .Struct {
 			const st_decl = cast(target, StructResolvedType).decl;
 			if st_decl.is_coro_frame {
 				if m.name == "resume" { coro_func = st_decl.coro_resume_fn; }
@@ -1057,7 +1057,7 @@ pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression
 				}
 			}
 			if ref.symbol == null {
-				quietly(c) -> { ref = resolve_symbol(c, unit, "", m.name, .CHECKED, no_type()); }
+				quietly(c) -> { ref = resolve_symbol(c, unit, "", m.name, .Checked, no_type()); }
 			}
 			if not symbol_found(ref) { return false; }
 			const found = as_function_expression(ref.symbol) else return false;
@@ -1086,7 +1086,7 @@ fn record_fn_closure_coercion(c : *Checker, unit : *Unit, expr : *Expression, cl
 		for i in 0..unit.fn_closure_coercions.size {
 			if unit.fn_closure_coercions.at(i).expr == expr { return; }
 		}
-		const thunk = new_expr_in(unit.arena, FunctionExpression, .FUNCTION);
+		const thunk = new_expr_in(unit.arena, FunctionExpression, .Function);
 		thunk.base.token = expr.token;
 		thunk.params.init(unit.arena);
 		thunk.bytecode_index = NO_INDEX;
@@ -1097,12 +1097,12 @@ fn record_fn_closure_coercion(c : *Checker, unit : *Unit, expr : *Expression, cl
 		thunk_fn_type.decl = thunk;
 		thunk_fn_type.return_type = closure_type.return_type;
 
-		const env_type = primitive(c, .CPTR);
-		_ = thunk.params.push(FunctionParam { Token { "__env", .IDENTIFIER, expr.token.src_loc }, false, expr, env_type, StorageSlot { 0, env_type, .LOCAL } });
+		const env_type = primitive(c, .Cptr);
+		_ = thunk.params.push(FunctionParam { Token { "__env", .Identifier, expr.token.src_loc }, false, expr, env_type, StorageSlot { 0, env_type, .Local } });
 		_ = thunk_fn_type.params.push(FunctionResolvedParam { "__env", env_type, false });
 		for i in 0..closure_type.params.size {
 			const p = closure_type.params.at(i);
-			_ = thunk.params.push(FunctionParam { Token { p.name, .IDENTIFIER, expr.token.src_loc }, false, expr, p.value_type, StorageSlot { 0, p.value_type, .LOCAL } });
+			_ = thunk.params.push(FunctionParam { Token { p.name, .Identifier, expr.token.src_loc }, false, expr, p.value_type, StorageSlot { 0, p.value_type, .Local } });
 			_ = thunk_fn_type.params.push(FunctionResolvedParam { p.name, p.value_type, false });
 		}
 		thunk.base.resolved_type = as_type(thunk_fn_type);
@@ -1114,7 +1114,7 @@ fn record_fn_closure_coercion(c : *Checker, unit : *Unit, expr : *Expression, cl
 
 pub fn can_convert_expr(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
 	if can_implicitly_convert(src, dst) {
-		if is_closure_type(dst) and src.kind == .FUNCTION and not is_closure_type(src) {
+		if is_closure_type(dst) and src.kind == .Function and not is_closure_type(src) {
 			record_fn_closure_coercion(c, unit, expr, cast(dst, FunctionResolvedType));
 		}
 		return true;
@@ -1124,10 +1124,10 @@ pub fn can_convert_expr(c : *Checker, unit : *Unit, expr : *Expression, src : *R
 
 pub fn check_comptime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	match expression_of(sym).kind {
-		case .FUNCTION: return check_comptime_function_symbol(c, unit, sym);
-		case .STRUCT: return check_comptime_struct_symbol(c, unit, sym);
-		case .ENUM: return check_comptime_enum_symbol(c, unit, sym);
-		case .INTERFACE: return check_comptime_interface_symbol(c, unit, sym);
+		case .Function: return check_comptime_function_symbol(c, unit, sym);
+		case .Struct: return check_comptime_struct_symbol(c, unit, sym);
+		case .Enum: return check_comptime_enum_symbol(c, unit, sym);
+		case .Interface: return check_comptime_interface_symbol(c, unit, sym);
 		case: return check_comptime_value_symbol(c, unit, sym);
 	}
 }
@@ -1140,8 +1140,8 @@ fn fold_runtime_constant(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?
 		return eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), hint);
 	};
 	// A function value is a bytecode index, only assigned during lowering.
-	if value.kind == .VALUE and value.value_type.kind == .FUNCTION { return no_value(); }
-	if value.kind == .VALUE {
+	if value.kind == .Value and value.value_type.kind == .Function { return no_value(); }
+	if value.kind == .Value {
 		value = persist(unit.arena, value);
 		set_expr_comptime_value(unit.arena, expr, value);
 	}
@@ -1162,22 +1162,22 @@ pub fn check_runtime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	}
 	const expr = expression_of(sym);
 
-	if expr.kind == .ZERO and annotation == null {
+	if expr.kind == .Zero and annotation == null {
 		error_name(c, sym.token, "'zero' initializer requires an explicit type annotation: ", sym.name);
 		return false;
 	}
-	if expr.kind == .UNDEFINED {
+	if expr.kind == .Undefined {
 		if annotation == null {
 			error_name(c, sym.token, "'undefined' initializer requires an explicit type annotation: ", sym.name);
 			return false;
 		}
-		if sym.kind == .CONST {
+		if sym.kind == .Const {
 			error_name(c, sym.token, "const cannot be initialized with 'undefined': ", sym.name);
 			return false;
 		}
 	}
 
-	if expr.kind == .FUNCTION and not cast(expr, FunctionExpression).is_template {
+	if expr.kind == .Function and not cast(expr, FunctionExpression).is_template {
 		// check_symbol already published the signature; the body must be checked here.
 		if not c.defer_function_bodies {
 			if not check_function_body(c, unit, cast(expr, FunctionExpression)) { return false; }
@@ -1187,7 +1187,7 @@ pub fn check_runtime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 	var expr_type = check_expr_for_target(c, unit, no_context(), expr, annotation) else { return false; };
 
 	if not require_materializable(c, expr, "a runtime global initializer") { return false; }
-	if is_kind(annotation, .ANY) {
+	if is_kind(annotation, .Any) {
 		error_line(c, sym.token, "any global initializer would create a dangling borrowed value");
 		return false;
 	}
@@ -1200,9 +1200,9 @@ pub fn check_runtime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 
 	sym.resolved_type = expr_type;
 	if const wanted = annotation { sym.resolved_type = wanted; }
-	if sym.kind == .CONST and is_runtime_materializable(c, sym.resolved_type) {
+	if sym.kind == .Const and is_runtime_materializable(c, sym.resolved_type) {
 		const value = fold_runtime_constant(c, unit, expr, no_context(), annotation);
-		if value.kind == .VALUE {
+		if value.kind == .Value {
 			sym.comptime_byte_size = type_byte_size(value.value_type);
 			sym.comptime_bytes = value.value;
 			sym.comptime_value = value_of(value.value_type, bytes_of(value));

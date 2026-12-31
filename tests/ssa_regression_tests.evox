@@ -495,7 +495,7 @@ fn main() : i32 {
 	expect_i32(3);
 	end();
 
-	// 5. Critical: STRUCT_LITERAL and TUPLE_LITERAL omit lowerImplicitConversion on field/element values.
+	// 5. Critical: StructLiteral and TupleLiteral omit lowerImplicitConversion on field/element values.
 	// 42 + 7 + 10 + 20 + 100 + 200 = 379
 	begin("ssa_reg_struct_and_tuple_literal_implicit_conv");
 	load("
@@ -742,7 +742,7 @@ fn main() : i32 {
 	expect_i32(5);
 	end();
 
-	// 17. Medium: TYPE_MEMBER MIN/MAX ignores as_rvalue == false (e.g. passed as `any`).
+	// 17. Medium: TypeMember Min/Max ignores as_rvalue == false (e.g. passed as `any`).
 	begin("ssa_reg_address_taken_type_member_min_max_to_any");
 	load("
 fn inspect(v : any) : i32 {
@@ -912,7 +912,7 @@ fn main() : i32 {
 	expect_i32(28);
 	end();
 
-	// 22. P1: emitCopy using MOV_32 for 1-/2-byte writes overwrites adjacent fields in packed structs & byte arrays.
+	// 22. P1: emitCopy using Mov32 for 1-/2-byte writes overwrites adjacent fields in packed structs & byte arrays.
 	// 7 + 230 + 4500 + 67000 + 9 + 200 + 1 + 20 + 30 + 40 = 72037
 	begin("ssa_reg_small_field_store_no_overwrite");
 	load("
