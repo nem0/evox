@@ -633,6 +633,11 @@ fn primary_expression(p : *Parser, mode : ExprMode) : ?*Expression {
 			var function = function_or_type_expression(p, token) else return null;
 			function.token = token;
 			return function;
+		case .CLOSURE:
+			const closure_type = new_function_type(p, token);
+			closure_type.is_closure = true;
+			if not function_type_signature(p, closure_type) { return null; }
+			return upcast(closure_type);
 		case .TUPLE: return tuple_type(p, token);
 		case .STRUCT:
 			var st = struct_expression(p) else return null;
@@ -842,6 +847,10 @@ fn postfix_suffixes(p : *Parser, start : *Expression, mode : ExprMode) : ?*Expre
 					expr = path;
 				}
 				else {
+					if peek_type(p) == .ARROW {
+						var cl = parse_trailing_closure(p) else return null;
+						_ = call.args.push(cl);
+					}
 					expr = upcast(call);
 				}
 			case .LEFT_BRACE:
@@ -1229,6 +1238,11 @@ fn parse_type(p : *Parser) : ?*Expression {
 			const plain_fn = new_function_type(p, token);
 			if not function_type_signature(p, plain_fn) { return null; }
 			result = upcast(plain_fn);
+		case .CLOSURE:
+			const closure_fn = new_function_type(p, token);
+			closure_fn.is_closure = true;
+			if not function_type_signature(p, closure_fn) { return null; }
+			result = upcast(closure_fn);
 		case .LEFT_PAREN:
 			result = parse_type(p);
 			if result == null or not expect(p, .RIGHT_PAREN) { return null; }
@@ -1519,6 +1533,39 @@ fn expression_statement(p : *Parser, token : Token, expr : *Expression) : *State
 	return upcast_stmt(result);
 }
 
+fn is_trailing_closure_call(expr : *Expression) : bool {
+	if expr.kind != .CALL { return false; }
+	const call = cast(expr, CallExpression);
+	return call.args.size > 0 and call.args.get(call.args.size - 1).kind == .CLOSURE;
+}
+
+fn parse_trailing_closure(p : *Parser) : ?*Expression {
+	const arrow = consume_token(p);
+	const cl = new_node(p, ClosureExpression, .CLOSURE, arrow);
+	cl.param_names.init(p.unit.arena);
+	cl.captures.init(p.unit.arena);
+	while peek_type(p) != .LEFT_BRACE {
+		const name = consume_token(p);
+		if name.type != .IDENTIFIER {
+			error_at(&p.out, name, "Expected closure parameter name");
+			return null;
+		}
+		_ = cl.param_names.push(name);
+		if peek_type(p) == .COMMA {
+			_ = consume_token(p);
+			if peek_type(p) == .LEFT_BRACE {
+				error_at(&p.out, p.current, "Trailing comma in closure parameter list");
+				return null;
+			}
+		} else {
+			break;
+		}
+	}
+	var body = block_statement(p) else return null;
+	cl.body = body;
+	return upcast(cl);
+}
+
 fn identifier_statement(p : *Parser) : ?*Statement {
 	const token = consume_token(p);
 	if peek_type(p) == .COLON {
@@ -1550,6 +1597,9 @@ fn identifier_statement(p : *Parser) : ?*Statement {
 			return upcast_stmt(step);
 		case .SEMICOLON: return expression_statement(p, consume_token(p), lhs);
 		case:
+			if is_trailing_closure_call(lhs) {
+				return expression_statement(p, lhs.token, lhs);
+			}
 			error_at(&p.out, op, "Expected assignment operator or semicolon");
 			return null;
 	}
@@ -1623,6 +1673,10 @@ fn statement(p : *Parser) : ?*Statement {
 		case .IDENTIFIER: return identifier_statement(p);
 		case:
 			var expr = expression(p, .FULL) else return null;
+			if is_trailing_closure_call(expr) {
+				if peek_type(p) == .SEMICOLON { _ = consume_token(p); }
+				return expression_statement(p, expr.token, expr);
+			}
 			if not expect(p, .SEMICOLON) { return null; }
 			return expression_statement(p, expr.token, expr);
 	}
@@ -2333,6 +2387,7 @@ fn new_unit_in(module : *Module, arena : *ex_arena, path : []const u8) : *Unit {
 	unit.native_symbols.init(arena);
 	unit.anonymous_functions.init(arena);
 	unit.interface_coercions.init(arena);
+	unit.fn_closure_coercions.init(arena);
 	unit.src_locs.init(arena);
 	return unit;
 }

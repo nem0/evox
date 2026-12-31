@@ -112,7 +112,7 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 		const id = cast(call.callee, IdentifierExpression);
 		var is_value = false;
 		if const slot = id.slot { is_value = is_resolved(slot.value_type); }
-		if not is_value and ctx != null { is_value = find_local(ctx, id.base.token.value) != null; }
+		if not is_value and ctx != null { is_value = find_local_or_outer(ctx, id.base.token.value) != null; }
 		if is_value {
 			callee = check_identifier_expr(c, unit, ctx, call.callee, no_type(), no_type(), null);
 		}
@@ -146,9 +146,7 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 		const member = cast(call.callee, MemberExpression);
 		if const obj = member.expression {
 			// Check for interface method call on `*Interface` / `*const Interface` before member lookup.
-			c.suppress_errors += 1;
-			const probed = check_expr(c, unit, ctx, obj, no_type());
-			c.suppress_errors -= 1;
+			const probed = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, obj, no_type()); };
 			if const recv = probed {
 				if recv.resolved_type.kind == .INTERFACE {
 					const iface = cast(recv.resolved_type, InterfaceResolvedType);
@@ -218,9 +216,7 @@ fn address_ufcs_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 			const address = new_expr_in(unit.arena, AddressOfExpression, .ADDRESSOF);
 			address.base.token = object.token;
 			address.subject = object;
-			c.suppress_errors += 1;
-			const checked = check_expr(c, unit, ctx, cast(address, Expression), no_type());
-			c.suppress_errors -= 1;
+			const checked = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, cast(address, Expression), no_type()); };
 			if const pointer = checked {
 				member.expression = pointer;
 				addressable = true;
@@ -256,9 +252,7 @@ fn reflect_symbol(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ref 
 			const target = resolve_symbol_expr(c, owner, expression);
 			if symbol_found(target) { return reflect_symbol(c, owner, ctx, target, member); }
 		case:
-			c.suppress_errors += 1;
-			const named = eval_type(c, unit, member.expression, ctx, no_bindings());
-			c.suppress_errors -= 1;
+			const named = quietly_get(c, ?*ResolvedType) -> { return eval_type(c, unit, member.expression, ctx, no_bindings()); };
 			if named == null { reflect_attributes(member, null); }
 	}
 	return true;

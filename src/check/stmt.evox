@@ -523,7 +523,7 @@ fn find_narrowing(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, condi
 	n.name = id.base.token.value;
 	n.member = member;
 	n.narrowed_type = narrowed_binding_type(c, unit, n, member);
-	if const local = find_local(ctx, id.base.token.value) {
+	if const local = find_local_or_outer(ctx, id.base.token.value) {
 		n.is_immutable = local.is_immutable;
 		n.slot = local.slot;
 	}
@@ -545,24 +545,21 @@ fn check_branch(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, info : 
 	if const taken = branch { if taken == cast(info.ifst.body, Statement) { payload_binding = info.ifst.nullable_binding; } }
 	var statement = branch else return true;
 	if payload_binding == null and branch_type == null { return check_statement(c, unit, ctx, statement, return_type, ""); }
-	push_scope(ctx);
-	if const binding = payload_binding {
-		_ = add_local(ctx, binding.name, info.payload_type, true, &binding.slot, null);
-	}
-	else if const narrowed = branch_type {
-		_ = add_local(ctx, info.narrowing.name, narrowed, info.narrowing.is_immutable, info.narrowing.slot, null);
-	}
-	const ok = check_statement(c, unit, ctx, statement, return_type, "");
-	pop_scope(ctx);
-	return ok;
+	return with_scope(ctx) -> {
+		if const binding = payload_binding {
+			_ = add_local(ctx, binding.name, info.payload_type, true, &binding.slot, null);
+		}
+		else if const narrowed = branch_type {
+			_ = add_local(ctx, info.narrowing.name, narrowed, info.narrowing.is_immutable, info.narrowing.slot, null);
+		}
+		return check_statement(c, unit, ctx, statement, return_type, "");
+	};
 }
 
 // Decides whether the condition selects a branch at compile time.
 fn fold_condition(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, ifst : *IfStatement) : void {
-	c.suppress_errors += 1;
 	const stack_mark = c.comptime_stack_used;
-	const value = eval_comptime(c, unit, ifst.condition, ctx, no_bindings(), no_frame(), no_type());
-	c.suppress_errors -= 1;
+	const value = quietly_get(c, ComptimeValue) -> { return eval_comptime(c, unit, ifst.condition, ctx, no_bindings(), no_frame(), no_type()); };
 	if value.kind == .VALUE {
 		const nullable = ifst.nullable_binding != null and value.value_type.kind == .NULLABLE;
 		if nullable or value.value_type.kind == .BOOL {
@@ -724,18 +721,18 @@ fn expand_unroll(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, fs : *
 	values.init(unit.arena);
 	for i in 0..count {
 		const body = clone_statement(c, unit, cast(fs.body, Statement), no_bindings());
-		push_scope(ctx);
-		bind_unroll_iteration(c, unit, ctx, fs, source, i);
-		// the variable of `T::variables` is not a compile-time value
-		if const binding = find_local(ctx, fs.value_var) {
-			if binding.is_comptime {
-				var value = binding.comptime_value;
-				if value.kind == .VALUE { value = persist(unit.arena, value); }
-				_ = values.push(value);
+		const body_ok = with_scope(ctx) -> {
+			bind_unroll_iteration(c, unit, ctx, fs, source, i);
+			// the variable of `T::variables` is not a compile-time value
+			if const binding = find_local(ctx, fs.value_var) {
+				if binding.is_comptime {
+					var value = binding.comptime_value;
+					if value.kind == .VALUE { value = persist(unit.arena, value); }
+					_ = values.push(value);
+				}
 			}
-		}
-		const body_ok = check_statement(c, unit, ctx, body, return_type, "");
-		pop_scope(ctx);
+			return check_statement(c, unit, ctx, body, return_type, "");
+		};
 		if not body_ok { return false; }
 		_ = expanded.statements.push(body);
 	}
@@ -933,14 +930,13 @@ fn check_for_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, 
 		else if const child = child_type(begin_type) { element_type = child; }
 	}
 
-	push_scope(ctx);
-	if not is_range and fs.is_key_value { _ = add_local(ctx, fs.key_var, primitive(c, .ISIZE), true, &fs.index_slot, &fs.key_token); }
-	_ = add_local(ctx, fs.value_var, element_type, not fs.value_by_reference, &fs.slot, &fs.value_token);
-	_ = ctx.loop_labels.push(pending_label);
-	const ok = check_statement(c, unit, ctx, cast(fs.body, Statement), return_type, "");
-	ctx.loop_labels.size -= 1;
-	pop_scope(ctx);
-	return ok;
+	return with_scope(ctx) -> {
+		if not is_range and fs.is_key_value { _ = add_local(ctx, fs.key_var, primitive(c, .ISIZE), true, &fs.index_slot, &fs.key_token); }
+		_ = add_local(ctx, fs.value_var, element_type, not fs.value_by_reference, &fs.slot, &fs.value_token);
+		_ = ctx.loop_labels.push(pending_label);
+		defer ctx.loop_labels.size -= 1;
+		return check_statement(c, unit, ctx, cast(fs.body, Statement), return_type, "");
+	};
 }
 
 fn label_error(c : *Checker, token : Token, name : []const u8, message : []const u8) : bool {
@@ -1016,10 +1012,8 @@ fn pattern_matches(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, stat
 
 // A compile-time subject selects one arm before the arm bodies are checked.
 fn select_comptime_arm(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, ms : *MatchStatement, state : *MatchState) : bool {
-	c.suppress_errors += 1;
 	const stack_mark = c.comptime_stack_used;
-	const subject = eval_comptime(c, unit, ms.subject, ctx, no_bindings(), no_frame(), no_type());
-	c.suppress_errors -= 1;
+	const subject = quietly_get(c, ComptimeValue) -> { return eval_comptime(c, unit, ms.subject, ctx, no_bindings(), no_frame(), no_type()); };
 	if not failed(subject) and state.union_type == null {
 		for i in 0..ms.arms.size {
 			const arm = ms.arms.at(i);
@@ -1185,16 +1179,15 @@ fn check_match_arm_body(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext,
 	const id = cast(ms.subject, IdentifierExpression);
 	var is_immutable = false;
 	var slot = id.slot;
-	if const local = find_local(ctx, id.base.token.value) {
+	if const local = find_local_or_outer(ctx, id.base.token.value) {
 		is_immutable = local.is_immutable;
 		slot = local.slot;
 	}
 	else if const symbol = id.symbol { is_immutable = symbol.kind != .VARIABLE; }
-	push_scope(ctx);
-	_ = add_local(ctx, id.base.token.value, narrowed, is_immutable, slot, null);
-	const ok = check_statement(c, unit, ctx, body, return_type, "");
-	pop_scope(ctx);
-	return ok;
+	return with_scope(ctx) -> {
+		_ = add_local(ctx, id.base.token.value, narrowed, is_immutable, slot, null);
+		return check_statement(c, unit, ctx, body, return_type, "");
+	};
 }
 
 fn is_string_subject(t : *ResolvedType) : bool {
@@ -1268,16 +1261,16 @@ fn check_match_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext
 }
 
 fn check_block(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, block : *BlockStatement, return_type : *ResolvedType) : bool {
-	push_scope(ctx);
-	var ok = true;
-	for i in 0..block.statements.size {
-		if not check_statement(c, unit, ctx, block.statements.get(i), return_type, "") {
-			ok = false;
-			if c.out.error_count >= MAX_ERRORS { break; }
+	return with_scope(ctx) -> {
+		var ok = true;
+		for i in 0..block.statements.size {
+			if not check_statement(c, unit, ctx, block.statements.get(i), return_type, "") {
+				ok = false;
+				if c.out.error_count >= MAX_ERRORS { break; }
+			}
 		}
-	}
-	pop_scope(ctx);
-	return ok;
+		return ok;
+	};
 }
 
 fn check_expression_statement(c : *Checker, unit : *Unit, ctx : *FunctionCheckContext, st : *ExpressionStatement) : bool {

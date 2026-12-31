@@ -1,0 +1,380 @@
+import "../tests/harness"
+
+pub fn closure_tests() : void {
+	returns("ClosureZeroParams", "
+fn run(body : closure() : void) : void {
+	body();
+}
+
+fn main() : i32 {
+	var count : i32 = 10;
+	run() -> {
+		count += 32;
+	}
+	return count;
+}
+	", "main", 42);
+
+	returns("ClosureWithSemicolonAndReturnValue", "
+fn apply(x : i32, f : closure(v : i32) : i32) : i32 {
+	return f(x);
+}
+
+fn main() : i32 {
+	const factor : i32 = 6;
+	const result = apply(7) -> v {
+		return v * factor;
+	};
+	return result;
+}
+	", "main", 42);
+
+	returns("ClosureMultipleParamsAndMutation", "
+fn for_each(items : []i32, body : closure(i32, i32) : void) : void {
+	for i in 0..items.length {
+		body(i as i32, items[i]);
+	}
+}
+
+fn main() : i32 {
+	var arr : [4]i32 = [10, 20, 30, 40];
+	var sum : i32 = 0;
+	var idx_sum : i32 = 0;
+	for_each(arr) -> idx, val {
+		idx_sum += idx;
+		sum += val;
+	}
+	return sum + idx_sum;
+}
+	", "main", 106);
+
+	returns("ClosureSortExample", "
+fn sort_i32(items : []i32, less : closure(i32, i32) : bool) : void {
+	for i in 0..items.length {
+		for j in (i + 1)..items.length {
+			if less(items[j], items[i]) {
+				const tmp = items[i];
+				items[i] = items[j];
+				items[j] = tmp;
+			}
+		}
+	}
+}
+
+fn main() : i32 {
+	var items : [4]i32 = [3, 1, 4, 2];
+	const descending = true;
+	sort_i32(items) -> a, b {
+		if descending { return a > b; }
+		return a < b;
+	}
+	return items[0] * 1000 + items[1] * 100 + items[2] * 10 + items[3];
+}
+	", "main", 4321);
+
+	returns("ClosureEarlyReturnOnlyReturnsFromClosure", "
+fn call_twice(body : closure(i32) : void) : void {
+	body(1);
+	body(2);
+}
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	call_twice() -> x {
+		if x == 1 { return; }
+		sum += x * 10;
+	}
+	return sum + 22;
+}
+	", "main", 42);
+
+	returns("ClosureNestedCaptures", "
+fn outer(f : closure(i32) : i32) : i32 { return f(10); }
+fn inner(f : closure(i32) : i32) : i32 { return f(5); }
+
+fn main() : i32 {
+	var acc : i32 = 2;
+	const res = outer() -> a {
+		var local : i32 = 3;
+		const sub = inner() -> b {
+			acc += a + b + local;
+			local += 1;
+			return acc;
+		};
+		return sub + local;
+	};
+	return res + acc;
+}
+	", "main", 44);
+
+	returns("ClosureForwarding", "
+fn leaf(x : i32, f : closure(i32) : i32) : i32 {
+	return f(x) + 1;
+}
+
+fn middle(x : i32, f : closure(i32) : i32) : i32 {
+	return leaf(x * 2, f);
+}
+
+fn main() : i32 {
+	const bias : i32 = 1;
+	return middle(20) -> v {
+		return v + bias;
+	};
+}
+	", "main", 42);
+
+	returns("ClosureFromPlainFunctionAndFnVar", "
+fn double(x : i32) : i32 { return x * 2; }
+fn triple(x : i32) : i32 { return x * 3; }
+
+fn apply(x : i32, f : closure(i32) : i32) : i32 {
+	return f(x);
+}
+
+fn main() : i32 {
+	var f : fn(i32) : i32 = triple;
+	return apply(6, double) + apply(10, f);
+}
+	", "main", 42);
+
+	returns("ClosureWithTemplateFunction", "
+fn map_sum(items : []$T, f : closure(T) : i32) : i32 {
+	var total : i32 = 0;
+	for item in items {
+		total += f(item);
+	}
+	return total;
+}
+
+fn main() : i32 {
+	var nums : [3]i32 = [1, 2, 3];
+	const scale : i32 = 7;
+	return map_sum(nums) -> n {
+		return n * scale;
+	};
+}
+	", "main", 42);
+
+	returns("ClosureWithUfcsAndStructMutation", "
+struct Counter {
+	value : i32;
+}
+
+fn with_counter(c : *Counter, body : closure(*Counter) : void) : void {
+	body(c);
+}
+
+fn main() : i32 {
+	var c = Counter { 10 };
+	const delta : i32 = 32;
+	c.with_counter() -> ptr {
+		ptr.value += delta;
+	}
+	return c.value;
+}
+	", "main", 42);
+
+	returns("ClosureCapturesStructAndComptimeAndNarrowedUnion", "
+struct Pair {
+	a : i32;
+	b : i32;
+}
+
+fn run(body : closure() : void) : void { body(); }
+
+fn main() : i32 {
+	comptime bonus = 10;
+	var p = Pair { 5, 7 };
+	var u : union { i32, Pair } = Pair { 12, 8 };
+	if u is Pair {
+		run() -> {
+			p.a += u.a + bonus;
+			p.b += u.b;
+		}
+	}
+	return p.a + p.b;
+}
+	", "main", 42);
+
+	returns("ClosureOwnLoopBreakContinue", "
+fn run(body : closure() : i32) : i32 { return body(); }
+
+fn main() : i32 {
+	const limit : i32 = 10;
+	return run() -> {
+		var sum : i32 = 0;
+		for i in 0..limit {
+			if i == 3 { continue; }
+			if i == 6 { break; }
+			sum += i;
+		}
+		return sum;
+	};
+}
+	", "main", 12);
+
+	// JIT execution test
+	begin("ClosureJitExecution");
+	load("
+fn run_n(n : i32, f : closure(i32) : void) : void {
+	for i in 0..n {
+		f(i);
+	}
+}
+
+fn add_one(x : i32) : i32 { return x + 1; }
+fn apply(x : i32, f : closure(i32) : i32) : i32 { return f(x); }
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	run_n(6) -> i {
+		sum += i * 2;
+	}
+	return sum + apply(11, add_one);
+}
+	", true);
+	call("main", .EX_CALL_RESULT_OK);
+	expect_i32(42);
+	end();
+
+	// Negative / restriction tests
+	rejects("ClosureNotFinalParamFails", "
+fn bad(f : closure() : void, x : i32) : void { f(); }
+	");
+
+	rejects("ClosureReturnTypeFails", "
+fn bad() : closure() : void {}
+	");
+
+	rejects("ClosureInVarFails", "
+fn bad(f : closure() : void) : void {
+	var g : closure() : void = f;
+}
+	");
+
+	rejects("ClosureInConstInferredFails", "
+fn bad(f : closure() : void) : void {
+	const g = f;
+}
+	");
+
+	rejects("ClosureInStructFails", "
+struct Bad {
+	f : closure() : void;
+}
+	");
+
+	rejects("ClosureInUnionFails", "
+comptime U = union { i32, closure() : void };
+	");
+
+	rejects("ClosureInArrayFails", "
+comptime A = [2]closure() : void;
+	");
+
+	rejects("ClosureNullableFails", "
+comptime N = ?closure() : void;
+	");
+
+	rejects("ClosurePointerFails", "
+comptime P = *closure() : void;
+	");
+
+	rejects("ClosureInTupleFails", "
+comptime T = tuple { i32, closure() : void };
+	");
+
+	rejects("ClosureCastToCptrFails", "
+fn bad(f : closure() : void) : cptr {
+	return f as cptr;
+}
+	");
+
+	rejects("ClosureToAnyFails", "
+fn take_any(x : any) : void {}
+fn bad(f : closure() : void) : void {
+	take_any(f);
+}
+	");
+
+	rejects("ClosureParamCountMismatchFails", "
+fn run(f : closure(i32, i32) : void) : void { f(1, 2); }
+fn main() : void {
+	run() -> a {}
+}
+	");
+
+	rejects("ClosureDuplicateParamNameFails", "
+fn run(f : closure(i32, i32) : void) : void { f(1, 2); }
+fn main() : void {
+	run() -> a, a {}
+}
+	");
+
+	rejects("ClosureMutateConstCaptureFails", "
+fn run(f : closure() : void) : void { f(); }
+fn main() : void {
+	const x : i32 = 1;
+	run() -> {
+		x = 2;
+	}
+}
+	");
+
+	rejects("ClosureBreakOuterLoopFails", "
+fn run(f : closure() : void) : void { f(); }
+fn main() : void {
+	for i in 0..5 {
+		run() -> {
+			break;
+		}
+	}
+}
+	");
+
+	rejects("ClosureContinueOuterLoopFails", "
+fn run(f : closure() : void) : void { f(); }
+fn main() : void {
+	for i in 0..5 {
+		run() -> {
+			continue;
+		}
+	}
+}
+	");
+
+	rejects("ClosureMissingReturnFails", "
+fn run(f : closure() : i32) : i32 { return f(); }
+fn main() : i32 {
+	return run() -> {
+		const x = 1;
+	};
+}
+	");
+
+	rejects("ClosurePassedToFnParamFails", "
+fn run(f : fn(i32) : void) : void { f(1); }
+fn main() : void {
+	run() -> x {}
+}
+	");
+
+	rejects("InlineFnLiteralCannotCaptureFails", "
+fn run(f : closure(i32) : void) : void { f(1); }
+fn main() : void {
+	var x : i32 = 0;
+	run(fn(v : i32) : void { x += v; });
+}
+	");
+
+	rejects("ClosureInExternFnFails", "
+extern fn bad(f : closure() : void) : void;
+	");
+
+	rejects("ClosureInInterfaceFails", "
+interface Bad {
+	fn run(f : closure() : void) : void;
+}
+	");
+}

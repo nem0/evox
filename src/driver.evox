@@ -1713,15 +1713,11 @@ fn fail(before : []const u8, name : []const u8, after : []const u8) : i32 {
 // One line per `pub` declaration: whether this program looks it up from another unit. Code which is
 // not compiled, such as that of another target or an uninstantiated template, uses nothing.
 fn print_pub_usage(module : *CModule) : void {
-	for u in 0..module.ast.units.size {
-		const unit = module.ast.units.get(u);
-		for i in 0..unit.symbols.size {
-			const symbol = unit.symbols.at(i);
-			if symbol.is_private or symbol.kind == .IMPORT or is_operator_symbol(symbol.name) { continue; }
-			const location = module_src_loc(&module.ast, symbol.token.src_loc) else { continue; };
-			const state : []const u8 = symbol.used_outside ? "used" : "unused";
-			io.print(`{state} {unit.path} {location.line} {symbol.name}\n`);
-		}
+	for_each_symbol(&module.ast) -> unit, symbol {
+		if symbol.is_private or symbol.kind == .IMPORT or is_operator_symbol(symbol.name) { return; }
+		const location = module_src_loc(&module.ast, symbol.token.src_loc) else return;
+		const state : []const u8 = symbol.used_outside ? "used" : "unused";
+		io.print(`{state} {unit.path} {location.line} {symbol.name}\n`);
 	}
 }
 

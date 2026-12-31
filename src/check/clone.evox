@@ -226,6 +226,8 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 		case .FUNCTION_TYPE:
 			const fn_source = cast(src, FunctionTypeExpression);
 			const fn_copy = new_expr_in(arena, FunctionTypeExpression, src.kind);
+			fn_copy.is_extern = fn_source.is_extern;
+			fn_copy.is_closure = fn_source.is_closure;
 			fn_copy.params.init(arena);
 			for i in 0..fn_source.params.size {
 				const param = fn_source.params.at(i);
@@ -330,6 +332,14 @@ pub fn clone_expression(c : *Checker, unit : *Unit, src : *Expression, bindings 
 			clone_list(c, unit, &values_copy.values, &values_source.values, bindings);
 			out = cast(values_copy, Expression);
 		case .FUNCTION: out = cast(clone_function(c, unit, cast(src, FunctionExpression), bindings), Expression);
+		case .CLOSURE:
+			const cl_source = cast(src, ClosureExpression);
+			const cl_copy = new_expr_in(arena, ClosureExpression, src.kind);
+			cl_copy.param_names.init(arena);
+			for i in 0..cl_source.param_names.size { _ = cl_copy.param_names.push(cl_source.param_names.get(i)); }
+			cl_copy.captures.init(arena);
+			cl_copy.body = cast(clone_statement(c, unit, cast(cl_source.body, Statement), bindings), BlockStatement);
+			out = cast(cl_copy, Expression);
 		case .STRUCT: out = clone_struct(c, unit, cast(src, StructExpression), bindings);
 		case .ENUM:
 			const enum_source = cast(src, EnumExpression);

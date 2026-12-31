@@ -230,7 +230,7 @@ fn fmt_token(f : *EvoxFormatter, t : Token, src : []const u8, beg : i64, end_pos
 			fmt_start(f, false);
 			_ = fmt_putc(&f.out, ':');
 			f.space = f.brackets == 0;
-		case .EQUAL:
+		case .EQUAL, .ARROW:
 			fmt_start(f, true);
 			_ = fmt_put_range(&f.out, src, beg, end_pos);
 			f.space = true;

@@ -26,7 +26,7 @@ fn load_or_addr(l : *Lowerer, addr : u32, t : *ResolvedType, as_rvalue : bool) :
 	return emit_load(l, addr, lower_type(l, t), 0);
 }
 
-fn emit_const_func(l : *Lowerer, index : u32, value_type : u32) : u32 {
+pub fn emit_const_func(l : *Lowerer, index : u32, value_type : u32) : u32 {
 	if value_type != ssa.TYPE_PTR { l.mod.uses_fn_table = true; }
 	return emit_op(l, .CONST_FUNC, value_type, ssa.INVALID_VAL, ssa.INVALID_VAL, index);
 }
@@ -316,6 +316,23 @@ fn lower_call(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 
 	const fn_type = cast(call.callee.resolved_type, FunctionResolvedType);
 	const callee_value = lower_expr(l, call.callee, true);
+	if fn_type.is_closure {
+		const env_ptr = emit_extract(l, callee_value, ssa.TYPE_PTR, 0);
+		const fn_idx = emit_extract(l, callee_value, ssa.TYPE_U32, 8);
+		var args : List(u32) = undefined;
+		args.init(l.scratch);
+		_ = args.push(env_ptr);
+		for i in 0..call.args.size {
+			const param = fn_type.params.at(i);
+			if param.is_comptime { continue; }
+			_ = args.push(lower_implicit_conversion(l, call.args.get(i), param.value_type));
+		}
+		l.mod.uses_fn_table = true;
+		const result_type = lower_type(l, expr.resolved_type);
+		const result = emit_call(l, .CALL_INDIRECT, result_type, 0, fn_idx, &args);
+		if as_rvalue or result_type == ssa.TYPE_VOID { return result; }
+		return materialize_to_ptr(l, result, result_type);
+	}
 	var args : List(u32) = undefined;
 	args.init(l.scratch);
 	for i in 0..call.args.size {
@@ -629,6 +646,44 @@ fn lower_ternary(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 }
 
 // Lower an expression; if not as_rvalue, returns a pointer to its storage.
+fn lower_closure(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
+	const cl = cast(expr, ClosureExpression);
+	const synth = cl.synth_fn else panic("closure without synthesized function");
+	var env_ptr : u32 = ssa.INVALID_VAL;
+	if cl.captures.size > 0 {
+		const env_size = (cl.captures.size as u32) * 8;
+		const env_tid = ssa.add_aggregate_type(l.mod, env_size, 8);
+		env_ptr = emit_temp(l, env_tid, no_type());
+		for i in 0..cl.captures.size {
+			const cap = cl.captures.at(i);
+			const local = find_lower_local(l, cap.name) else panic("captured local not found in lowerer");
+			var ptr = local.alloca_val;
+			if local.is_ref { ptr = emit_load(l, local.alloca_val, ssa.TYPE_PTR, 0); }
+			if local.ast_type.kind == .ANY and cap.value_type.kind != .ANY {
+				ptr = emit_load(l, ptr, ssa.TYPE_PTR, 0);
+			}
+			else if local.ast_type.kind == .INTERFACE and cap.value_type.kind != .INTERFACE {
+				ptr = emit_load(l, ptr, ssa.TYPE_PTR, 0);
+			}
+			else {
+				const offset = payload_offset(local.ast_type, cap.value_type);
+				if offset != 0 { ptr = emit_ptr_offset(l, ptr, offset); }
+			}
+			emit_store(l, env_ptr, ptr, cap.field_offset);
+		}
+	}
+	else {
+		env_ptr = emit_const_zero(l, ssa.TYPE_PTR);
+	}
+	const fn_idx = emit_const_func(l, synth.bytecode_index, ssa.TYPE_U32);
+	const closure_tid = lower_type(l, expr.resolved_type);
+	const slot = emit_temp(l, closure_tid, expr.resolved_type);
+	emit_store(l, slot, env_ptr, 0);
+	emit_store(l, slot, fn_idx, 8);
+	if not as_rvalue { return slot; }
+	return emit_load(l, slot, closure_tid, 0);
+}
+
 pub fn lower_expr(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 	const previous_loc = l.cur_loc;
 	if expr.token.src_loc != ssa.INVALID_LOC { l.cur_loc = expr.token.src_loc; }
@@ -710,6 +765,7 @@ fn lower_expr_inner(l : *Lowerer, expr : *Expression, as_rvalue : bool) : u32 {
 		case .FUNCTION:
 			const index = cast(expr, FunctionExpression).bytecode_index;
 			return as_result(l, emit_const_func(l, index, ssa.TYPE_U32), ssa.TYPE_U32, as_rvalue);
+		case .CLOSURE: return lower_closure(l, expr, as_rvalue);
 		case .IDENTIFIER: return lower_identifier(l, expr, as_rvalue);
 		case .PANIC:
 			lower_panic(l, cast(expr, PanicExpression));

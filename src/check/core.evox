@@ -145,6 +145,24 @@ pub fn unlock_shared(c : *Checker) : void {
 	}
 }
 
+pub fn with_shared_lock(c : *Checker, body : closure() : void) : void {
+	lock_shared(c);
+	defer unlock_shared(c);
+	body();
+}
+
+pub fn quietly(c : *Checker, body : closure() : void) : void {
+	c.suppress_errors += 1;
+	defer c.suppress_errors -= 1;
+	body();
+}
+
+pub fn quietly_get(c : *Checker, T : comptime type, body : closure() : T) : T {
+	c.suppress_errors += 1;
+	defer c.suppress_errors -= 1;
+	return body();
+}
+
 struct TemplateBinding {
 	name : []const u8;
 	arg : ComptimeValue;
@@ -183,6 +201,8 @@ pub struct FunctionCheckContext {
 	coro_yield_allowed : bool;
 	coro_yield_type : *ResolvedType;
 	coro_resume_type : *ResolvedType;
+	parent_ctx : ?*FunctionCheckContext;
+	active_closure : ?*ClosureExpression;
 }
 
 pub fn expr_list(arena : *ex_arena) : *Vec(*Expression) {
@@ -322,7 +342,7 @@ fn err_type(c : *Checker, optional : ?*ResolvedType) : void {
 			else { err_view(c, iface.decl.cached_name); }
 		case .FUNCTION:
 			const function = cast(t, FunctionResolvedType);
-			err(c, "fn(");
+			err(c, function.is_closure ? "closure(" : "fn(");
 			for i in 0..function.params.size {
 				if i > 0 { err(c, ", "); }
 				const param = function.params.at(i);
@@ -569,8 +589,25 @@ pub fn persist(arena : *ex_arena, value : ComptimeValue) : ComptimeValue {
 pub fn can_implicitly_convert(src : *ResolvedType, dst : *ResolvedType) : bool {
 	if types_equal(src, dst) { return true; }
 	// `any` is a runtime-erased, non-owning reference.
-	if dst.kind == .ANY { return is_resolved(src) and src.kind != .META and src.kind != .VOID; }
+	if dst.kind == .ANY { return is_resolved(src) and src.kind != .META and src.kind != .VOID and not is_closure_type(src); }
 	if not is_resolved(src) or not is_resolved(dst) { return false; }
+	// A plain non-capturing `fn(...)` implicitly converts to a compatible `closure(...)`.
+	if src.kind == .FUNCTION and is_closure_type(dst) {
+		const fa = cast(src, FunctionResolvedType);
+		const fb = cast(dst, FunctionResolvedType);
+		if not fa.is_extern and not fa.is_closure and fa.params.size == fb.params.size and types_equal(fa.return_type, fb.return_type) {
+			var match_params = true;
+			for i in 0..fa.params.size {
+				const pa = fa.params.at(i);
+				const pb = fb.params.at(i);
+				if pa.is_comptime != pb.is_comptime or not types_equal(pa.value_type, pb.value_type) {
+					match_params = false;
+					break;
+				}
+			}
+			if match_params { return true; }
+		}
+	}
 	if src.kind == .META and dst.kind == .META { return true; }
 	if dst.kind == .UNION {
 		const un = cast(dst, UnionResolvedType);
@@ -889,6 +926,10 @@ pub fn combine_eval_stages(lhs : *Expression, rhs : *Expression) : EvalStage {
 }
 
 pub fn require_materializable(c : *Checker, expr : *Expression, context : []const u8) : bool {
+	if is_resolved(expr.resolved_type) and is_closure_type(expr.resolved_type) {
+		error_format(c, expr.token, `closure cannot be used as {context}`);
+		return false;
+	}
 	if expr.eval_stage != .COMPTIME_ONLY { return true; }
 	error_format(c, expr.token, `Compile-time-only value cannot be used as {context}`);
 	return false;
@@ -933,6 +974,7 @@ pub fn value_stage(operand : *Expression) : EvalStage {
 pub fn is_runtime_materializable(c : *Checker, t : *ResolvedType) : bool {
 	match t.kind {
 		case .META: return cast(t, MetaType).runtime;
+		case .FUNCTION: return not cast(t, FunctionResolvedType).is_closure;
 		case .ARRAY: return is_runtime_materializable(c, cast(t, ArrayResolvedType).element_type);
 		case .SLICE: return is_runtime_materializable(c, cast(t, SliceResolvedType).element_type);
 		case .TUPLE:
@@ -970,6 +1012,40 @@ pub fn find_local(optional : ?*FunctionCheckContext, name : []const u8) : ?*Sema
 	return null;
 }
 
+pub fn find_local_or_outer(optional : ?*FunctionCheckContext, name : []const u8) : ?*SemanticLocalBinding {
+	var cur = optional;
+	while true {
+		const ctx = cur else return null;
+		if const found = find_local(ctx, name) { return found; }
+		cur = ctx.parent_ctx;
+	}
+	return null;
+}
+
+fn record_capture(cl : *ClosureExpression, local : *SemanticLocalBinding) : void {
+	const slot = local.slot else return;
+	if slot.storage == .GLOBAL { return; }
+	for i in 0..cl.captures.size {
+		const existing = cl.captures.at(i);
+		if existing.outer_slot == slot { return; }
+	}
+	const offset = (cl.captures.size as u32) * 8;
+	_ = cl.captures.push(ClosureCapture { local.name, slot, local.value_type, local.is_immutable, offset });
+}
+
+pub fn resolve_local_or_capture(optional : ?*FunctionCheckContext, name : []const u8) : ?*SemanticLocalBinding {
+	const ctx = optional else return null;
+	if const found = find_local(ctx, name) { return found; }
+	const parent = ctx.parent_ctx else return null;
+	const outer = resolve_local_or_capture(parent, name) else return null;
+	if not outer.is_comptime {
+		if const cl = ctx.active_closure {
+			record_capture(cl, outer);
+		}
+	}
+	return outer;
+}
+
 pub fn same_slot(a : ?*StorageSlot, b : ?*StorageSlot) : bool {
 	const first = a else return b == null;
 	const second = b else return false;
@@ -993,6 +1069,12 @@ pub fn pop_scope(ctx : *FunctionCheckContext) : void {
 	const mark = ctx.scope_marks.get(ctx.scope_marks.size - 1);
 	ctx.scope_marks.size -= 1;
 	ctx.locals.size = mark;
+}
+
+pub fn with_scope(ctx : *FunctionCheckContext, body : closure() : bool) : bool {
+	push_scope(ctx);
+	defer pop_scope(ctx);
+	return body();
 }
 
 pub fn find_field(st : *StructResolvedType, name : []const u8) : i32 {

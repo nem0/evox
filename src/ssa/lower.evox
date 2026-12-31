@@ -209,7 +209,14 @@ fn set_field(l : *Lowerer, index : i32, offset : u32, value_type : u32) : void {
 
 fn lower_type_compound(l : *Lowerer, rt : *ResolvedType) : u32 {
 	match rt.kind {
-		case .FUNCTION: return cast(rt, FunctionResolvedType).is_extern ? ssa.TYPE_PTR : ssa.TYPE_U32;
+		case .FUNCTION:
+			const fn_t = cast(rt, FunctionResolvedType);
+			if fn_t.is_closure {
+				const cached_closure = find_cached_type(l, rt);
+				if cached_closure != ssa.INVALID_TYPE { return cached_closure; }
+				return cache_aggregate(l, rt);
+			}
+			return fn_t.is_extern ? ssa.TYPE_PTR : ssa.TYPE_U32;
 		case .META: return ssa.TYPE_U32; // runtime type id
 		case .ENUM:
 			const en = cast(rt, EnumResolvedType);
@@ -716,6 +723,22 @@ pub fn emit_interface_type_eq(l : *Lowerer, iface_val : u32, target_ptr_type : *
 	return emit_binary(l, .BIT_AND, ssa.TYPE_BOOL, same_type, not_const);
 }
 
+fn find_fn_closure_coercion_in_unit(unit : *Unit, expr : *Expression) : ?*FunctionExpression {
+	for i in 0..unit.fn_closure_coercions.size {
+		const entry = unit.fn_closure_coercions.at(i);
+		if entry.expr == expr { return entry.thunk_fn; }
+	}
+	return null;
+}
+
+fn find_fn_closure_coercion(l : *Lowerer, expr : *Expression) : ?*FunctionExpression {
+	const mod = l.ast_module else return null;
+	for u in 0..mod.units.size {
+		if const found = find_fn_closure_coercion_in_unit(mod.units.get(u), expr) { return found; }
+	}
+	return null;
+}
+
 fn make_interface_value(l : *Lowerer, data_ptr : u32, vtable_ptr : u32, target_type : *ResolvedType) : u32 {
 	const iface_tid = lower_type(l, target_type);
 	const slot = emit_temp(l, iface_tid, target_type);
@@ -727,6 +750,18 @@ fn make_interface_value(l : *Lowerer, data_ptr : u32, vtable_ptr : u32, target_t
 pub fn lower_implicit_conversion(l : *Lowerer, expr : *Expression, target_type : *ResolvedType) : u32 {
 	if expr.kind == .ZERO or expr.kind == .UNDEFINED { return emit_const_zero(l, lower_type(l, target_type)); }
 
+	if is_closure_type(target_type) and is_resolved(expr.resolved_type) {
+		if is_closure_type(expr.resolved_type) { return lower_expr(l, expr, true); }
+		const thunk = find_fn_closure_coercion(l, expr) else panic("missing thunk for fn-to-closure coercion");
+		const fn_val = lower_expr(l, expr, true);
+		const env_ptr = materialize_to_ptr(l, fn_val, ssa.TYPE_U32);
+		const thunk_idx = emit_const_func(l, thunk.bytecode_index, ssa.TYPE_U32);
+		const closure_tid = lower_type(l, target_type);
+		const slot = emit_temp(l, closure_tid, target_type);
+		emit_store(l, slot, env_ptr, 0);
+		emit_store(l, slot, thunk_idx, 8);
+		return emit_load(l, slot, closure_tid, 0);
+	}
 	if target_type.kind == .INTERFACE and is_resolved(expr.resolved_type) {
 		if expr.resolved_type.kind == .INTERFACE { return lower_expr(l, expr, true); }
 		const vt = find_interface_coercion(l, expr) else panic("missing vtable for interface coercion");

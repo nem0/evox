@@ -251,9 +251,7 @@ fn check_binary_operands(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	// lhs is probed first because context-dependent syntax may need rhs as its hint, e.g. .Idle == e
 	if c.probe_depth == 0 { c.probe += 1; }
 	c.probe_depth += 1;
-	c.suppress_errors += 1;
-	var lhs = check_expr(c, unit, ctx, bin.lhs, no_type());
-	c.suppress_errors -= 1;
+	var lhs = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, bin.lhs, no_type()); };
 	c.probe_depth -= 1;
 	// typeless struct literals are not allowed in operators
 	var lhs_is_struct = false;
@@ -411,7 +409,7 @@ fn is_extern_function(t : *ResolvedType) : bool {
 }
 
 fn can_cast_function_to_cptr(src_expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
-	if src.kind != .FUNCTION or dst.kind != .CPTR { return false; }
+	if src.kind != .FUNCTION or is_closure_type(src) or dst.kind != .CPTR { return false; }
 	if is_extern_function(src) { return true; }
 	if src_expr.kind != .IDENTIFIER { return false; }
 	const id = cast(src_expr, IdentifierExpression);
@@ -448,7 +446,7 @@ pub fn check_cast_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 		or (src_type.kind == .CPTR and is_extern_function(dst_type))
 		// A cptr may be null, so it only casts to a nullable pointer.
 		or (src_type.kind == .CPTR and is_pointer_nullable(dst_type))
-		or types_equal(src_type, dst_type)
+		or (not is_closure_type(src_type) and not is_closure_type(dst_type) and types_equal(src_type, dst_type))
 		or resolve_interface_coercion(c, unit, conversion.expression, src_type, dst_type);
 	if not valid and src_type.kind == .CPTR and dst_type.kind == .POINTER {
 		error_format(c, expr.token, `Cannot cast cptr to {dst_type}, cast to ?{dst_type} and check for null`);

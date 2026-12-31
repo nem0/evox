@@ -23,6 +23,7 @@ import "../tests/else_guard_tests"
 import "../tests/enum_tests"
 import "../tests/expression_statement_tests"
 import "../tests/function_tests"
+import "../tests/closure_tests"
 import "../tests/import_tests"
 import "../tests/interpolation_tests"
 import "../tests/introspection_tests"
@@ -84,6 +85,7 @@ export fn main() : i32 {
 	enum_tests();
 	expression_statement_tests();
 	function_tests();
+	closure_tests();
 	import_tests();
 	interpolation_tests();
 	introspection_tests();

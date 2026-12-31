@@ -751,13 +751,38 @@ fn lower_function(l : *Lowerer, out_fn : *ssa.Function, function : *FunctionExpr
 	out_fn.is_extern = function.is_extern;
 	out_fn.library = function.library;
 	out_fn.is_export = function.is_export;
-	out_fn.has_body = function.body != null;
+	out_fn.has_body = function.body != null or function.closure_thunk_fn_type != null;
 
 	for i in 0..function.params.size {
 		const p = function.params.at(i);
 		if p.is_comptime { continue; }
 		_ = out_fn.param_types.push(lower_type(l, p.resolved_type));
 		_ = out_fn.param_names.push(p.name.value);
+	}
+	if function.closure_thunk_fn_type != null {
+		out_fn.entry_block = ssa.create_block(l.vec_arena, out_fn, ssa.INVALID_BLOCK, ssa.INVALID_VAL);
+		l.cur_block = out_fn.entry_block;
+		l.block_terminated = false;
+		var env_val : u32 = ssa.INVALID_VAL;
+		var args : List(u32) = undefined;
+		args.init(l.scratch);
+		var p_idx : u32 = 0;
+		for i in 0..function.params.size {
+			const p = function.params.at(i);
+			if p.is_comptime { continue; }
+			const param_type = lower_type(l, p.resolved_type);
+			var inst = ssa.make_inst(.PARAM, param_type);
+			inst.aux_u32 = p_idx;
+			const val = ssa.add_inst(out_fn, out_fn.entry_block, inst, p.name.src_loc);
+			if p_idx == 0 { env_val = val; }
+			else { _ = args.push(val); }
+			p_idx += 1;
+		}
+		const fn_idx = emit_load(l, env_val, ssa.TYPE_U32, 0);
+		l.mod.uses_fn_table = true;
+		const res = emit_call(l, .CALL_INDIRECT, out_fn.return_type, 0, fn_idx, &args);
+		emit_return(l, out_fn.return_type == ssa.TYPE_VOID ? ssa.INVALID_VAL : res);
+		return;
 	}
 	if function.body == null { return; }
 
@@ -775,6 +800,16 @@ fn lower_function(l : *Lowerer, out_fn : *ssa.Function, function : *FunctionExpr
 		inst.aux_u32 = param_index;
 		param_index += 1;
 		const value = ssa.add_inst(out_fn, out_fn.entry_block, inst, p.name.src_loc);
+		if i == 0 {
+			if const cl = function.closure_origin {
+				for ci in 0..cl.captures.size {
+					const cap = cl.captures.at(ci);
+					const cap_slot_ptr = emit_ptr_offset(l, value, cap.field_offset);
+					add_lower_local(l, cap.name, cap_slot_ptr, cap.value_type, lower_type(l, cap.value_type), true);
+				}
+				continue;
+			}
+		}
 		const slot = emit_alloca(l, param_type, p.name.value, p.resolved_type, true);
 		emit_store(l, slot, value, 0);
 		add_lower_local(l, p.name.value, slot, p.resolved_type, param_type, false);
@@ -857,15 +892,11 @@ fn layout_globals(l : *Lowerer, module : *Module, backings : *List(GlobalSliceBa
 
 // Intern named struct declarations for host/editor reflection
 fn intern_named_structs(l : *Lowerer, module : *Module) : void {
-	for ui in 0..module.units.size {
-		const u = module.units.get(ui);
-		for i in 0..u.symbols.size {
-			const s = u.symbols.at(i);
-			if expression_of_kind(s, .STRUCT) == null { continue; }
-			if not is_kind(s.resolved_type, .META) { continue; }
-			const t = cast(s.resolved_type, MetaType).inner;
-			if is_resolved(t) { _ = intern_type(l.type_info, t); }
-		}
+	for_each_symbol(module) -> unit, s {
+		if expression_of_kind(s, .STRUCT) == null { return; }
+		if not is_kind(s.resolved_type, .META) { return; }
+		const t = cast(s.resolved_type, MetaType).inner;
+		if is_resolved(t) { _ = intern_type(l.type_info, t); }
 	}
 }
 
@@ -1022,10 +1053,18 @@ fn remap_worker_type(main_l : *Lowerer, wk : *LowerWorker, tid : u32) : u32 {
 	if idx >= wk.type_map.size { return tid; }
 	const cached = wk.type_map.at(idx).*;
 	if cached != ssa.INVALID_TYPE { return cached; }
-	var mapped = tid;
+	var mapped : u32 = ssa.INVALID_TYPE;
 	if idx < wk.lowerer.ssa_type_to_ast.size {
 		if const rt = wk.lowerer.ssa_type_to_ast.at(idx).* {
 			mapped = lower_type(main_l, rt);
+		}
+	}
+	if mapped == ssa.INVALID_TYPE {
+		const wt = ssa.get_type(wk.lowerer.mod, tid);
+		if wt.kind == .SLICE {
+			mapped = ssa.add_slice_type(main_l.mod, remap_worker_type(main_l, wk, wt.element_type));
+		} else {
+			mapped = ssa.add_aggregate_type(main_l.mod, wt.byte_size, wt.alignment);
 		}
 	}
 	const slot = wk.type_map.at(idx);

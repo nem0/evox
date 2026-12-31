@@ -235,27 +235,21 @@ fn eval_type_in(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Function
 }
 
 pub fn eval_quietly(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : ComptimeValue {
-	c.suppress_errors += 1;
-	const value = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type());
-	c.suppress_errors -= 1;
-	return value;
+	return quietly_get(c, ComptimeValue) -> { return eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type()); };
 }
 
 fn eval_quietly_in(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, bindings : ?*TemplateBindings, frame : ?*ComptimeFrame) : ComptimeValue {
-	c.suppress_errors += 1;
-	const value = eval_comptime(c, unit, expr, ctx, bindings, frame, no_type());
-	c.suppress_errors -= 1;
-	return value;
+	return quietly_get(c, ComptimeValue) -> { return eval_comptime(c, unit, expr, ctx, bindings, frame, no_type()); };
 }
 
 // Folds `expr` without diagnostics into expr.comptime_value, if it folds.
 pub fn fold_into(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext) : void {
-	c.suppress_errors += 1;
-	const saved = c.comptime_stack_used;
-	const folded = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type());
-	if folded.kind == .VALUE and is_resolved(folded.value_type) { set_expr_comptime_value(c.work_arena, expr, persist(c.work_arena, folded)); }
-	c.comptime_stack_used = saved;
-	c.suppress_errors -= 1;
+	quietly(c) -> {
+		const saved = c.comptime_stack_used;
+		const folded = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), no_type());
+		if folded.kind == .VALUE and is_resolved(folded.value_type) { set_expr_comptime_value(c.work_arena, expr, persist(c.work_arena, folded)); }
+		c.comptime_stack_used = saved;
+	}
 }
 
 fn int_value_of(c : *Checker, unit : *Unit, expr : *Expression, out_value : *i64, bindings : ?*TemplateBindings, ctx : ?*FunctionCheckContext) : bool {
@@ -285,9 +279,7 @@ pub fn check_expr_for_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCo
 	if const wanted = target { mutable_slice = wanted.kind == .SLICE and not cast(wanted, SliceResolvedType).is_const; }
 	if mutable_slice and t.resolved_type.kind == .ARRAY {
 		var writable = false;
-		c.suppress_errors += 1;
-		const storage = check_assignable_expr(c, unit, ctx, expr, &writable);
-		c.suppress_errors -= 1;
+		const storage = quietly_get(c, ?*Expression) -> { return check_assignable_expr(c, unit, ctx, expr, &writable); };
 		if storage != null and not writable {
 			error_line(c, expr.token, "Cannot create a mutable slice from immutable storage");
 			return no_type();
@@ -1368,6 +1360,7 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			const ft = cast(expr, FunctionTypeExpression);
 			const fn_type = new_function_resolved_type(unit.arena);
 			fn_type.is_extern = ft.is_extern;
+			fn_type.is_closure = ft.is_closure;
 			if ft.params.size > 0 {
 				const last = ft.params.at(ft.params.size - 1);
 				fn_type.is_variadic = last.is_variadic;
@@ -1375,9 +1368,19 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 			for i in 0..ft.params.size {
 				const param = ft.params.at(i);
 				var param_type = eval_referenced_type(c, unit, param.type_expr, ctx, bindings, no_frame()) else { return no_value(); };
+				if is_closure_type(param_type) {
+					if i != ft.params.size - 1 or param.is_comptime or param.is_variadic or ft.is_extern {
+						error_line(c, param.type_expr.token, "closure is only valid as the final parameter of a function");
+						return no_value();
+					}
+				}
 				_ = fn_type.params.push(FunctionResolvedParam { param.name.value, param_type, param.is_comptime });
 			}
 			const returned = eval_referenced_type(c, unit, ft.return_type, ctx, bindings, no_frame()) else return no_value();
+			if is_closure_type(returned) {
+				error_line(c, ft.return_type.token, "closure cannot be used as a return type");
+				return no_value();
+			}
 			fn_type.return_type = returned;
 			return type_value(as_type(fn_type));
 		case .UNION_TYPE:
@@ -1394,6 +1397,10 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 					error_line(c, member_expr.token, "Union cannot contain void");
 					return no_value();
 				}
+				if is_closure_type(member_type) {
+					error_line(c, member_expr.token, "closure cannot be stored in a union");
+					return no_value();
+				}
 				_ = members.push(member_type);
 			}
 			if members.size < 2 {
@@ -1404,13 +1411,26 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 		case .SLICE_TYPE:
 			const st = cast(expr, SliceTypeExpression);
 			var slice_element = eval_referenced_type(c, unit, st.element_type, ctx, bindings, frame) else { return no_value(); };
+			if is_closure_type(slice_element) {
+				error_line(c, st.element_type.token, "closure cannot be used as a slice element type");
+				return no_value();
+			}
 			return type_value(get_slice_type(c, slice_element, st.is_const));
 		case .NULLABLE_TYPE:
-			var nullable_inner = eval_type_in(c, unit, cast(expr, NullableTypeExpression).inner, ctx, bindings, frame) else { return no_value(); };
+			const nt = cast(expr, NullableTypeExpression);
+			var nullable_inner = eval_type_in(c, unit, nt.inner, ctx, bindings, frame) else { return no_value(); };
+			if is_closure_type(nullable_inner) {
+				error_line(c, nt.inner.token, "closure cannot be nullable");
+				return no_value();
+			}
 			return type_value(get_nullable_type(c, nullable_inner));
 		case .POINTER_TYPE:
 			const pt = cast(expr, PointerTypeExpression);
 			var pointee = eval_referenced_type(c, unit, pt.inner, ctx, bindings, frame) else { return no_value(); };
+			if is_closure_type(pointee) {
+				error_line(c, pt.inner.token, "Cannot form a pointer to a closure");
+				return no_value();
+			}
 			return type_value(get_pointer_type(c, pointee, pt.is_const));
 		case .TUPLE_TYPE:
 			const tt = cast(expr, TupleTypeExpression);
@@ -1422,6 +1442,10 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 					continue;
 				}
 				var element = eval_type_in(c, unit, element_expr, ctx, bindings, frame) else { return no_value(); };
+				if is_closure_type(element) {
+					error_line(c, element_expr.token, "closure cannot be stored in a tuple");
+					return no_value();
+				}
 				_ = tuple_type.elements.push(element);
 			}
 			var size : u32 = 0;
@@ -1438,6 +1462,10 @@ fn eval_type_syntax(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Func
 		case .ARRAY_TYPE:
 			const at = cast(expr, ArrayTypeExpression);
 			var array_element = eval_type_in(c, unit, at.element_type, ctx, bindings, frame) else { return no_value(); };
+			if is_closure_type(array_element) {
+				error_line(c, at.element_type.token, "closure cannot be stored in an array");
+				return no_value();
+			}
 			var count : i64 = 0;
 			if not int_value_of(c, unit, at.size, &count, bindings, ctx) { return no_value(); }
 			if count <= 0 {
@@ -1453,7 +1481,7 @@ fn eval_identifier(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*Funct
 	const id = cast(expr, IdentifierExpression);
 	const token = expr.token;
 	if ctx != null {
-		if const local = find_local(ctx, id.base.token.value) {
+		if const local = find_local_or_outer(ctx, id.base.token.value) {
 			if id.slot == null or same_slot(local.slot, id.slot) {
 				if local.is_comptime { return local.comptime_value; }
 				error_name(c, token, "Symbol is not a compile-time value: ", id.base.token.value);

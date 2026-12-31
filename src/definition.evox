@@ -313,6 +313,11 @@ fn visit_expression(q : *DefinitionQuery, optional : ?*Expression) : void {
 			visit_attributes(q, x.attributes);
 			visit_function(q, x);
 		}
+		case .CLOSURE: {
+			const x = cast(e, ClosureExpression);
+			for i in 0..x.param_names.size { set_self(q, x.param_names.get(i)); }
+			visit_statement(q, cast(x.body, Statement));
+		}
 		case .TYPEOF: visit_expression(q, cast(e, TypeofExpression).operand);
 		case .SIZEOF: visit_expression(q, cast(e, SizeofExpression).type_expr);
 		case .ARRAY_TYPE: {

@@ -109,6 +109,7 @@ pub struct FunctionResolvedType {
 	decl : *FunctionExpression;
 	is_variadic : bool;
 	is_extern : bool;
+	is_closure : bool;
 }
 
 pub struct PointerResolvedType {
@@ -229,6 +230,7 @@ pub enum ExpressionKind : i32 {
 	ARRAY_LITERAL,
 	TUPLE_LITERAL,
 	FUNCTION,
+	CLOSURE,
 	ENUM,
 	STRUCT,
 	INTERFACE,
@@ -414,6 +416,28 @@ pub struct FunctionTypeExpression {
 	params : Vec(FunctionTypeParam);
 	return_type : *Expression;
 	is_extern : bool;
+	is_closure : bool;
+}
+
+pub struct ClosureCapture {
+	name : []const u8;
+	outer_slot : *StorageSlot;
+	value_type : *ResolvedType;
+	is_immutable : bool;
+	field_offset : u32;
+}
+
+pub struct ClosureExpression {
+	base : Expression;
+	param_names : Vec(Token);
+	body : *BlockStatement;
+	captures : Vec(ClosureCapture);
+	synth_fn : ?*FunctionExpression;
+}
+
+pub struct FnClosureCoercion {
+	expr : *Expression;
+	thunk_fn : *FunctionExpression;
 }
 
 pub struct UnionTypeExpression {
@@ -595,6 +619,8 @@ pub struct FunctionExpression {
 	coro_resume_fn : ?*FunctionExpression;
 	coro_cancel_fn : ?*FunctionExpression;
 	coro_is_done_fn : ?*FunctionExpression;
+	closure_origin : ?*ClosureExpression;
+	closure_thunk_fn_type : ?*FunctionResolvedType;
 }
 
 pub struct StructOperator {
@@ -881,6 +907,7 @@ pub struct Unit {
 	native_symbols : Vec(*Symbol);
 	anonymous_functions : Vec(*FunctionExpression);
 	interface_coercions : Vec(InterfaceCoercion);
+	fn_closure_coercions : Vec(FnClosureCoercion);
 	src_locs : Vec(SourceLocEntry);
 }
 
@@ -977,4 +1004,13 @@ pub fn init_for_types(fs : *ForStatement) : void {
 pub fn bytes_of(value : ComptimeValue) : *u8 {
 	const bytes = value.value else panic("compile-time value without bytes");
 	return bytes;
+}
+
+pub fn for_each_symbol(module : *Module, body : closure(unit : *Unit, sym : *Symbol) : void) : void {
+	for ui in 0..module.units.size {
+		const u = module.units.get(ui);
+		for i in 0..u.symbols.size {
+			body(u, u.symbols.at(i));
+		}
+	}
 }

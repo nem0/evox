@@ -245,6 +245,17 @@ pub fn lsp_tests() : void {
 	lsp_request(&server, "textDocument/formatting", main, "");
 	lsp_said(&server, "LspFormatting", "var a = 1;");
 
+	// closure: go-to-definition, completion inside closure body, and formatting
+	lsp_change(&server, main, "fn run(body : closure(val : i32) : void) : void { body(1); }\nfn main() : void {\n\tvar outer : i32 = 0;\n\trun()->val{\n\t\touter += val;\n\t}\n}\n");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":4,\"character\":3}");
+	lsp_said(&server, "LspDefinitionCapturedInClosure", "main.evox\",\"range\":{\"start\":{\"line\":2,\"character\":5},\"end\":{\"line\":2,\"character\":10}}}");
+	lsp_request(&server, "textDocument/definition", main, ",\"position\":{\"line\":4,\"character\":12}");
+	lsp_said(&server, "LspDefinitionClosureParam", "main.evox\",\"range\":{\"start\":{\"line\":3,\"character\":8},\"end\":{\"line\":3,\"character\":11}}}");
+	lsp_request(&server, "textDocument/completion", main, ",\"position\":{\"line\":4,\"character\":14}");
+	lsp_said(&server, "LspCompletionInClosure", "\"label\":\"val\",\"kind\":6,\"detail\":\"i32\"");
+	lsp_request(&server, "textDocument/formatting", main, "");
+	lsp_said(&server, "LspFormattingClosure", "run() -> val {");
+
 	lsp_request(&server, "textDocument/nothing", main, "");
 	lsp_said(&server, "LspUnknownRequest", "-32601");
 

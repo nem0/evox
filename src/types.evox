@@ -110,12 +110,18 @@ pub fn align_to(offset : u32, alignment : u32) : u32 {
 	return (offset + alignment - 1) & ~(alignment - 1);
 }
 
+pub fn is_closure_type(t : *ResolvedType) : bool {
+	return t.kind == .FUNCTION and cast(t, FunctionResolvedType).is_closure;
+}
+
 pub fn type_alignment(t : *ResolvedType) : u32 {
 	match t.kind {
 		case .VOID, .BOOL, .I8, .U8, .BYTE: return 1;
 		case .I16, .U16: return 2;
 		case .I32, .U32, .F32: return 4;
-		case .FUNCTION: return cast(t, FunctionResolvedType).is_extern ? 8 : 4;
+		case .FUNCTION:
+			const f = cast(t, FunctionResolvedType);
+			return (f.is_extern or f.is_closure) ? 8 : 4;
 		case .ENUM:
 			const backing = cast(t, EnumResolvedType).backing_type;
 			return is_resolved(backing) ? type_alignment(backing) : 4;
@@ -143,7 +149,10 @@ pub fn type_byte_size(t : *ResolvedType) : u32 {
 		case .ANY: return 16;
 		case .I16, .U16: return 2;
 		case .I32, .U32, .F32: return 4;
-		case .FUNCTION: return cast(t, FunctionResolvedType).is_extern ? 8 : 4;
+		case .FUNCTION:
+			const f = cast(t, FunctionResolvedType);
+			if f.is_closure { return 16; }
+			return f.is_extern ? 8 : 4;
 		case .ENUM:
 			const backing = cast(t, EnumResolvedType).backing_type;
 			return is_resolved(backing) ? type_byte_size(backing) : 4;
@@ -210,6 +219,7 @@ fn types_equal_compound(a : *ResolvedType, b : *ResolvedType) : bool {
 			const fa = cast(a, FunctionResolvedType);
 			const fb = cast(b, FunctionResolvedType);
 			if fa.is_extern != fb.is_extern { return false; }
+			if fa.is_closure != fb.is_closure { return false; }
 			if fa.params.size != fb.params.size { return false; }
 			if not types_equal(fa.return_type, fb.return_type) { return false; }
 			for i in 0..fa.params.size {
@@ -261,7 +271,7 @@ pub fn type_hash(t : *ResolvedType) : u64 {
 		case .META: return h;
 		case .FUNCTION:
 			const function = cast(t, FunctionResolvedType);
-			var result = hash_mix(h, function.is_extern ? 1 : 0);
+			var result = hash_mix(h, (function.is_extern ? 1 : 0) | (function.is_closure ? 2 : 0));
 			result = hash_mix(result, type_hash(function.return_type));
 			for i in 0..function.params.size {
 				const param = function.params.at(i);
@@ -306,6 +316,7 @@ pub fn is_zeroable(t : *ResolvedType) : bool {
 	if not is_resolved(t) { return true; }
 	match t.kind {
 		case .POINTER, .INTERFACE: return false;
+		case .FUNCTION: return not cast(t, FunctionResolvedType).is_closure;
 		case .STRUCT:
 			const st = cast(t, StructResolvedType);
 			for i in 0..st.fields.size {
@@ -517,7 +528,7 @@ fn append_type_name(out : *TextBuilder, t : *ResolvedType, qualified : bool, dep
 		case .FUNCTION:
 			const function = cast(t, FunctionResolvedType);
 			if qualified and function.is_extern { append_text(out, "extern "); }
-			append_text(out, "fn(");
+			append_text(out, function.is_closure ? "closure(" : "fn(");
 			for i in 0..function.params.size {
 				const param = function.params.at(i);
 				if i != 0 { append_text(out, ", "); }

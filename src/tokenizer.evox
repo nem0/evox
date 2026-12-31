@@ -283,6 +283,7 @@ fn keyword_or_ident(t : *Tokenizer) : TokenType {
 		case 'c':
 			match c1 {
 				case 'a': return check_kw(t, 2, "se", .CASE);
+				case 'l': return check_kw(t, 2, "osure", .CLOSURE);
 				case 'o':
 					if len == 4 { return check_kw(t, 2, "ro", .CORO); }
 					if len >= 5 {
@@ -485,6 +486,7 @@ pub fn next(t : *Tokenizer) : Token {
 			case '-':
 				if match_char(t, '=') { kind = .MINUS_EQUAL; }
 				else if match_char(t, '-') { kind = .MINUS_MINUS; }
+				else if match_char(t, '>') { kind = .ARROW; }
 				else { kind = .MINUS; }
 			case '*':
 				kind = match_char(t, '=') ? .STAR_EQUAL : .STAR;

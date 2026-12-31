@@ -36,7 +36,17 @@ pub fn build_function_type(c : *Checker, unit : *Unit, function : *FunctionExpre
 		if not param.is_comptime and param.resolved_type.kind == .META {
 			param.resolved_type = runtime_meta_type(c, unit, cast(param.resolved_type, MetaType).inner);
 		}
-		if not param.is_comptime and not is_runtime_materializable(c, param.resolved_type) {
+		if param.is_comptime and is_closure_type(param.resolved_type) {
+			error_line(c, param.type_expr.token, "closure parameter cannot be comptime");
+			return null;
+		}
+		if not param.is_comptime and is_closure_type(param.resolved_type) {
+			if i != function.params.size - 1 or function.is_extern or function.is_export or function.is_coro or function.is_variadic {
+				error_line(c, param.type_expr.token, "closure is only valid as the final parameter of a function");
+				return null;
+			}
+		}
+		else if not param.is_comptime and not is_runtime_materializable(c, param.resolved_type) {
 			error_format(c, param.type_expr.token, `Type {param.resolved_type} cannot be used as a runtime parameter type`);
 			return null;
 		}
@@ -158,7 +168,7 @@ pub fn check_call_candidate(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCon
 			arg.eval_stage = .COMPTIME_VALUE;
 			arg_type = arg.resolved_type;
 		}
-		if not runtime_type and not require_materializable(c, arg, "a runtime function argument") { return null; }
+		if not runtime_type and not is_closure_type(param_type) and not require_materializable(c, arg, "a runtime function argument") { return null; }
 
 		if arg_type.kind == .INVALID or not is_resolved(param_type) or param_type.kind == .INVALID {
 			error_format(c, arg.token, `Invalid type while checking argument {i + 1} of function call; expected {param_type}`);
@@ -331,6 +341,10 @@ pub fn resolve_struct_fields(c : *Checker, unit : *Unit, sym : ?*Symbol, st : *S
 		const field = st.fields.at(i);
 		var type_expr = field.type_expr else return false;
 		var field_type = eval_type(c, unit, type_expr, no_context(), no_bindings()) else { return false; };
+		if is_closure_type(field_type) {
+			error_line(c, type_expr.token, "closure cannot be stored in a struct");
+			return false;
+		}
 		if st.is_extern and not is_c_abi_compatible_field_type(field_type) {
 			error_format(c, type_expr.token, `Extern struct field {field.name.value} is not C ABI compatible`);
 			return false;
@@ -622,9 +636,7 @@ pub fn instantiate_and_check_template(c : *Checker, unit : *Unit, ctx : ?*Functi
 			is_type_param = cast(param.type_expr, TypeLiteralExpression).literal == .META;
 		}
 		if not is_type_param {
-			c.suppress_errors += 1;
-			expected = eval_type(c, template_unit, param.type_expr, no_context(), bindings);
-			c.suppress_errors -= 1;
+			expected = quietly_get(c, ?*ResolvedType) -> { return eval_type(c, template_unit, param.type_expr, no_context(), bindings); };
 		}
 
 		if not param.is_comptime {
@@ -957,45 +969,47 @@ pub fn find_interface_method(iface : *InterfaceResolvedType, name : []const u8) 
 }
 
 fn get_or_create_vtable(c : *Checker, iface : *InterfaceResolvedType, target : *ResolvedType, is_const : bool, fns : *Vec(*FunctionExpression)) : *InterfaceVTable {
-	lock_shared(c);
-	for i in 0..c.module.interface_vtables.size {
-		const existing = c.module.interface_vtables.get(i);
-		if existing.iface == iface and types_equal(existing.target, target) and existing.is_const == is_const {
-			var same = existing.functions.size == fns.size;
-			if same {
-				for k in 0..fns.size {
-					if existing.functions.get(k) != fns.get(k) { same = false; break; }
+	var result : ?*InterfaceVTable = null;
+	with_shared_lock(c) -> {
+		for i in 0..c.module.interface_vtables.size {
+			const existing = c.module.interface_vtables.get(i);
+			if existing.iface == iface and types_equal(existing.target, target) and existing.is_const == is_const {
+				var same = existing.functions.size == fns.size;
+				if same {
+					for k in 0..fns.size {
+						if existing.functions.get(k) != fns.get(k) { same = false; break; }
+					}
+				}
+				if same {
+					result = existing;
+					return;
 				}
 			}
-			if same {
-				unlock_shared(c);
-				return existing;
-			}
 		}
+		const vt = alloc_zeroed(c.module.arena, InterfaceVTable);
+		vt.iface = iface;
+		vt.target = target;
+		vt.is_const = is_const;
+		vt.functions.init(c.module.arena);
+		for i in 0..fns.size { _ = vt.functions.push(fns.get(i)); }
+		_ = c.module.interface_vtables.push(vt);
+		result = vt;
 	}
-	const vt = alloc_zeroed(c.module.arena, InterfaceVTable);
-	vt.iface = iface;
-	vt.target = target;
-	vt.is_const = is_const;
-	vt.functions.init(c.module.arena);
-	for i in 0..fns.size { _ = vt.functions.push(fns.get(i)); }
-	_ = c.module.interface_vtables.push(vt);
-	unlock_shared(c);
-	return vt;
+	const found = result else panic("vtable creation failed");
+	return found;
 }
 
 fn record_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, vtable : *InterfaceVTable) : void {
-	lock_shared(c);
-	for i in 0..unit.interface_coercions.size {
-		const entry = unit.interface_coercions.at(i);
-		if entry.expr == expr {
-			entry.vtable = vtable;
-			unlock_shared(c);
-			return;
+	with_shared_lock(c) -> {
+		for i in 0..unit.interface_coercions.size {
+			const entry = unit.interface_coercions.at(i);
+			if entry.expr == expr {
+				entry.vtable = vtable;
+				return;
+			}
 		}
+		_ = unit.interface_coercions.push(InterfaceCoercion { expr, vtable });
 	}
-	_ = unit.interface_coercions.push(InterfaceCoercion { expr, vtable });
-	unlock_shared(c);
 }
 
 pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
@@ -1043,9 +1057,7 @@ pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression
 				}
 			}
 			if ref.symbol == null {
-				c.suppress_errors += 1;
-				ref = resolve_symbol(c, unit, "", m.name, .CHECKED, no_type());
-				c.suppress_errors -= 1;
+				quietly(c) -> { ref = resolve_symbol(c, unit, "", m.name, .CHECKED, no_type()); }
 			}
 			if not symbol_found(ref) { return false; }
 			const found = as_function_expression(ref.symbol) else return false;
@@ -1069,8 +1081,44 @@ pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression
 	return true;
 }
 
+fn record_fn_closure_coercion(c : *Checker, unit : *Unit, expr : *Expression, closure_type : *FunctionResolvedType) : void {
+	with_shared_lock(c) -> {
+		for i in 0..unit.fn_closure_coercions.size {
+			if unit.fn_closure_coercions.at(i).expr == expr { return; }
+		}
+		const thunk = new_expr_in(unit.arena, FunctionExpression, .FUNCTION);
+		thunk.base.token = expr.token;
+		thunk.params.init(unit.arena);
+		thunk.bytecode_index = NO_INDEX;
+		thunk.body_checked = true;
+		thunk.closure_thunk_fn_type = closure_type;
+
+		const thunk_fn_type = new_function_resolved_type(unit.arena);
+		thunk_fn_type.decl = thunk;
+		thunk_fn_type.return_type = closure_type.return_type;
+
+		const env_type = primitive(c, .CPTR);
+		_ = thunk.params.push(FunctionParam { Token { "__env", .IDENTIFIER, expr.token.src_loc }, false, expr, env_type, StorageSlot { 0, env_type, .LOCAL } });
+		_ = thunk_fn_type.params.push(FunctionResolvedParam { "__env", env_type, false });
+		for i in 0..closure_type.params.size {
+			const p = closure_type.params.at(i);
+			_ = thunk.params.push(FunctionParam { Token { p.name, .IDENTIFIER, expr.token.src_loc }, false, expr, p.value_type, StorageSlot { 0, p.value_type, .LOCAL } });
+			_ = thunk_fn_type.params.push(FunctionResolvedParam { p.name, p.value_type, false });
+		}
+		thunk.base.resolved_type = as_type(thunk_fn_type);
+
+		_ = unit.anonymous_functions.push(thunk);
+		_ = unit.fn_closure_coercions.push(FnClosureCoercion { expr, thunk });
+	}
+}
+
 pub fn can_convert_expr(c : *Checker, unit : *Unit, expr : *Expression, src : *ResolvedType, dst : *ResolvedType) : bool {
-	if can_implicitly_convert(src, dst) { return true; }
+	if can_implicitly_convert(src, dst) {
+		if is_closure_type(dst) and src.kind == .FUNCTION and not is_closure_type(src) {
+			record_fn_closure_coercion(c, unit, expr, cast(dst, FunctionResolvedType));
+		}
+		return true;
+	}
 	return resolve_interface_coercion(c, unit, expr, src, dst);
 }
 
@@ -1085,12 +1133,12 @@ pub fn check_comptime_symbol(c : *Checker, unit : *Unit, sym : *Symbol) : bool {
 }
 
 fn fold_runtime_constant(c : *Checker, unit : *Unit, expr : *Expression, ctx : ?*FunctionCheckContext, hint : ?*ResolvedType) : ComptimeValue {
-	c.suppress_errors += 1;
-	const previous = c.allow_runtime_const;
-	c.allow_runtime_const = true;
-	var value = eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), hint);
-	c.allow_runtime_const = previous;
-	c.suppress_errors -= 1;
+	var value = quietly_get(c, ComptimeValue) -> {
+		const previous = c.allow_runtime_const;
+		c.allow_runtime_const = true;
+		defer c.allow_runtime_const = previous;
+		return eval_comptime(c, unit, expr, ctx, no_bindings(), no_frame(), hint);
+	};
 	// A function value is a bytecode index, only assigned during lowering.
 	if value.kind == .VALUE and value.value_type.kind == .FUNCTION { return no_value(); }
 	if value.kind == .VALUE {

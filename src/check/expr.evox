@@ -7,6 +7,7 @@ import "../base"
 import "../vec"
 import "../ast"
 import "../types"
+import "../output"
 import "core"
 import "interpret"
 import "clone"
@@ -43,9 +44,7 @@ fn not_found_error(c : *Checker, token : Token, name : []const u8, t : *Resolved
 pub fn check_type_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const member = cast(expr, TypeMemberExpression);
 	// Type-member access may follow any compile-time expression producing a type.
-	c.suppress_errors += 1;
-	var named = eval_type(c, unit, member.expression, ctx, no_bindings());
-	c.suppress_errors -= 1;
+	var named = quietly_get(c, ?*ResolvedType) -> { return eval_type(c, unit, member.expression, ctx, no_bindings()); };
 	if named == null {
 		var value_expr = check_expr(c, unit, ctx, member.expression, null) else { return null; };
 		named = resolved_or_null(value_expr.resolved_type);
@@ -257,14 +256,10 @@ fn is_sequence_type_member(member : TypeMemberKind) : bool {
 
 fn check_bracket_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const br = cast(expr, BracketExpression);
-	c.suppress_errors += 1;
 	var template_type = no_type();
-	if br.subject.kind == .TYPE_MEMBER {
-		if not is_sequence_type_member(cast(br.subject, TypeMemberExpression).member) {
-			template_type = eval_type(c, unit, expr, no_context(), no_bindings());
-		}
+	if br.subject.kind == .TYPE_MEMBER and not is_sequence_type_member(cast(br.subject, TypeMemberExpression).member) {
+		template_type = quietly_get(c, ?*ResolvedType) -> { return eval_type(c, unit, expr, no_context(), no_bindings()); };
 	}
-	c.suppress_errors -= 1;
 	if const substituted = template_type {
 		expr.resolved_type = substituted;
 		return expr;
@@ -326,9 +321,7 @@ fn check_bracket_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, 
 	if base_type.kind == .ARRAY {
 		const array = cast(base_type, ArrayResolvedType);
 		var index : i64 = 0;
-		c.suppress_errors += 1;
-		const known = eval_comptime_int_value(c, unit, ctx, argument, &index);
-		c.suppress_errors -= 1;
+		const known = quietly_get(c, bool) -> { return eval_comptime_int_value(c, unit, ctx, argument, &index); };
 		if known and (index < 0 or index >= array.size) {
 			error_format(c, expr.token, `Array index out of bounds: {index} (array size: {array.size})`);
 			return null;
@@ -380,9 +373,7 @@ fn check_slice_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 	if base_type.kind != .ARRAY and base_type.kind != .SLICE {
 		if sl.begin != null or sl.end != null { return error_expr(c, expr.token, "Scalar slice views require omitted bounds"); }
 		var writable = false;
-		c.suppress_errors += 1;
-		const source = check_assignable_expr(c, unit, ctx, sl.subject, &writable);
-		c.suppress_errors -= 1;
+		const source = quietly_get(c, ?*Expression) -> { return check_assignable_expr(c, unit, ctx, sl.subject, &writable); };
 		if source == null { return error_expr(c, expr.token, "Cannot create a slice from non-addressable storage"); }
 		return resolved(expr, get_slice_type(c, base_type, not writable), .RUNTIME);
 	}
@@ -390,9 +381,7 @@ fn check_slice_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 	var source_writable = true;
 	if base_type.kind == .ARRAY {
 		var writable = false;
-		c.suppress_errors += 1;
-		_ = check_assignable_expr(c, unit, ctx, sl.subject, &writable);
-		c.suppress_errors -= 1;
+		quietly(c) -> { _ = check_assignable_expr(c, unit, ctx, sl.subject, &writable); }
 		source_writable = writable;
 	}
 
@@ -406,12 +395,12 @@ fn check_slice_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 		const array = cast(base_type, ArrayResolvedType);
 		var begin : i64 = 0;
 		var end : i64 = array.size;
-		c.suppress_errors += 1;
 		var has_begin = false;
-		if const node = sl.begin { has_begin = eval_comptime_int_value(c, unit, ctx, node, &begin); }
 		var has_end = true;
-		if const node = sl.end { has_end = eval_comptime_int_value(c, unit, ctx, node, &end); }
-		c.suppress_errors -= 1;
+		quietly(c) -> {
+			if const node = sl.begin { has_begin = eval_comptime_int_value(c, unit, ctx, node, &begin); }
+			if const node = sl.end { has_end = eval_comptime_int_value(c, unit, ctx, node, &end); }
+		}
 		if has_begin and (begin < 0 or begin > array.size) { return slice_bounds_error(c, expr.token, "Array slice begin index out of bounds: ", begin, array.size); }
 		if has_end and (end < 0 or end > array.size) { return slice_bounds_error(c, expr.token, "Array slice end index out of bounds: ", end, array.size); }
 		if has_begin and has_end and begin > end { return error_expr(c, expr.token, "Array slice begin index is greater than end index"); }
@@ -435,7 +424,7 @@ fn check_struct_literal_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCo
 	if const type_expr = lit.type_expr {
 		var is_local_type = false;
 		if ctx != null and type_expr.kind == .IDENTIFIER {
-			if const local = find_local(ctx, cast(type_expr, IdentifierExpression).base.token.value) {
+			if const local = find_local_or_outer(ctx, cast(type_expr, IdentifierExpression).base.token.value) {
 				if local.is_comptime and local.comptime_value.kind == .TYPE {
 					t = local.comptime_value.value_type;
 					is_local_type = true;
@@ -603,7 +592,7 @@ pub fn check_identifier_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckCo
 	}
 
 	if ctx != null {
-		if const local = find_local(ctx, id.base.token.value) {
+		if const local = resolve_local_or_capture(ctx, id.base.token.value) {
 			if id.slot == null or same_slot(local.slot, id.slot) {
 				id.symbol = null;
 				id.declaration_token = local.declaration_token;
@@ -683,7 +672,7 @@ fn check_template_value(c : *Checker, expr : *Expression, id : *IdentifierExpres
 	var instance = instantiate_function_template(c, owner, function, bindings) else { return null; };
 
 	const instance_type = as_function_type(instance.base.resolved_type) else return error_expr(c, expr.token, "Function template instantiation does not match the expected function type");
-	if not types_equal(as_type(instance_type), as_type(target)) {
+	if not can_implicitly_convert(as_type(instance_type), as_type(target)) {
 		return error_expr(c, expr.token, "Function template instantiation does not match the expected function type");
 	}
 	id.resolved_fn = instance;
@@ -723,6 +712,78 @@ pub fn check_typeof_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 	return resolved(expr, operand.resolved_type, .COMPTIME_ONLY);
 }
 
+fn check_closure_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, hint : ?*ResolvedType) : ?*Expression {
+	const cl = cast(expr, ClosureExpression);
+	if is_resolved(expr.resolved_type) { return expr; }
+	const wanted = hint else return error_expr(c, expr.token, "Closure can only be passed to a closure parameter");
+	if not is_closure_type(wanted) {
+		return error_expr(c, expr.token, "Closure can only be passed to a closure parameter");
+	}
+	const target = cast(wanted, FunctionResolvedType);
+	if cl.param_names.size != target.params.size {
+		error_format(c, expr.token, `Closure parameter count mismatch: expected {target.params.size}, got {cl.param_names.size}`);
+		return null;
+	}
+	for i in 0..cl.param_names.size {
+		const name = cl.param_names.get(i).value;
+		for k in 0..i {
+			if cl.param_names.get(k).value == name {
+				return error_expr_name(c, cl.param_names.get(i), "Duplicate closure parameter name: ", name);
+			}
+		}
+	}
+
+	const synth = new_expr_in(unit.arena, FunctionExpression, .FUNCTION);
+	synth.base.token = expr.token;
+	synth.params.init(unit.arena);
+	synth.bytecode_index = NO_INDEX;
+	synth.body = cast(cl.body, Statement);
+	synth.closure_origin = cl;
+	synth.body_checked = true;
+
+	const synth_fn_type = new_function_resolved_type(unit.arena);
+	synth_fn_type.decl = synth;
+	synth_fn_type.return_type = target.return_type;
+
+	const env_type = primitive(c, .CPTR);
+	_ = synth.params.push(FunctionParam { Token { "__env", .IDENTIFIER, expr.token.src_loc }, false, expr, env_type, StorageSlot { 0, env_type, .LOCAL } });
+	_ = synth_fn_type.params.push(FunctionResolvedParam { "__env", env_type, false });
+	for i in 0..cl.param_names.size {
+		const name_tok = cl.param_names.get(i);
+		const ptype = target.params.at(i).value_type;
+		_ = synth.params.push(FunctionParam { name_tok, false, expr, ptype, StorageSlot { 0, ptype, .LOCAL } });
+		_ = synth_fn_type.params.push(FunctionResolvedParam { name_tok.value, ptype, false });
+	}
+	synth.base.resolved_type = as_type(synth_fn_type);
+	cl.synth_fn = synth;
+
+	const closure_ctx = new_context(unit.arena);
+	closure_ctx.parent_ctx = ctx;
+	closure_ctx.active_closure = cl;
+	push_scope(closure_ctx);
+	for i in 1..synth.params.size {
+		const param = synth.params.at(i);
+		_ = add_local(closure_ctx, param.name.value, param.resolved_type, true, &param.slot, &param.name);
+	}
+
+	var ok = true;
+	for i in 0..cl.body.statements.size {
+		if not check_statement(c, unit, closure_ctx, cl.body.statements.get(i), target.return_type, "") {
+			ok = false;
+			if c.out.error_count >= MAX_ERRORS { break; }
+		}
+	}
+	if not ok { return null; }
+	if target.return_type.kind != .VOID and not block_always_returns(cl.body) {
+		error_line(c, expr.token, "Closure must return a value on all code paths");
+		return null;
+	}
+
+	cl.synth_fn = synth;
+	with_shared_lock(c) -> { _ = unit.anonymous_functions.push(synth); }
+	return resolved(expr, wanted, .RUNTIME);
+}
+
 fn check_function_literal(c : *Checker, unit : *Unit, expr : *Expression) : ?*Expression {
 	// stuff like const foo = fn() : i32 { return 1; };
 	const function = cast(expr, FunctionExpression);
@@ -744,9 +805,7 @@ fn check_function_literal(c : *Checker, unit : *Unit, expr : *Expression) : ?*Ex
 		}
 	}
 	if not has_symbol {
-		lock_shared(c);
-		_ = unit.anonymous_functions.push(function);
-		unlock_shared(c);
+		with_shared_lock(c) -> { _ = unit.anonymous_functions.push(function); }
 	}
 	return expr;
 }
@@ -854,6 +913,7 @@ fn check_expr_first(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 			var t = eval_type(c, unit, expr, ctx, no_bindings()) else { return null; };
 			return resolved(expr, make_meta(unit.arena, t), .COMPTIME_ONLY);
 		case .FUNCTION: return check_function_literal(c, unit, expr);
+		case .CLOSURE: return check_closure_expr(c, unit, ctx, expr, hint);
 		case .STRUCT:
 			const st = cast(expr, StructExpression);
 			if is_resolved(expr.resolved_type) { return expr; }
@@ -958,7 +1018,7 @@ fn check_expr_first(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ex
 fn check_assignable_identifier(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression, is_writable : *bool) : ?*Expression {
 	const id = cast(expr, IdentifierExpression);
 	if ctx != null {
-		if const local = find_local(ctx, id.base.token.value) {
+		if const local = resolve_local_or_capture(ctx, id.base.token.value) {
 			if id.slot == null or same_slot(local.slot, id.slot) {
 				id.declaration_token = local.declaration_token;
 				if local.is_comptime {

@@ -298,6 +298,32 @@ fn declare(scope : *Scope, v : *VarDeclStatement) : void {
 	add_local_name(scope, v.name, known_type(v.resolved_type, v.slot.value_type));
 }
 
+fn find_probe_expr(scope : *Scope, e : *Expression) : bool {
+	if is_probe(scope, e) { return true; }
+	match e.kind {
+		case .CALL:
+			const call = cast(e, CallExpression);
+			if find_probe_expr(scope, call.callee) { return true; }
+			for i in 0..call.args.size {
+				if find_probe_expr(scope, call.args.get(i)) { return true; }
+			}
+		case .CLOSURE:
+			const cl = cast(e, ClosureExpression);
+			const mark = scope.locals.size;
+			for i in 0..cl.param_names.size {
+				var ptype = unresolved_type();
+				if const synth = cl.synth_fn {
+					if i + 1 < synth.params.size { ptype = synth.params.at(i + 1).resolved_type; }
+				}
+				add_local_name(scope, cl.param_names.get(i).value, ptype);
+			}
+			if find_probe(scope, cast(cl.body, Statement)) { return true; }
+			scope.locals.size = mark;
+		case: {}
+	}
+	return false;
+}
+
 // True when the probe is in `s`, the locals in scope there are then left in `scope`.
 fn find_probe(scope : *Scope, s : *Statement) : bool {
 	const mark = scope.locals.size;
@@ -307,14 +333,22 @@ fn find_probe(scope : *Scope, s : *Statement) : bool {
 			for i in 0..x.statements.size {
 				if find_probe(scope, x.statements.get(i)) { return true; }
 			}
+		case .EXPRESSION:
+			if find_probe_expr(scope, cast(s, ExpressionStatement).expression) { return true; }
+		case .RETURN:
+			if const e = cast(s, ReturnStatement).expression {
+				if find_probe_expr(scope, e) { return true; }
+			}
 		case .VAR_DECL:
 			const v = cast(s, VarDeclStatement);
+			if find_probe_expr(scope, v.expression) { return true; }
 			if const guard = v.else_guard {
 				if find_probe(scope, guard) { return true; }
 			}
 			declare(scope, v);
 			return false;
-		case .ASSIGN: return is_probe(scope, cast(s, AssignStatement).rhs);
+		case .ASSIGN:
+			if find_probe_expr(scope, cast(s, AssignStatement).rhs) { return true; }
 		case .IF:
 			const x = cast(s, IfStatement);
 			if const binding = x.nullable_binding { declare(scope, binding); }
@@ -602,7 +636,7 @@ fn add_name_items(items : *Items, root : *Unit, scope : *Scope) : void {
 		const unit = entry.unit else continue;
 		add_unit_items(items, unit, false);
 	}
-	for word in ["fn", "var", "const", "def", "comptime", "struct", "enum", "import", "extern", "export", "pub", "operator",
+	for word in ["fn", "closure", "var", "const", "def", "comptime", "struct", "enum", "import", "extern", "export", "pub", "operator",
 		"if", "else", "match", "case", "for", "in", "while", "unroll", "break", "continue", "return", "defer", "yield",
 		"and", "or", "not", "as", "is", "true", "false", "null", "undefined", "zero", "sizeof", "alignof", "typeof",
 		"void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "f32", "f64", "byte", "cptr", "cstr", "any", "type", "union", "tuple"] {

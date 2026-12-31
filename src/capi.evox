@@ -182,12 +182,8 @@ pub export fn ex_module_compile(m : ?*CModule, source : ex_string_view, source_n
 export fn ex_module_get_function_count(optional : ?*CModule) : i32 {
 	const m = optional else return 0;
 	var count : i32 = 0;
-	for u in 0..m.ast.units.size {
-		const unit = m.ast.units.get(u);
-		for i in 0..unit.symbols.size {
-			const sym = unit.symbols.at(i);
-			if expression_of_kind(sym, .FUNCTION) != null { count += 1; }
-		}
+	for_each_symbol(&m.ast) -> unit, sym {
+		if expression_of_kind(sym, .FUNCTION) != null { count += 1; }
 	}
 	return count;
 }

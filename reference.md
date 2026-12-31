@@ -22,6 +22,7 @@ See the [benchmark results](benchmarks/results.md) for current performance compa
 	- [Interfaces](#interfaces)
 	- [Enums](#enums)
 	- [Functions](#functions)
+		- [Non-escaping closures](#non-escaping-closures)
 	- [Coroutines](#coroutines)
 	- [Comptime](#comptime)
 	- [Templates](#templates)
@@ -668,6 +669,69 @@ fn main() : void {
 	bump(&p.stats.hp);
 }
 ```
+
+#### Non-escaping closures
+
+A parameter of type `closure(parameters) : return_type` accepts a non-escaping
+closure that may capture locals from its enclosing function by reference without
+heap allocation. The closure's environment lives on the caller's stack and is
+valid only for the duration of the call.
+
+A non-escaping closure is passed as the final argument of a call using trailing
+`->` syntax, followed by zero or more comma-separated parameter names and a
+block `{ ... }`. Parameter and return types are inferred from the callee's
+`closure` parameter:
+
+```cpp
+pub fn executable_path(body : closure(path : []const u8) : void) : bool {
+	var buf : [512]u8 = zero;
+	// ...
+	body(buf[0:len]);
+	return true;
+}
+
+fn load() : bool {
+	const suffix = "git2.dll";
+	var library : ?os.Library = null;
+	os.executable_path() -> path {
+		library = load_adjacent(path, suffix);
+	};
+	const lib = library else return false;
+	return true;
+}
+```
+
+Multiple parameters are separated by commas, and zero-parameter blocks omit the
+parameter list:
+
+```cpp
+array.sort(items) -> a, b {
+	return a < b;
+}
+
+os.with_lock(&mutex) -> {
+	shared_count += 1;
+}
+```
+
+Rules:
+
+- `closure` is only valid as the final parameter of a function; it cannot be
+  stored in a `var`, `const`, `struct`, `union`, array, or global, cannot be
+  returned, and cannot be cast to `cptr` or `any`
+- trailing `-> params { ... }` after a call expression is the only way to
+  write a closure and supplies the call's final argument; `fn(...)` literals
+  cannot capture outer locals
+- `-> params { ... }` takes bare parameter names only; parameter types and the
+  return type are always inferred from the callee's `closure` parameter
+- a `closure` parameter may be called or forwarded to another function's
+  `closure` parameter
+- a plain non-capturing `fn(...)` value implicitly converts to a compatible
+  `closure(...)` parameter
+- captured outer locals are accessed by reference (writable locals can be
+  mutated from inside the closure) and live on the caller's stack
+- `return` inside a closure returns from the closure, not from the enclosing
+  function; `break` and `continue` do not target loops outside the closure
 
 ### Coroutines
 
@@ -1596,7 +1660,9 @@ fn choose(use_add : bool) : fn(i32, i32) : i32 {
 }
 ```
 
-Function values can be stored, passed, returned, and called.
+Function values can be stored, passed, returned, and called. For non-escaping
+capturing closures passed as parameters (`closure(...) : R`), see
+[Non-escaping closures](#non-escaping-closures).
 
 ### Static-sized arrays
 
