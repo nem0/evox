@@ -43,7 +43,7 @@ fn lex(p : *Parser) : Token {
 	var token = next(&p.tokenizer);
 	if token.src_loc != EX_INVALID_SOURCE_LOC {
 		const index = p.src_locs.size as u32;
-		_ = p.src_locs.push(SourceLocEntry { p.tokenizer.unit_index, token.src_loc >> 12, token.src_loc & 0xfff });
+		_ = p.src_locs.push({ p.tokenizer.unit_index, token.src_loc >> 12, token.src_loc & 0xfff });
 		token.src_loc = p.src_loc_tag | index;
 	}
 	return token;
@@ -106,7 +106,6 @@ fn new_stmt(p : *Parser, T : comptime type, kind : StatementKind, token : Token)
 
 fn upcast(node : *$T) : *Expression { return cast(node, Expression); }
 fn upcast_stmt(node : *$T) : *Statement { return cast(node, Statement); }
-fn no_token() : Token { return {}; }
 
 fn new_call(p : *Parser, paren : Token, callee : *Expression) : *CallExpression {
 	const call = new_node(p, CallExpression, .Call, paren);
@@ -158,7 +157,7 @@ fn new_function_type(p : *Parser, token : Token) : *FunctionTypeExpression {
 }
 
 fn new_function(p : *Parser) : *FunctionExpression {
-	const function = new_node(p, FunctionExpression, .Function, no_token());
+	const function = new_node(p, FunctionExpression, .Function, {});
 	function.params.init(p.unit.arena);
 	function.template_function_instances.init(p.unit.arena);
 	function.bytecode_index = NO_INDEX;
@@ -1086,7 +1085,7 @@ fn function_type_signature(p : *Parser, fn_type : *FunctionTypeExpression) : boo
 
 	while peek_type(p) != .RightParen {
 		var parsed : FunctionTypeParam = undefined;
-		parsed.name = no_token();
+		parsed.name = {};
 		parsed.is_comptime = false;
 		parsed.is_variadic = false;
 		if not function_type_param(p, &parsed) { return false; }
@@ -1374,7 +1373,7 @@ fn for_statement(p : *Parser) : ?*ForStatement {
 		result.value_by_reference = first_by_reference;
 		result.value_var = result.key_var;
 		result.value_token = result.key_token;
-		result.key_token = no_token();
+		result.key_token = {};
 		result.key_var = make_for_index_name(p);
 	}
 
@@ -1592,7 +1591,7 @@ fn identifier_statement(p : *Parser) : ?*Statement {
 			_ = consume_token(p);
 			const step = assign_statement(p, op, lhs);
 			step.op = op.type == .PlusPlus ? .PlusEqual : .MinusEqual;
-			step.rhs = new_int(p, no_token(), 1);
+			step.rhs = new_int(p, {}, 1);
 			if not expect(p, .Semicolon) { return null; }
 			return upcast_stmt(step);
 		case .Semicolon: return expression_statement(p, consume_token(p), lhs);
@@ -1707,7 +1706,7 @@ fn block_statement(p : *Parser) : ?*BlockStatement {
 
 // Parse a runtime parameter list and return type, e.g. `(a : i32) : i32`.
 fn function_signature(p : *Parser, function : *FunctionExpression) : bool {
-	const signature = new_function_type(p, no_token());
+	const signature = new_function_type(p, {});
 	if not function_type_signature(p, signature) { return false; }
 	if not function_params(p, function, signature) { return false; }
 	function.return_type = signature.return_type;
@@ -1869,7 +1868,7 @@ fn parse_attribute_list(p : *Parser) : ?*List(Attribute) {
 }
 
 fn struct_expression(p : *Parser) : ?*StructExpression {
-	const st = new_node(p, StructExpression, .Struct, no_token());
+	const st = new_node(p, StructExpression, .Struct, {});
 	st.fields.init(p.unit.arena);
 	st.operators.init(p.unit.arena);
 	st.cached_name = "";
@@ -1912,7 +1911,7 @@ fn struct_expression(p : *Parser) : ?*StructExpression {
 }
 
 fn enum_expression(p : *Parser) : ?*EnumExpression {
-	const en = new_node(p, EnumExpression, .Enum, no_token());
+	const en = new_node(p, EnumExpression, .Enum, {});
 	en.members.init(p.unit.arena);
 	en.cached_values.init(p.unit.arena);
 	en.cached_name = "";
@@ -1994,7 +1993,7 @@ fn struct_decl(p : *Parser, attributes : ?*List(Attribute), is_extern : bool) : 
 }
 
 fn interface_expression(p : *Parser) : ?*InterfaceExpression {
-	const iface = new_node(p, InterfaceExpression, .Interface, no_token());
+	const iface = new_node(p, InterfaceExpression, .Interface, {});
 	iface.methods.init(p.unit.arena);
 	iface.cached_name = "";
 	if not expect(p, .LeftBrace) { return null; }
@@ -2043,7 +2042,7 @@ fn import_decl(p : *Parser) : bool {
 	}
 	const import_path = decode_string(p, path, false) else return false;
 	var imported = Import { import_path, "", null, path.src_loc, false };
-	var alias_token = no_token();
+	var alias_token : Token = {};
 	if peek_type(p) == .As {
 		_ = consume_token(p);
 		alias_token = consume_token(p);
@@ -2179,7 +2178,7 @@ fn coro_decl(p : *Parser) : bool {
 	if not expect(p, .LeftParen) { return false; }
 	while peek_type(p) != .RightParen {
 		var parsed : FunctionTypeParam = undefined;
-		parsed.name = no_token();
+		parsed.name = {};
 		parsed.is_comptime = false;
 		parsed.is_variadic = false;
 		if not function_type_param(p, &parsed) { return false; }

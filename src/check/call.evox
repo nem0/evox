@@ -29,12 +29,6 @@ struct CallTarget {
 	receiver_offset : i32;
 }
 
-fn target_found(target : CallTarget) : bool {
-	if target.function_type != null { return true; }
-	if const function = target.function { return function.is_template; }
-	return false;
-}
-
 fn symbol_kind_name(symbol : *Symbol) : []const u8 {
 	match symbol.kind {
 		case .Variable: return "variable";
@@ -51,6 +45,7 @@ fn function_behind_alias(optional : ?*Symbol) : ?*FunctionExpression {
 	const symbol = optional else return null;
 	if const function = as_function_expression(symbol) { return function; }
 	if symbol.kind != .Comptime { return null; }
+
 	if const member_expr = expression_of_kind(symbol, .Member) {
 		const member = cast(member_expr, MemberExpression);
 		if const function = member.resolved_fn { return function; }
@@ -75,9 +70,11 @@ fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) 
 		const st_decl = cast(receiver_type, StructResolvedType).decl;
 		if st_decl.is_coro_frame {
 			var coro_fn : ?*FunctionExpression = null;
-			if member.name.value == "resume" { coro_fn = st_decl.coro_resume_fn; }
-			else if member.name.value == "cancel" { coro_fn = st_decl.coro_cancel_fn; }
-			else if member.name.value == "is_done" { coro_fn = st_decl.coro_is_done_fn; }
+			match member.name.value {
+				case "resume": coro_fn = st_decl.coro_resume_fn;
+				case "cancel": coro_fn = st_decl.coro_cancel_fn;
+				case "is_done": coro_fn = st_decl.coro_is_done_fn;
+			}
 			if const cf = coro_fn {
 				const cf_type = as_function_type(cf.base.resolved_type) else return zero;
 				return CallTarget { cf_type, cf, st_decl.cached_owner, 1 };
@@ -93,8 +90,10 @@ fn resolve_ufcs_call_target(c : *Checker, unit : *Unit, call : *CallExpression) 
 			if not check_symbol(c, namespace_unit, candidate) { return zero; }
 		}
 	}
+
 	if ref.symbol == null { ref = resolve_symbol(c, unit, "", member.name.value, .Checked, no_type()); }
 	if ref.check_failed { return zero; }
+
 	if not symbol_found(ref) {
 		if not report_private(c, unit, call.base.token, "", member.name.value, receiver_type) {
 			error_name(c, call.base.token, "Could not resolve member function: ", member.name.value);
@@ -128,6 +127,7 @@ fn needs_type_hint(expr : *Expression) : bool {
 
 fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression) : CallTarget {
 	var callee : ?*Expression = null;
+	var ref : SymbolRef = zero;
 	if call.callee.kind == .Identifier {
 		const id = cast(call.callee, IdentifierExpression);
 		var is_value = false;
@@ -137,16 +137,16 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 			callee = check_identifier_expr(c, unit, ctx, call.callee, no_type(), no_type(), null);
 		}
 		else {
-			var ref = resolve_symbol(c, unit, "", id.base.token.value, .Checked, no_type());
+			ref = resolve_symbol(c, unit, "", id.base.token.value, .Checked, no_type());
 			if not symbol_found(ref) and not ref.ambiguous and not ref.check_failed and call.args.size > 0 {
 				// ADL applies only when no local or unaliased-import match exists.
 				// An argument which is wrong by itself is the error to report, not the unknown name.
 				const argument = call.args.get(0);
 				const quiet = needs_type_hint(argument);
-				if quiet { c.suppress_errors += 1; }
-				const first_arg = check_expr(c, unit, ctx, argument, no_type());
-				if quiet { c.suppress_errors -= 1; }
-				else if first_arg == null { return zero; }
+				var first_arg : ?*Expression = null;
+				if quiet { first_arg = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, argument, no_type()); }; }
+				else { first_arg = check_expr(c, unit, ctx, argument, no_type()); }
+				if not quiet and first_arg == null { return zero; }
 				if const first_arg_value = first_arg {
 					const first_arg_type = resolved_or_null(first_arg_value.resolved_type);
 					if first_arg_type != null {
@@ -155,53 +155,32 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 				}
 			}
 			callee = check_identifier_expr(c, unit, ctx, call.callee, no_type(), no_type(), &ref);
-			if callee == null { return zero; }
-			const function = as_function_expression(ref.symbol);
-			if const callee_function = function {
-				if callee_function.is_template { return CallTarget { null, callee_function, owner_of(ref), 0 }; }
-			}
 		}
 	}
 	else if call.callee.kind == .Member {
-		const member = cast(call.callee, MemberExpression);
-		if const obj = member.expression {
-			// Check for interface method call on `*Interface` / `*const Interface` before member lookup.
-			const probed = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, obj, no_type()); };
-			if const recv = probed {
-				if recv.resolved_type.kind == .Interface {
-					const iface = cast(recv.resolved_type, InterfaceResolvedType);
-					const m_idx = find_interface_method(iface, member.name.value);
-					// not a function of the interface, `recv.foo()` can still be `foo(recv)`
-					if m_idx < 0 { return resolve_ufcs_call_target(c, unit, call); }
-					const method = iface.methods.at(m_idx);
-					member.interface_method_index = m_idx;
-					member.base.resolved_type = as_type(method.fn_type);
-					return CallTarget { method.fn_type, null, null, 0 };
-				}
-			}
-		}
-		var lookup : MemberLookupResult = undefined;
-		lookup.missing = false;
-		lookup.symbol = zero;
+		var lookup : MemberLookupResult = zero;
 		callee = check_member_expr(c, unit, ctx, call.callee, no_type(), &lookup);
 		if lookup.missing { return resolve_ufcs_call_target(c, unit, call); }
-		if callee == null { return zero; }
-		if symbol_found(lookup.symbol) {
-			const function = as_function_expression(lookup.symbol.symbol);
-			if const callee_function = function {
-				if callee_function.is_template { return CallTarget { null, callee_function, owner_of(lookup.symbol), 0 }; }
-			}
-		}
+		ref = lookup.symbol;
 	}
 	else { callee = check_expr(c, unit, ctx, call.callee, no_type()); }
+
 	var called = callee else return zero;
+	if symbol_found(ref) {
+		if const callee_function = as_function_expression(ref.symbol) {
+			if callee_function.is_template { return CallTarget { null, callee_function, owner_of(ref), 0 }; }
+		}
+	}
+
 	const t = called.resolved_type;
 	if not is_resolved(t) { return zero; }
+
 	if t.kind == .Function {
 		var target : CallTarget = zero;
 		target.function_type = cast(t, FunctionResolvedType);
 		return target;
 	}
+
 	if t.kind == .Nullable { _ = error_type(c, call.base.token, "Cannot call nullable function type without a null check: ", t); }
 	else { _ = error_type(c, call.base.token, "Cannot call non-function type ", t); }
 	return zero;
@@ -211,40 +190,36 @@ fn resolve_call_target(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 fn address_ufcs_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression, target : CallTarget) : bool {
 	const member = cast(call.callee, MemberExpression);
 	var object = member.expression else return true;
+
 	const receiver_type = object.resolved_type;
 	if receiver_type.kind != .Struct and receiver_type.kind != .Enum { return true; }
 
 	var expects_pointer = false;
-	var template_fn : ?*FunctionExpression = null;
-	if const function = target.function { if function.is_template { template_fn = function; } }
-	if const generic = template_fn {
-		// The parameter type is not resolved yet, so go by how it is spelled.
-		if generic.params.size > 0 { expects_pointer = generic.params.at(0).type_expr.kind == .PointerType; }
-	}
-	else {
-		const signature = target.function_type else return true;
+	if const signature = target.function_type {
 		if signature.params.size > 0 {
 			const first = signature.params.at(0).value_type;
 			expects_pointer = first.kind == .Pointer and types_equal(cast(first, PointerResolvedType).inner, receiver_type);
 		}
 	}
+	else if const generic = target.function {
+		// The parameter type is not resolved yet, so go by how it is spelled.
+		if generic.params.size > 0 { expects_pointer = generic.params.at(0).type_expr.kind == .PointerType; }
+	}
 	if not expects_pointer { return true; }
 
-	var addressable = false;
 	match object.kind {
 		case .Identifier, .Member, .Dereference, .Bracket:
 			const address = new_expr_in(unit.arena, AddressOfExpression, .Addressof);
 			address.base.token = object.token;
 			address.subject = object;
-			const checked = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, cast(address, Expression), no_type()); };
-			if const pointer = checked {
+			if const pointer = quietly_get(c, ?*Expression) -> { return check_expr(c, unit, ctx, cast(address, Expression), no_type()); } {
 				member.expression = pointer;
-				addressable = true;
+				return true;
 			}
 		case:
 	}
-	if not addressable { error_name(c, call.base.token, "Cannot take the address of the receiver of ", member.name.value); }
-	return addressable;
+	error_name(c, call.base.token, "Cannot take the address of the receiver of ", member.name.value);
+	return false;
 }
 
 fn reflect_attributes(member : *TypeMemberExpression, attributes : ?*List(Attribute)) : void {
@@ -264,6 +239,7 @@ fn reflect_symbol(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, ref 
 		reflect_attributes(member, sym.attributes);
 		return true;
 	}
+
 	const expression = sym.expression else return true;
 	match expression.kind {
 		case .Function: reflect_attributes(member, null);
@@ -296,15 +272,20 @@ fn reflect_receiver(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, me
 
 fn check_attribute_call(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, call : *CallExpression) : ?*Expression {
 	if check_type_member_expr(c, unit, ctx, call.callee) == null { return null; }
+
 	if call.args.size != 1 { return error_expr(c, call.base.token, "::attribute expects exactly one type argument"); }
+
 	const argument = call.args.get(0);
 	if check_expr(c, unit, ctx, argument, no_type()) == null { return null; }
+
 	const value = eval_comptime(c, unit, argument, ctx, no_bindings(), no_frame(), no_type());
 	var attribute_type = no_type();
 	if value.kind == .Type { attribute_type = value.value_type; }
 	const reflected = attribute_type else return error_expr(c, argument.token, "::attribute argument must be a compile-time type");
+
 	const member = cast(call.callee, TypeMemberExpression);
 	if not reflect_receiver(c, unit, ctx, member) { return null; }
+
 	call.base.resolved_type = get_nullable_type(c, reflected);
 	call.base.eval_stage = .ComptimeOnly;
 	return cast(call, Expression);
@@ -388,21 +369,22 @@ pub fn check_call_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext,
 fn check_call_once(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContext, expr : *Expression) : ?*Expression {
 	const call = cast(expr, CallExpression);
 	if not expand_unpacked_arguments(c, unit, ctx, call) { return null; }
+
 	// `t::attribute(T)` is a compiler intrinsic rather than a function call.
 	if call.callee.kind == .TypeMember and cast(call.callee, TypeMemberExpression).member == .Attribute {
 		return check_attribute_call(c, unit, ctx, call);
 	}
 
 	var target = resolve_call_target(c, unit, ctx, call);
-	if not target_found(target) { return null; }
+	if target.function_type == null and target.function == null { return null; }
+
 	if target.receiver_offset != 0 and not address_ufcs_receiver(c, unit, ctx, call, target) { return null; }
-	if const generic = target.function {
-		if generic.is_template {
-			const owner = target.owner else return null;
-			var instantiated = instantiate_and_check_template(c, unit, ctx, call, owner, generic, target.receiver_offset) else return null;
-			target.function = instantiated;
-			target.function_type = as_function_type(instantiated.base.resolved_type);
-		}
+	if target.function_type == null {
+		const generic = target.function else return null;
+		const owner = target.owner else return null;
+		var instantiated = instantiate_and_check_template(c, unit, ctx, call, owner, generic, target.receiver_offset) else return null;
+		target.function = instantiated;
+		target.function_type = as_function_type(instantiated.base.resolved_type);
 	}
 	const signature = target.function_type else return null;
 	return check_call_candidate(c, unit, ctx, call, signature, target.function, target.receiver_offset);

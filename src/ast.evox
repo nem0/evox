@@ -52,12 +52,16 @@ pub struct ResolvedType {
 // The type of a node or symbol before it is checked. Fields of type *ResolvedType start as this
 // object, so they are never null; `?*ResolvedType` expresses a type that may be missing.
 var g_unresolved_type = ResolvedType { .Invalid };
+
 pub fn unresolved_type() : *ResolvedType { return &g_unresolved_type; }
+
 pub fn is_resolved(t : *ResolvedType) : bool { return t.kind != .Invalid; }
+
 pub fn or_unresolved(t : ?*ResolvedType) : *ResolvedType {
 	if const found = t { return found; }
 	return unresolved_type();
 }
+
 pub fn resolved_or_null(t : *ResolvedType) : ?*ResolvedType {
 	if t.kind == .Invalid { return null; }
 	return t;
@@ -353,52 +357,64 @@ pub struct BoolLiteralExpression {
 	base : Expression;
 	value : bool;
 }
+
 pub struct StringLiteralExpression {
 	base : Expression;
 	value : []const u8;
 }
+
 pub struct NullLiteralExpression {
 	base : Expression;
 }
+
 pub struct UndefinedExpression {
 	base : Expression;
 }
+
 pub struct ZeroExpression {
 	base : Expression;
 }
+
 pub struct TypeLiteralExpression {
 	base : Expression;
 	literal : TypeKind;
 }
+
 pub struct ArrayTypeExpression {
 	base : Expression;
 	size : *Expression;
 	element_type : *Expression;
 }
+
 pub struct TupleTypeExpression {
 	base : Expression;
 	elements : Vec(*Expression);
 }
+
 pub struct SliceTypeExpression {
 	base : Expression;
 	element_type : *Expression;
 	is_const : bool;
 }
+
 pub struct DereferenceExpression {
 	base : Expression;
 	subject : *Expression;
 }
+
 pub struct AddressOfExpression {
 	base : Expression;
 	subject : *Expression;
 	// inserted by the checker: `subject` is a temporary passed to a `*const T` parameter
 	of_temporary : bool;
 }
+
 pub struct PointerTypeExpression {
 	base : Expression;
 	inner : *Expression;
 	is_const : bool;
 }
+
 pub struct NullableTypeExpression {
 	base : Expression;
 	inner : *Expression;

@@ -1040,9 +1040,11 @@ pub fn resolve_interface_coercion(c : *Checker, unit : *Unit, expr : *Expression
 		if target.kind == .Struct {
 			const st_decl = cast(target, StructResolvedType).decl;
 			if st_decl.is_coro_frame {
-				if m.name == "resume" { coro_func = st_decl.coro_resume_fn; }
-				else if m.name == "cancel" { coro_func = st_decl.coro_cancel_fn; }
-				else if m.name == "is_done" { coro_func = st_decl.coro_is_done_fn; }
+				match m.name {
+					case "resume": coro_func = st_decl.coro_resume_fn;
+					case "cancel": coro_func = st_decl.coro_cancel_fn;
+					case "is_done": coro_func = st_decl.coro_is_done_fn;
+				}
 			}
 		}
 		var func : *FunctionExpression = undefined;

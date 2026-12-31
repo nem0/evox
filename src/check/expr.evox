@@ -226,6 +226,21 @@ pub fn check_member_expr(c : *Checker, unit : *Unit, ctx : ?*FunctionCheckContex
 			}
 			return expr;
 		case .Interface:
+			if const out = lookup {
+				if base_expr.resolved_type.kind == .Interface {
+					const iface = cast(base_type, InterfaceResolvedType);
+					const m_idx = find_interface_method(iface, member.name.value);
+					// not a function of the interface, `recv.foo()` can still be `foo(recv)`
+					if m_idx < 0 {
+						out.missing = true;
+						return null;
+					}
+					const method = iface.methods.at(m_idx);
+					member.interface_method_index = m_idx;
+					expr.resolved_type = as_type(method.fn_type);
+					return expr;
+				}
+			}
 			return error_expr_name(c, expr.token, "Interface function must be called: ", member.name.value);
 		case .Meta:
 			// TypeName.member - only enums support member access through a type name
