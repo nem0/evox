@@ -78,13 +78,30 @@ pub fn environment_variable(name : cstr, out : []u8) : isize {
 	return length;
 }
 
-pub fn executable_path(body : closure(path : []const u8) : void) : bool {
-	var buf : [4096]u8 = undefined;
-	const length = readlink("/proc/self/exe", (&buf[0]) as cptr, 4096) as isize;
-	// a path which was cut off fills the whole buffer
-	if length <= 0 or length >= 4096 { return false; }
-	body(buf[0:length]);
-	return true;
+pub coro executable_path() yields []const u8 : void {
+	var buf : [512]u8 = undefined;
+	const length = readlink("/proc/self/exe", (&buf[0]) as cptr, 512) as isize;
+	if length <= 0 { return; }
+	if length < 512 {
+		yield buf[0:length];
+		return;
+	}
+	var bytes : []byte = null;
+	defer { if bytes.length > 0 { mem.free(bytes); } }
+	var cap : isize = 1024;
+	while cap <= 1048576 {
+		bytes = mem.alloc(cap, 1);
+		if bytes.length < cap { return; }
+		const n = readlink("/proc/self/exe", bytes as cptr, cap as u64) as isize;
+		if n <= 0 { return; }
+		if n < cap {
+			yield (bytes as []u8)[0:n];
+			return;
+		}
+		mem.free(bytes);
+		bytes = null;
+		cap *= 2;
+	}
 }
 
 pub fn load_library(path : cstr) : ?Library {

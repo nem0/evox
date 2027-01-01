@@ -78,27 +78,21 @@ fn append_str(buf : []u8, pos : *isize, s : []const u8) : void {
 pub fn poll() : i32 {
 	const hdr = host_header() else return 0;
 	var total : i32 = 0;
-	var failed = false;
-	_ = os.executable_path() -> exe {
-		while true {
-			const next_gen = hdr.patch_gen + 1;
-			var path_buf : [1100]u8 = zero;
-			var pos : isize = 0;
-			append_str(path_buf[0:1100], &pos, exe);
-			append_str(path_buf[0:1100], &pos, ".patch.");
-			append_u32(path_buf[0:1100], &pos, next_gen);
-			append_str(path_buf[0:1100], &pos, ".dll");
-			path_buf[pos] = 0;
-			if not fs.file_exists(path_buf[0:pos]) { break; }
-			const cpath = ((path_buf[0:1100] as []byte) as cptr) as cstr;
-			const count = apply(cpath);
-			if count < 0 {
-				failed = true;
-				return;
-			}
-			total += count;
-		}
-	};
-	if failed and total == 0 { return -1; }
+	with exe = os.executable_path() else return 0;
+	while true {
+		const next_gen = hdr.patch_gen + 1;
+		var path_buf : [1100]u8 = zero;
+		var pos : isize = 0;
+		append_str(path_buf[0:1100], &pos, exe);
+		append_str(path_buf[0:1100], &pos, ".patch.");
+		append_u32(path_buf[0:1100], &pos, next_gen);
+		append_str(path_buf[0:1100], &pos, ".dll");
+		path_buf[pos] = 0;
+		if not fs.file_exists(path_buf[0:pos]) { break; }
+		const cpath = ((path_buf[0:1100] as []byte) as cptr) as cstr;
+		const count = apply(cpath);
+		if count < 0 { return total == 0 ? -1 : total; }
+		total += count;
+	}
 	return total;
 }

@@ -502,4 +502,82 @@ coro self_rec() : void {
 	yield;
 }
 	");
+
+	returns("WithSingleYieldAndCleanup", "
+var cleaned : i32 = 0;
+
+coro provide(ok : bool, v : i32) yields i32 : void {
+	if not ok { return; }
+	defer cleaned += 1;
+	yield v * 2;
+	yield v * 100; // must not run
+}
+
+fn compute(ok : bool, v : i32) : i32 {
+	with a = provide(ok, v) else return -1;
+	with b = provide(true, a + 1) else return -2;
+	return b;
+}
+
+fn main() : i32 {
+	const r1 = compute(true, 5);   // a = 10, b = 22, cleaned += 2
+	const r2 = compute(false, 5);  // -1, cleaned += 0
+	return r1 * 100 + cleaned * 10 + (r2 == -1 ? 1 : 0);
+}
+	", "main", 2221);
+
+	returns("WithZeroBindingLock", "
+var locked : i32 = 0;
+var observed : i32 = 0;
+
+coro hold_lock() : void {
+	locked += 1;
+	defer locked -= 1;
+	yield;
+}
+
+fn main() : i32 {
+	{
+		with hold_lock();
+		observed = locked;
+	}
+	return observed * 10 + locked;
+}
+	", "main", 10);
+
+	returns("WithStackBufferSliceAndLoopBreak", "
+coro make_text(n : i32) yields []const u8 : void {
+	var buf : [8]u8 = zero;
+	buf[0] = ('0' as u8) + (n as u8);
+	buf[1] = '!';
+	yield buf[0:2];
+}
+
+fn main() : i32 {
+	var sum : i32 = 0;
+	for i in 0..6 {
+		with s = make_text(i) else break;
+		if i == 2 { continue; }
+		if i == 5 { break; }
+		sum += (s[0] - ('0' as u8)) as i32;
+	}
+	// 0 + 1 + 3 + 4 = 8
+	return sum;
+}
+	", "main", 8);
+
+	returns("WithWithoutElseIsNullable", "
+coro maybe(ok : bool) yields i32 : void {
+	if not ok { return; }
+	yield 42;
+}
+
+fn main() : i32 {
+	with a = maybe(true);
+	with b = maybe(false);
+	const av = a else return -1;
+	if b != null { return -2; }
+	return av;
+}
+	", "main", 42);
 }

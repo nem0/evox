@@ -382,7 +382,8 @@ fn keyword_or_ident(t : *Tokenizer) : TokenType {
 			if c1 == 'a' and len == 3 and t.src[s + 2] == 'r' { return .Var; }
 			if c1 == 'o' { return check_kw(t, 2, "id", .Void); }
 		case 'w':
-			return check_kw(t, 1, "hile", .While);
+			if c1 == 'h' { return check_kw(t, 2, "ile", .While); }
+			if c1 == 'i' { return check_kw(t, 2, "th", .With); }
 		case 'y':
 			return check_kw(t, 1, "ield", .Yield);
 		case 'z':

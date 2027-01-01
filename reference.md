@@ -54,6 +54,7 @@ See the [benchmark results](benchmarks/results.md) for current performance compa
 	- [For](#for)
 	- [Break / continue / labels](#break--continue--labels)
 	- [Defer](#defer)
+	- [With](#with)
 	- [Yield](#yield)
 	- [Return](#return)
 - [Expressions](#expressions)
@@ -683,21 +684,23 @@ block `{ ... }`. Parameter and return types are inferred from the callee's
 `closure` parameter:
 
 ```cpp
-pub fn executable_path(body : closure(path : []const u8) : void) : bool {
-	var buf : [512]u8 = zero;
-	// ...
-	body(buf[0:len]);
-	return true;
+pub fn for_each_line(text : []const u8, body : closure(line : []const u8) : void) : void {
+	var start : isize = 0;
+	for i in 0..text.length {
+		if text[i] == '\n' {
+			body(text[start:i]);
+			start = i + 1;
+		}
+	}
+	if start < text.length { body(text[start:text.length]); }
 }
 
-fn load() : bool {
-	const suffix = "git2.dll";
-	var library : ?os.Library = null;
-	os.executable_path() -> path {
-		library = load_adjacent(path, suffix);
-	};
-	const lib = library else return false;
-	return true;
+fn count_matching(text : []const u8, prefix : []const u8) : i32 {
+	var count : i32 = 0;
+	for_each_line(text) -> line {
+		if strings.startsWith(line, prefix) { count += 1; }
+	}
+	return count;
 }
 ```
 
@@ -782,6 +785,16 @@ Integration & limits:
 - Generators (`yields Y`, `resumes void`, `: void`) can be iterated directly
   with `for v in gen()` or `for idx, v in gen()`, and automatically call
   `cancel()` on loop exit (including `break`).
+- Scoped single-yield consumption uses `with`:
+  - `with x = expr;` or `with x = expr else guard;` creates a hidden frame
+    local, schedules `defer frame.cancel()`, and binds `const x = frame.resume()`
+    (unwrapped with `else`, nullable `?Y` without `else`).
+  - `with expr;` resumes once and schedules `defer frame.cancel()` without
+    binding a value (useful for scoped locks or guards).
+  - Cleanup inside a `with`-consumed coroutine should be registered with `defer`
+    before `yield`, since `cancel()` runs active `defer`s rather than resuming
+    past `yield`.
+  - `with` is only valid inside a block `{ ... }`.
 - Coroutines satisfy [interfaces](#interfaces) declaring matching `resume`,
   `cancel`, and `is_done` signatures for heterogeneous storage.
 - `yield` and `await` must be a statement or direct initializer/assignment
@@ -2432,6 +2445,30 @@ fn main() : void {
 
 Deferred statements run on normal scope exit and on early `return`.
 
+### With
+
+`with` consumes a single-yield [coroutine](#coroutines) for the duration of the enclosing block and cancels it automatically on scope exit.
+
+```cpp
+fn load_config() : bool {
+	with dir = os.environment_variable("APPDATA") else return false;
+	with path = strings.format_temp(`{dir}\\app\\config.txt`) else return false;
+	return fs.file_exists(path);
+}
+```
+
+Forms:
+
+- `with x = expr;` binds `const x` to the nullable result (`?Y`) of a single `resume()` and schedules `defer cancel()` for the coroutine frame.
+- `with x = expr else guard;` unwraps `x : Y` and runs `guard` if the coroutine returns without yielding (`resume()` returns `null`).
+- `with expr;` resumes once and schedules `defer cancel()` without binding a value (useful for scoped locks or guards).
+
+Rules:
+
+- `with` is only valid inside a block `{ ... }`.
+- `resume()` is called once; any further `yield`s in the coroutine are not reached.
+- Cleanup in a coroutine consumed by `with` should be registered with `defer` before `yield`, because `cancel()` runs active `defer`s in LIFO order rather than resuming past `yield`.
+
 ### Yield
 
 `yield` cooperatively suspends the current VM execution. The runtime keeps
@@ -3129,6 +3166,7 @@ fn startsWith(text : []const u8, prefix : []const u8) : bool
 fn endsWith(text : []const u8, suffix : []const u8) : bool
 fn parseF32(text : []const u8) : ?f32
 fn format(out : []u8, values : ...any) : []u8
+coro format_temp(values : ...any) yields []const u8 : void
 ```
 
 - `startsWith` and `endsWith` compare bytes, so they are case sensitive. Every text starts and ends with `""`.
@@ -3140,6 +3178,12 @@ fn format(out : []u8, values : ...any) : []u8
 var line : [256]u8 = zero;
 var n = strings.format(line, `found {count} files`).length;
 n += strings.format(line[n:line.length], ` in {folder}`).length;
+```
+
+- `format_temp(values)` formats `values` into a temporary buffer (a 512-byte stack buffer when it fits, heap-allocated and freed on `cancel()` otherwise) and yields the exact `[]const u8` slice once, for use with `with`:
+
+```cpp
+with message = strings.format_temp(`found {count} files in {folder}`) else return;
 ```
 
 ## Atomics
@@ -3286,6 +3330,13 @@ fn main() : i32 {
 	for arg in os.args() { io.print(arg); }
 	return 0;
 }
+```
+
+`os.environment_variable(name : cstr)` and `os.executable_path()` are single-yield coroutines (`yields []const u8 : void`) intended for [`with`](#with). Both use a 512-byte stack buffer fast-path and fall back to a heap allocation freed on `cancel()`, returning without yielding if missing or unavailable (such as on wasm):
+
+```cpp
+with home = os.environment_variable("HOME") else return;
+with exe = os.executable_path() else return;
 ```
 
 ## Windows and events

@@ -591,7 +591,7 @@ fn b_suspend(b : *Builder, tok : Token, yield_val : ?*Expression) : void {
 	if b.yield_type.kind != .Void {
 		var yv = null_lit(b.arena, tok);
 		if const v = yield_val { yv = b_clone_expr(b, v); }
-		if b.yield_type.kind == .Nullable {
+		if b.yield_type.kind == .Nullable or b.yield_type.kind == .Slice {
 			// Bind the payload before promoting it to the nullable resume result.
 			const tmp = new_statement_in(b.arena, VarDeclStatement, .VarDecl);
 			init_var_decl_types(tmp);

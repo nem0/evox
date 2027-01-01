@@ -73,25 +73,24 @@ pub coro args() yields []const u8 : void {
 	await platform.args();
 }
 
-// Passes the environment value to body and returns true. The terminating zero
-// follows the slice and the bytes are valid only during the call. On Windows the
-// value uses the system's code page. Returns false if missing or empty, or on wasm.
-pub fn environment_variable(name : cstr, body : closure(value : []const u8) : void) : bool {
+// Yields the environment value once. The terminating zero follows the slice and
+// the bytes are valid only while the coroutine stays alive. On Windows the value
+// uses the system's code page. Returns without yielding if missing or empty, or on wasm.
+pub coro environment_variable(name : cstr) yields []const u8 : void {
 	var buffer : [512]u8 = undefined;
 	const length = platform.environment_variable(name, buffer);
-	if length == 0 { return false; }
+	if length == 0 { return; }
 	if length < buffer.length {
-		body(buffer[0:length]);
-		return true;
+		yield buffer[0:length];
+		return;
 	}
 	const bytes = mem.alloc(length, 1);
 	defer mem.free(bytes);
-	if bytes.length < length { return false; }
+	if bytes.length < length { return; }
 	var value = bytes as []u8;
 	const copied = platform.environment_variable(name, value);
-	if copied == 0 or copied >= value.length { return false; }
-	body(value[0:copied]);
-	return true;
+	if copied == 0 or copied >= value.length { return; }
+	yield value[0:copied];
 }
 
 // Opens a visible window with a client area of the given size. Null if the system refuses.
@@ -112,13 +111,13 @@ pub def message_box = platform.message_box;
 // or when there is no GUI (the message is written to stderr or output instead).
 pub def show_message_box = platform.show_message_box;
 
-// Borrows UTF-8 clipboard text for the duration of body. Returns false if text is unavailable.
-pub fn get_clipboard_content(body : closure(text : []const u8) : void) : bool {
+// Yields UTF-8 clipboard text once. The slice stays valid until the coroutine is cancelled.
+// Returns without yielding if text is unavailable.
+pub coro get_clipboard_content() yields []const u8 : void {
 	var text : []u8 = null;
-	if not platform.read_clipboard_text(&text) { return false; }
+	if not platform.read_clipboard_text(&text) { return; }
 	defer { if text.length > 0 { mem.free(text as []byte); } }
-	body(text);
-	return true;
+	yield text;
 }
 
 // Copies UTF-8 text to the clipboard. Returns false if the system rejects the write.
@@ -271,6 +270,13 @@ pub struct Mutex {
 
 pub def lock = platform.lock;
 pub def unlock = platform.unlock;
+
+// Locks `m` until the coroutine is cancelled (e.g. `with os.scoped_lock(&m);`).
+pub coro scoped_lock(m : *Mutex) : void {
+	lock(m);
+	defer unlock(m);
+	yield;
+}
 
 // Zero-initialized condition variable, to sleep until another thread changes what a mutex guards.
 pub struct Cond {

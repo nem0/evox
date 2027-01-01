@@ -1669,6 +1669,9 @@ fn statement(p : *Parser) : ?*Statement {
 			var statement_node = statement(p) else return null;
 			deferred.statement = statement_node;
 			return upcast_stmt(deferred);
+		case .With:
+			error_at(&p.out, consume_token(p), "with must be inside a block");
+			return null;
 		case .Identifier: return identifier_statement(p);
 		case:
 			var expr = expression(p, .Full) else return null;
@@ -1679,6 +1682,109 @@ fn statement(p : *Parser) : ?*Statement {
 			if not expect(p, .Semicolon) { return null; }
 			return expression_statement(p, expr.token, expr);
 	}
+}
+
+fn next_with_name(p : *Parser) : []const u8 {
+	var digits : [16]u8 = undefined;
+	var n : i32 = 16;
+	var v = p.for_index_counter;
+	p.for_index_counter += 1;
+	while true {
+		n -= 1;
+		digits[n] = ('0' + v % 10) as u8;
+		v /= 10;
+		if v == 0 { break; }
+	}
+	const prefix = "$with";
+	const prefix_length = prefix.length as i32;
+	const length = prefix_length + 16 - n;
+	const memory = p.unit.arena.allocate(p.unit.arena.user_data, length as u64, 1);
+	var out = mem.bytes_from_ptr(memory, length as i64) as []u8;
+	for i in 0..prefix_length { out[i] = prefix[i]; }
+	for i in n..16 { out[prefix_length + i - n] = digits[i]; }
+	return out;
+}
+
+fn make_method_call(p : *Parser, token : Token, receiver_name : []const u8, method_name : []const u8) : *Expression {
+	var recv_tok = token;
+	recv_tok.type = .Identifier;
+	recv_tok.value = receiver_name;
+	var meth_tok = token;
+	meth_tok.type = .Identifier;
+	meth_tok.value = method_name;
+	const member = new_member(p, meth_tok, upcast(new_identifier(p, recv_tok)), meth_tok);
+	const call = new_call(p, token, upcast(member));
+	return upcast(call);
+}
+
+fn parse_with_into_block(p : *Parser, target : *BlockStatement) : bool {
+	const with_tok = consume_token(p);
+	var has_binding = false;
+	var name_tok : Token = with_tok;
+	if peek_type(p) == .Identifier {
+		var copy = p.tokenizer;
+		if next(&copy).type == .Equal {
+			name_tok = consume_token(p);
+			_ = consume_token(p);
+			has_binding = true;
+		}
+	}
+
+	var expr = expression(p, .Full) else return false;
+	var else_guard : ?*Statement = null;
+	if peek_type(p) == .Else {
+		if not has_binding {
+			error_at(&p.out, p.current, "else in with requires a binding");
+			return false;
+		}
+		_ = consume_token(p);
+		var guard = statement(p) else return false;
+		else_guard = guard;
+		if guard.kind == .Block and not expect(p, .Semicolon) { return false; }
+	} else {
+		if not expect(p, .Semicolon) { return false; }
+	}
+
+	const handle_name = next_with_name(p);
+	var handle_tok = with_tok;
+	handle_tok.type = .Identifier;
+	handle_tok.value = handle_name;
+
+	// var $withN = expr;
+	const handle_decl = new_var_decl(p, with_tok);
+	handle_decl.name = handle_name;
+	handle_decl.name_token = handle_tok;
+	handle_decl.expression = expr;
+	_ = target.statements.push(upcast_stmt(handle_decl));
+
+	// defer $withN.cancel();
+	const cancel_call = make_method_call(p, with_tok, handle_name, "cancel");
+	const deferred = new_stmt(p, DeferStatement, .Defer, with_tok);
+	deferred.statement = expression_statement(p, with_tok, cancel_call);
+	_ = target.statements.push(upcast_stmt(deferred));
+
+	const resume_call = make_method_call(p, with_tok, handle_name, "resume");
+	if has_binding {
+		// const x = $withN.resume() [else guard];
+		const bind_decl = new_var_decl(p, with_tok);
+		bind_decl.is_immutable = true;
+		bind_decl.name = name_tok.value;
+		bind_decl.name_token = name_tok;
+		bind_decl.expression = resume_call;
+		bind_decl.else_guard = else_guard;
+		_ = target.statements.push(upcast_stmt(bind_decl));
+	} else {
+		// _ = $withN.resume();
+		var discard_tok = with_tok;
+		discard_tok.type = .Identifier;
+		discard_tok.value = "_";
+		const assign = assign_statement(p, with_tok, upcast(new_identifier(p, discard_tok)));
+		assign.op = .Equal;
+		assign.discard = true;
+		assign.rhs = resume_call;
+		_ = target.statements.push(upcast_stmt(assign));
+	}
+	return true;
 }
 
 fn block_statement(p : *Parser) : ?*BlockStatement {
@@ -1696,6 +1802,8 @@ fn block_statement(p : *Parser) : ?*BlockStatement {
 			case .RightBrace:
 				_ = consume_token(p);
 				return result;
+			case .With:
+				if not parse_with_into_block(p, result) { return null; }
 			case:
 				var child = statement(p) else return null;
 				_ = result.statements.push(child);

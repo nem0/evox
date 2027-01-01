@@ -66,6 +66,7 @@ pub enum TokenType : i32 {
 	Var,
 	Const,
 	Defer,
+	With,
 	Yield,
 	Await,
 	Return,

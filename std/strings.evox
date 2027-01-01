@@ -1,6 +1,7 @@
 // Text in []const u8, compared by bytes.
 
 import "std:io" as io
+import "std:mem" as mem
 
 // digits which fit in u64, further ones don't change an f32
 def MAX_DIGITS = 19;
@@ -13,6 +14,38 @@ pub fn startsWith(text : []const u8, prefix : []const u8) : bool {
 
 pub fn endsWith(text : []const u8, suffix : []const u8) : bool {
 	return text.length >= suffix.length and text[text.length - suffix.length:text.length] == suffix;
+}
+
+// Formats `values` into a temporary buffer and yields the exact slice.
+// Uses a stack buffer when it fits and falls back to the heap for longer text.
+pub coro format_temp(values : ...any) yields []const u8 : void {
+	var total : isize = 0;
+	var scratch : [32]u8 = zero;
+	for value in values { total += io.value_text(value, scratch).length; }
+	if total <= 512 {
+		var buffer : [512]u8 = undefined;
+		var at : isize = 0;
+		for value in values {
+			for c in io.value_text(value, scratch) {
+				buffer[at] = c;
+				at += 1;
+			}
+		}
+		yield buffer[0:total];
+		return;
+	}
+	const bytes = mem.alloc(total, 1);
+	defer mem.free(bytes);
+	if bytes.length < total { return; }
+	var buffer = bytes as []u8;
+	var at : isize = 0;
+	for value in values {
+		for c in io.value_text(value, scratch) {
+			buffer[at] = c;
+			at += 1;
+		}
+	}
+	yield buffer[0:total];
 }
 
 // Writes the values into `out` one after another, formatted as by `io.print`, and returns the part
