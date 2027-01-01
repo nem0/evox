@@ -1,14 +1,10 @@
 // Writes a COFF import library for the symbols a native object leaves undefined, so that linking
-// needs neither the Windows SDK nor MSVC. Each symbol is looked up in the DLLs installed on this
-// machine and described by a "short import" archive member.
+// needs neither the Windows SDK nor MSVC. Each symbol is described by a "short import" archive
+// member naming the DLL it is imported from.
 
-import "std:mem" as mem
-import "std:os" as os
-import "../capi_types"
 import "../bytecode"
 import "../jit_x64"
 import "../vec"
-import "../base"
 import "coff"
 
 pub struct ImportSymbol {
@@ -16,27 +12,22 @@ pub struct ImportSymbol {
 	dll : []const u8;
 }
 
-// A zero terminated copy.
-fn imp_cstr(arena : *ex_arena, text : []const u8) : cptr {
-	const data = arena.allocate(arena.user_data, (text.length + 1) as u64, 1);
-	var out : []u8 = mem.bytes_from_ptr(data, (text.length + 1) as i64) as []u8;
-	for i in 0..text.length { out[i] = text[i]; }
-	out[text.length] = 0;
-	return data;
-}
-
-pub fn dll_exports(arena : *ex_arena, dll : []const u8, name : []const u8) : bool {
-	const library = os.load_library(imp_cstr(arena, dll) as cstr) else return false;
-	return os.get_symbol(library, imp_cstr(arena, name) as cstr, cptr) != null;
-}
-
-// The first of `dlls` exporting `name`, or an empty string.
-pub fn find_export(arena : *ex_arena, dlls : *const Vec([]const u8), name : []const u8) : []const u8 {
-	for i in 0..dlls.size {
-		const dll = dlls.get(i);
-		if dll_exports(arena, dll, name) { return dll; }
+// DLL exporting a compiler-emitted runtime or math/CRT builtin symbol, or "" if not a builtin.
+pub fn runtime_dll(name : []const u8) : []const u8 {
+	if name == "__chkstk" { return "ntdll.dll"; }
+	match name {
+		case "_write", "abort", "exit",
+			"_configure_narrow_argv", "_initialize_narrow_environment", "__p___argc", "__p___argv",
+			"memcpy", "memset", "memmove", "memcmp", "strlen",
+			"_aligned_malloc", "_aligned_free", "_gcvt",
+			"sinf", "sin", "cosf", "cos", "tanf", "tan",
+			"asinf", "asin", "acosf", "acos", "atanf", "atan", "atan2f", "atan2",
+			"powf", "pow", "expf", "exp", "logf", "log", "log2f", "log2", "log10f", "log10",
+			"floorf", "floor", "ceilf", "ceil", "roundf", "round", "truncf", "trunc",
+			"_hypotf", "_hypot", "sqrtf", "sqrt", "fmodf", "fmod":
+			return "ucrtbase.dll";
+		case: return "";
 	}
-	return "";
 }
 
 fn member_header(out : *JitCodeBuf, name : []const u8, size : u32) : void {

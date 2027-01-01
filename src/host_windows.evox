@@ -1,18 +1,18 @@
 // Host operating system helpers for the compiler driver and LSP server on Windows.
 
-extern fn _write(fd : i32, data : cptr, count : u32) : i32;
-extern fn GetModuleFileNameA(module : cptr, filename : cptr, size : u32) : u32;
-extern fn GetFullPathNameA(filename : cptr, size : u32, buffer : cptr, file_part : cptr) : u32;
-extern fn CreateProcessA(application : cptr, command_line : cptr, process_attributes : cptr, thread_attributes : cptr, inherit_handles : i32, flags : u32, environment : cptr, directory : cptr, startup_info : cptr, process_information : cptr) : i32;
-extern fn WaitForSingleObject(handle : cptr, milliseconds : u32) : u32;
-extern fn GetExitCodeProcess(process : cptr, exit_code : *u32) : i32;
-extern fn CloseHandle(handle : cptr) : i32;
-extern fn GetStdHandle(which : u32) : cptr;
-extern fn ReadFile(file : cptr, data : cptr, size : u32, read : *u32, overlapped : cptr) : i32;
-extern fn WriteFile(file : cptr, data : cptr, size : u32, written : *u32, overlapped : cptr) : i32;
-extern fn PeekNamedPipe(pipe : cptr, data : cptr, size : u32, read : cptr, available : *u32, left : cptr) : i32;
-extern fn GetFileAttributesExA(path : cptr, info_level : u32, info : cptr) : i32;
-extern fn Sleep(milliseconds : u32) : void;
+extern "ucrtbase.dll" fn _write(fd : i32, data : cptr, count : u32) : i32;
+extern "kernel32.dll" fn GetModuleFileNameA(module : cptr, filename : cptr, size : u32) : u32;
+extern "kernel32.dll" fn GetFullPathNameA(filename : cptr, size : u32, buffer : cptr, file_part : cptr) : u32;
+extern "kernel32.dll" fn CreateProcessA(application : cptr, command_line : cptr, process_attributes : cptr, thread_attributes : cptr, inherit_handles : i32, flags : u32, environment : cptr, directory : cptr, startup_info : cptr, process_information : cptr) : i32;
+extern "kernel32.dll" fn WaitForSingleObject(handle : cptr, milliseconds : u32) : u32;
+extern "kernel32.dll" fn GetExitCodeProcess(process : cptr, exit_code : *u32) : i32;
+extern "kernel32.dll" fn CloseHandle(handle : cptr) : i32;
+extern "kernel32.dll" fn GetStdHandle(which : u32) : cptr;
+extern "kernel32.dll" fn ReadFile(file : cptr, data : cptr, size : u32, read : *u32, overlapped : cptr) : i32;
+extern "kernel32.dll" fn WriteFile(file : cptr, data : cptr, size : u32, written : *u32, overlapped : cptr) : i32;
+extern "kernel32.dll" fn PeekNamedPipe(pipe : cptr, data : cptr, size : u32, read : cptr, available : *u32, left : cptr) : i32;
+extern "kernel32.dll" fn GetFileAttributesExA(path : cptr, info_level : u32, info : cptr) : i32;
+extern "kernel32.dll" fn Sleep(milliseconds : u32) : void;
 
 def INFINITE = 0xffffffff;
 def STD_INPUT = 0xfffffff6 as u32;  // -10

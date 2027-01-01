@@ -20,7 +20,7 @@ pub var target_os : i32 = 0;
 pub var parallel : bool = false;
 pub var current_test : []const u8 = "";
 
-extern fn AddVectoredExceptionHandler(first : u32, handler : cptr) : cptr;
+extern "kernel32.dll" fn AddVectoredExceptionHandler(first : u32, handler : cptr) : cptr;
 
 struct ExceptionRecord { code : u32; }
 struct ExceptionPointers { record : *ExceptionRecord; }

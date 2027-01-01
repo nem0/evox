@@ -756,9 +756,9 @@ pub fn delete_tls_key(key : os.TlsKey) : void { _ = TlsFree(key.index); }
 pub fn tls_get(index : u32) : cptr { return TlsGetValue(index); }
 pub fn tls_set(index : u32, value : cptr) : void { _ = TlsSetValue(index, value); }
 
-extern fn _configure_narrow_argv(mode : i32) : i32;
-extern fn __p___argc() : *i32;
-extern fn __p___argv() : *cptr;
+extern "ucrtbase.dll" fn _configure_narrow_argv(mode : i32) : i32;
+extern "ucrtbase.dll" fn __p___argc() : *i32;
+extern "ucrtbase.dll" fn __p___argv() : *cptr;
 
 pub coro args() yields []const u8 : void {
 	const argv_ptr = __p___argv();

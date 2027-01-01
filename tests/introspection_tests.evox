@@ -3,7 +3,7 @@ import "std:mem" as mem
 import "../src/capi_types"
 import "../src/base"
 
-extern fn _gcvt_s(buffer : cptr, size : u64, value : f64, digits : i32) : i32;
+extern "ucrtbase.dll" fn _gcvt_s(buffer : cptr, size : u64, value : f64, digits : i32) : i32;
 
 struct PrintCase { function : []const u8; expected : []const u8; }
 

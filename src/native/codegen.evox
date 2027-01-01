@@ -884,7 +884,6 @@ pub struct StaticLibrary {
 }
 
 pub struct NativeExe {
-	dlls : Vec([]const u8);
 	static_libs : Vec(StaticLibrary); // each name once per declaring unit
 	lib_write : cptr;
 	lib_userdata : cptr;
@@ -1023,17 +1022,10 @@ fn import_library(m : *NatModule, exe : *NativeExe) : void {
 			add_static_library(&exe.static_libs, dll, declared.unit);
 			continue;
 		}
-		if dll.length > 0 {
-			if not dll_exports(m.arena, dll, symbol.name) {
-				report_failure(m, "the library named by `extern` can not be loaded or does not export the function:");
-				report_failure(m, dll);
-				report_failure(m, symbol.name);
-				continue;
-			}
-		} else {
-			dll = find_export(m.arena, &exe.dlls, symbol.name);
+		if dll.length == 0 {
+			dll = runtime_dll(symbol.name);
 			if dll.length == 0 {
-				report_failure(m, "no DLL exports this symbol (name its DLL after `extern`, or pass --lib):");
+				report_failure(m, "extern function must name its DLL (e.g. extern \"user32.dll\" fn):");
 				report_failure(m, symbol.name);
 				continue;
 			}

@@ -351,19 +351,16 @@ fn report_static_libs(exe : *NativeExe, callback : cptr, userdata : cptr) : void
 // Writes the object and the import library that link into an executable. `static_lib_fn` is called
 // with every static library named by `extern`, which the linker needs too, and the path of the
 // unit which declares it.
-pub export fn evoxc_emit_exe(module : ?*CModule, target : ?*ex_host, dlls : *const [16]ex_string_view, dll_count : i32, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, source_path : cptr, source_userdata : cptr) : ex_result {
+pub export fn evoxc_emit_exe(module : ?*CModule, target : ?*ex_host, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, source_path : cptr, source_userdata : cptr) : ex_result {
 	const m = module else return .EX_RESULT_FAILURE;
 	const host = target else return .EX_RESULT_FAILURE;
 	if write_fn == null or lib_write_fn == null or static_lib_fn == null { return .EX_RESULT_FAILURE; }
-	if dll_count < 0 or dll_count > 16 { return .EX_RESULT_INVALID_ARGUMENT; }
 	var scratch : ex_arena = undefined;
 	ex_default_arena_create(&scratch);
 	defer ex_default_arena_destroy(&scratch);
 	var workers = worker_arenas_create(host, &scratch);
 	defer worker_arenas_destroy(&workers);
 	var exe : NativeExe = undefined;
-	exe.dlls.init_cap(&scratch, 16);
-	for i in 0..dll_count { _ = exe.dlls.push(string_from_view(dlls.*[i])); }
 	exe.static_libs.init_cap(&scratch, 8);
 	exe.lib_write = lib_write_fn;
 	exe.lib_userdata = lib_userdata;
@@ -393,19 +390,16 @@ fn optimize_hotpatch(mod : *ssa.Module, host : *ex_host, workers : *WorkerArenas
 }
 
 // Writes a hot-patchable executable object, import library, and baseline .evoxhp manifest.
-pub export fn evoxc_emit_hotpatch_exe(module : ?*CModule, target : ?*ex_host, dlls : *const [16]ex_string_view, dll_count : i32, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, manifest_write_fn : cptr, manifest_userdata : cptr, source_path : cptr, source_userdata : cptr) : ex_result {
+pub export fn evoxc_emit_hotpatch_exe(module : ?*CModule, target : ?*ex_host, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, manifest_write_fn : cptr, manifest_userdata : cptr, source_path : cptr, source_userdata : cptr) : ex_result {
 	const m = module else return .EX_RESULT_FAILURE;
 	const host = target else return .EX_RESULT_FAILURE;
 	if write_fn == null or lib_write_fn == null or static_lib_fn == null or manifest_write_fn == null { return .EX_RESULT_FAILURE; }
-	if dll_count < 0 or dll_count > 16 { return .EX_RESULT_INVALID_ARGUMENT; }
 	var scratch : ex_arena = undefined;
 	ex_default_arena_create(&scratch);
 	defer ex_default_arena_destroy(&scratch);
 	var workers = worker_arenas_create(host, &scratch);
 	defer worker_arenas_destroy(&workers);
 	var exe : NativeExe = undefined;
-	exe.dlls.init_cap(&scratch, 16);
-	for i in 0..dll_count { _ = exe.dlls.push(string_from_view(dlls.*[i])); }
 	exe.static_libs.init_cap(&scratch, 8);
 	exe.lib_write = lib_write_fn;
 	exe.lib_userdata = lib_userdata;
@@ -427,11 +421,10 @@ pub export fn evoxc_emit_hotpatch_exe(module : ?*CModule, target : ?*ex_host, dl
 }
 
 // Diffs against `base_manifest` and writes a hotpatch DLL object, import library, and updated manifest.
-pub export fn evoxc_emit_hotpatch_dll(module : ?*CModule, target : ?*ex_host, dlls : *const [16]ex_string_view, dll_count : i32, base_manifest_data : cptr, base_manifest_size : u64, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, manifest_write_fn : cptr, manifest_userdata : cptr, source_path : cptr, source_userdata : cptr, out_gen : *u32, out_patched_count : *u32) : ex_result {
+pub export fn evoxc_emit_hotpatch_dll(module : ?*CModule, target : ?*ex_host, base_manifest_data : cptr, base_manifest_size : u64, write_fn : cptr, userdata : cptr, lib_write_fn : cptr, lib_userdata : cptr, static_lib_fn : cptr, static_lib_userdata : cptr, manifest_write_fn : cptr, manifest_userdata : cptr, source_path : cptr, source_userdata : cptr, out_gen : *u32, out_patched_count : *u32) : ex_result {
 	const m = module else return .EX_RESULT_FAILURE;
 	const host = target else return .EX_RESULT_FAILURE;
 	if write_fn == null or lib_write_fn == null or static_lib_fn == null or manifest_write_fn == null or base_manifest_data == null { return .EX_RESULT_FAILURE; }
-	if dll_count < 0 or dll_count > 16 { return .EX_RESULT_INVALID_ARGUMENT; }
 	var scratch : ex_arena = undefined;
 	ex_default_arena_create(&scratch);
 	defer ex_default_arena_destroy(&scratch);
@@ -443,8 +436,6 @@ pub export fn evoxc_emit_hotpatch_dll(module : ?*CModule, target : ?*ex_host, dl
 	var workers = worker_arenas_create(host, &scratch);
 	defer worker_arenas_destroy(&workers);
 	var exe : NativeExe = undefined;
-	exe.dlls.init_cap(&scratch, 16);
-	for i in 0..dll_count { _ = exe.dlls.push(string_from_view(dlls.*[i])); }
 	exe.static_libs.init_cap(&scratch, 8);
 	exe.lib_write = lib_write_fn;
 	exe.lib_userdata = lib_userdata;

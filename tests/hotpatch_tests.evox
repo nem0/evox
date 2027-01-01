@@ -17,15 +17,6 @@ var manifest : Output = undefined;
 var import_lib : Output = undefined;
 var next_manifest : Output = undefined;
 
-// where the runtime's externs are searched, as in the driver
-fn default_dlls() : [16]ex_string_view {
-	var dlls : [16]ex_string_view = zero;
-	dlls[0] = view("kernel32.dll");
-	dlls[1] = view("ucrtbase.dll");
-	dlls[2] = view("ntdll.dll");
-	return dlls;
-}
-
 export fn collect_output(userdata : cptr, data : cptr, size : u64) : void {
 	const out = from_cptr(userdata, Output);
 	const bytes = mem.bytes_from_ptr(data, size as i64) as []const u8;
@@ -81,8 +72,7 @@ fn references(object : *const Output, name : []const u8) : bool {
 fn build_host(source : []const u8) : bool {
 	var c : Compiled = undefined;
 	compile(&c, "hotpatch", source);
-	var dlls = default_dlls();
-	const result = evoxc_emit_hotpatch_exe(c.module, &c.host, &dlls, 3, collect_output as cptr, (&host_object) as cptr,
+	const result = evoxc_emit_hotpatch_exe(c.module, &c.host, collect_output as cptr, (&host_object) as cptr,
 		collect_output as cptr, (&import_lib) as cptr, ignore_static_lib as cptr, null,
 		collect_output as cptr, (&manifest) as cptr, null, null);
 	destroy(&c);
@@ -92,12 +82,11 @@ fn build_host(source : []const u8) : bool {
 fn build_patch(source : []const u8) : bool {
 	var c : Compiled = undefined;
 	compile(&c, "hotpatch", source);
-	var dlls = default_dlls();
 	next_manifest.length = 0;
 	var generation : u32 = 0;
 	var patched : u32 = 0;
 	import_lib.length = 0;
-	const result = evoxc_emit_hotpatch_dll(c.module, &c.host, &dlls, 3, (&manifest.bytes[0]) as cptr, manifest.length as u64,
+	const result = evoxc_emit_hotpatch_dll(c.module, &c.host, (&manifest.bytes[0]) as cptr, manifest.length as u64,
 		collect_output as cptr, (&patch_object) as cptr, collect_output as cptr, (&import_lib) as cptr,
 		ignore_static_lib as cptr, null, collect_output as cptr, (&next_manifest) as cptr, null, null, &generation, &patched);
 	destroy(&c);

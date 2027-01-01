@@ -1627,7 +1627,7 @@ An `extern fn` can name the DLL that exports it:
 extern "user32.dll" fn MessageBoxA(window : cptr, text : cstr, caption : cstr, flags : u32) : i32;
 ```
 
-`evoxc build` imports the function from that DLL, and fails if the DLL does not export it. Without a name it searches `kernel32.dll`, `ucrtbase.dll`, `ntdll.dll` and the DLLs given with `--lib`. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the directory of the file which declares the `extern`, so a module can carry its libraries with it. If there is no library there, the path starts at the directory of the script:
+`evoxc build` imports the function from that DLL directly without loading the DLL at build time; every non-builtin `extern fn` in a Windows executable must name its DLL or static library. A name ending in `.lib` is a static library, which `evoxc build` links into the executable. A relative path starts at the directory of the file which declares the `extern`, so a module can carry its libraries with it. If there is no library there, the path starts at the directory of the script:
 
 ```cpp
 extern "lib/shokado.lib" fn skd_context_fini(context : *u8) : bool;
@@ -4006,7 +4006,6 @@ In an executable:
 | `-o FILE` | The file to write. |
 | `--kind exe\|obj\|c\|wasm` | An executable (the default), an x64 COFF object to link with your own linker and the C runtime libraries, C99 source, or [WebAssembly](#webassembly). C source and WebAssembly do not support `yield`. |
 | `--subsystem console\|windows` | The subsystem of an executable, `console` by default. With `windows` no console window opens, so trap and panic messages are not visible unless stderr is redirected. |
-| `--lib DLL` | Also search `DLL` for extern functions that do not name their library. Repeatable. `kernel32.dll`, `ucrtbase.dll` and `ntdll.dll` are always searched. |
 | `-g` | Debug info. An executable gets a `.pdb` next to it; an object carries CodeView line tables, so link it with `/DEBUG`. Not for `--kind c` or `wasm`. |
 
 With `-g` a native debugger can set breakpoints, step through the source, name the functions on the call stack and show parameters, local and global variables. The code is not optimized, so it is slower and uses more stack. The `.pdb` and the object contain the absolute paths of the source files.

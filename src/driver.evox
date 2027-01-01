@@ -22,14 +22,14 @@ def host_os = target.os == .Linux ? import("host_linux") : import("host_windows"
 
 // C runtime. fopen, fclose, fread, fwrite, fseek, ftell, remove, strlen and strtod come
 // from the standard headers in C builds (see is_standard_header_func in ssa/emit_c.evox).
-pub extern fn fopen(path : cptr, mode : cstr) : cptr;
-pub extern fn fclose(file : cptr) : i32;
-extern fn fread(data : cptr, size : u64, count : u64, file : cptr) : u64;
-extern fn fwrite(data : cptr, size : u64, count : u64, file : cptr) : u64;
-extern fn fseek(file : cptr, offset : i32, origin : i32) : i32;
-extern fn ftell(file : cptr) : i32;
-extern fn remove(path : cptr) : i32;
-extern fn strtod(text : cptr, end : *cptr) : f64;
+pub extern "ucrtbase.dll" fn fopen(path : cptr, mode : cstr) : cptr;
+pub extern "ucrtbase.dll" fn fclose(file : cptr) : i32;
+extern "ucrtbase.dll" fn fread(data : cptr, size : u64, count : u64, file : cptr) : u64;
+extern "ucrtbase.dll" fn fwrite(data : cptr, size : u64, count : u64, file : cptr) : u64;
+extern "ucrtbase.dll" fn fseek(file : cptr, offset : i32, origin : i32) : i32;
+extern "ucrtbase.dll" fn ftell(file : cptr) : i32;
+extern "ucrtbase.dll" fn remove(path : cptr) : i32;
+extern "ucrtbase.dll" fn strtod(text : cptr, end : *cptr) : f64;
 
 def STDOUT = 1;
 def STDERR = 2;
@@ -1148,8 +1148,6 @@ struct Options {
 	patch_target : cptr; // build a hot-patch DLL for this executable
 	watch : bool;        // watch source files and rebuild patches on save
 	imports : cptr;       // ImportContext
-	dlls : [16]ex_string_view; // searched for undefined symbols
-	dll_count : i32;
 }
 
 fn usage() : void {
@@ -1166,7 +1164,6 @@ fn usage() : void {
 	out_line("  --kind exe|obj|c|wasm        Executable (default), x64 COFF object, C99 source or WebAssembly");
 	out_line("  --target windows|linux       Target operating system (default: windows)");
 	out_line("  --subsystem console|windows  Of an executable; windows opens no console");
-	out_line("  --lib DLL                    Also import into an executable from DLL (repeatable)");
 	out_line("  --resource FILE              Link a compiled .res file into a Windows executable");
 	out_line("  --hotpatch                   Build a hot-patchable executable and <exe>.evoxhp manifest");
 	out_line("  --patch EXE                  Build a hot-patch DLL (+ .pdb with -g) for EXE");
@@ -1433,13 +1430,13 @@ fn write_executable(module : *CModule, host : *ex_host, options : *Options) : i3
 	var result : ex_result = .EX_RESULT_FAILURE;
 	if obj.handle != null and lib.handle != null and (not options.hotpatch or manifest.handle != null) {
 		if options.hotpatch {
-			result = evoxc_emit_hotpatch_exe(module, host, &options.dlls, options.dll_count,
+			result = evoxc_emit_hotpatch_exe(module, host,
 				evoxc_file_write as cptr, (&obj) as cptr, evoxc_file_write as cptr, (&lib) as cptr,
 				evoxc_add_static_lib as cptr, (&static_libs) as cptr,
 				evoxc_file_write as cptr, (&manifest) as cptr,
 				source_path_callback(options), options.imports);
 		} else {
-			result = evoxc_emit_exe(module, host, &options.dlls, options.dll_count,
+			result = evoxc_emit_exe(module, host,
 				evoxc_file_write as cptr, (&obj) as cptr, evoxc_file_write as cptr, (&lib) as cptr,
 				evoxc_add_static_lib as cptr, (&static_libs) as cptr,
 				source_path_callback(options), options.imports);
@@ -1542,7 +1539,7 @@ fn write_patch(module : *CModule, host : *ex_host, options : *Options, out_dll_p
 	var patched_count : u32 = 0;
 	var result : ex_result = .EX_RESULT_FAILURE;
 	if obj.handle != null and lib.handle != null and next_manifest.handle != null {
-		result = evoxc_emit_hotpatch_dll(module, host, &options.dlls, options.dll_count,
+		result = evoxc_emit_hotpatch_dll(module, host,
 			base_manifest.begin as cptr, base_manifest.length as u64,
 			evoxc_file_write as cptr, (&obj) as cptr,
 			evoxc_file_write as cptr, (&lib) as cptr,
@@ -1755,7 +1752,7 @@ fn command_name(command : Command) : []const u8 {
 }
 
 fn takes_value(option : []const u8) : bool {
-	return option == "-o" or option == "--kind" or option == "--target" or option == "--subsystem" or option == "--lib"
+	return option == "-o" or option == "--kind" or option == "--target" or option == "--subsystem"
 		or option == "--export-macro" or option == "--entry" or option == "--dir" or option == "--plugins-dir"
 		or option == "--patch" or option == "--resource";
 }
@@ -1765,7 +1762,7 @@ fn is_option_of(option : []const u8, command : Command) : bool {
 	if option == "--target" or option == "--pub-usage" or option == "--unused-imports" { return command != .Run; }
 	if option == "--dump-bytecode" { return command != .Build; }
 	if option == "--entry" or option == "--no-jit" { return command == .Run; }
-	return command == .Build and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--lib" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch" or option == "--resource");
+	return command == .Build and (option == "-o" or option == "-g" or option == "--kind" or option == "--subsystem" or option == "--export-macro" or option == "--hotpatch" or option == "--patch" or option == "--watch" or option == "--resource");
 }
 
 fn is_known_option(option : []const u8) : bool {
@@ -1824,10 +1821,6 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 	var options : Options = zero;
 	options.target_os = target.os == .Linux ? 1 : 0;
 	options.enable_jit = true;
-	options.dlls[0] = view_of("kernel32.dll");
-	options.dlls[1] = view_of("ucrtbase.dll");
-	options.dlls[2] = view_of("ntdll.dll");
-	options.dll_count = 3;
 	var imports : ImportContext = zero;
 	options.imports = (&imports) as cptr;
 	var script_argument : i32 = 2;
@@ -1909,14 +1902,6 @@ fn run_command(argc : i32, argv : cptr) : i32 {
 					if text[i] == '"' { return fail("Error: ", option, " path cannot contain a quote"); }
 				}
 				options.resource_path = value;
-			case "--lib":
-				exe_option = option;
-				if options.dll_count >= 16 {
-					err_line("Error: Too many --lib options");
-					return 1;
-				}
-				options.dlls[options.dll_count] = view_of(text);
-				options.dll_count += 1;
 			case: {}
 		}
 		script_argument += 1;
