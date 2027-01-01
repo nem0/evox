@@ -141,6 +141,17 @@ pub fn show_message_box(owner : ?os.Window, title : []const u8, text : []const u
 
 pub fn poll_event(event : *os.Event) : bool { return false; }
 pub fn wait_event(event : *os.Event) : bool { return false; }
+pub fn set_title(window : cptr, title : []const u8) : void {}
+pub fn window_exists(window : cptr) : bool { return false; }
+pub fn set_pointer(window : cptr, shape : os.PointerShape) : void {}
+pub fn capture_mouse(window : cptr) : void {}
+pub fn mouse_captured(window : cptr) : bool { return false; }
+pub fn release_mouse() : void {}
+pub fn is_key_down(key : os.Key) : bool { return false; }
+pub fn is_mouse_down(button : os.MouseButton) : bool { return false; }
+pub fn double_click_ms() : u32 { return 500; }
+pub fn wait_for_events(milliseconds : u32, thread : ?os.Thread) : void {}
+pub fn thread_finished(thread : Thread) : bool { return false; }
 
 pub fn ticks() : u64 {
 	var ts : Timespec = zero;

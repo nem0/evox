@@ -35,14 +35,22 @@ pub enum Key : u32 {
 	None = 0, // a key that is not listed here
 	Backspace = 8, Tab,
 	Enter = 13,
-	Shift = 16, Control,
+	Shift = 16, Control, Alt,
 	Escape = 27,
 	Space = 32, PageUp, PageDown, End, Home, Left, Up, Right, Down,
 	Insert = 45, Delete,
 	Num0 = 48, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
 	A = 65, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-	F1 = 112, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
+	Numpad0 = 96, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
+	Multiply, Add, Separator, Subtract, Decimal, Divide,
+	F1 = 112, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+	// punctuation, named after the US layout, other layouts put other characters on these keys
+	Semicolon = 186, Equals, Comma, Minus, Period, Slash, Backquote,
+	LeftBracket = 219, Backslash, RightBracket, Quote
 }
+
+// The shape of the mouse pointer.
+pub enum PointerShape { Arrow, Text, LeftRight, UpDown, Move }
 
 pub enum MouseButton { Left, Right, Middle }
 
@@ -103,6 +111,36 @@ pub fn open_window(title : []const u8, width : i32, height : i32, style : Window
 pub fn close_window(window : Window) : void { platform.close_window(window.handle); }
 
 pub fn is_minimized(window : Window) : bool { return platform.is_minimized(window.handle); }
+
+// Changes the title of the window. A title longer than 1023 bytes is cut off.
+pub fn set_title(window : Window, title : []const u8) : void { platform.set_title(window.handle, title); }
+
+// False once the window is destroyed.
+pub fn window_exists(window : Window) : bool { return platform.window_exists(window.handle); }
+
+// The pointer shown over the client area of the window, an arrow until this is called.
+pub fn set_pointer(window : Window, shape : PointerShape) : void { platform.set_pointer(window.handle, shape); }
+
+// Sends the mouse events to the window also while the pointer is outside it, until release_mouse.
+pub fn capture_mouse(window : Window) : void { platform.capture_mouse(window.handle); }
+
+// False also after the system takes the capture away, e.g. for a dialog.
+pub fn mouse_captured(window : Window) : bool { return platform.mouse_captured(window.handle); }
+
+pub def release_mouse = platform.release_mouse;
+
+// Whether the key or button was down at the time of the last event taken, not necessarily now.
+pub def is_key_down = platform.is_key_down;
+pub def is_mouse_down = platform.is_mouse_down;
+
+// The longest time between the two clicks of a double click, in milliseconds.
+pub def double_click_ms = platform.double_click_ms;
+
+// Sleeps until there are events or `thread` ends, for at most `milliseconds`. Takes no event.
+pub fn wait_for_events(milliseconds : u32, thread : ?Thread) : void { platform.wait_for_events(milliseconds, thread); }
+
+// Whether the thread has ended. It still has to be passed to join_thread or detach_thread.
+pub def thread_finished = platform.thread_finished;
 
 // Shows a modal message to the user (or writes it to stderr / output where there is no GUI).
 pub def message_box = platform.message_box;

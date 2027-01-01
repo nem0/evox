@@ -102,6 +102,18 @@ extern "user32.dll" fn TranslateMessage(message : *const MSG) : i32;
 extern "user32.dll" fn DispatchMessageA(message : *const MSG) : i64;
 extern "user32.dll" fn LoadCursorA(instance : cptr, cursor_name : cptr) : cptr;
 extern "user32.dll" fn IsIconic(window : cptr) : i32;
+extern "user32.dll" fn IsWindow(window : cptr) : i32;
+extern "user32.dll" fn SetWindowTextA(window : cptr, text : cptr) : i32;
+extern "user32.dll" fn SetCursor(cursor : cptr) : cptr;
+extern "user32.dll" fn SetPropA(window : cptr, name : cstr, data : cptr) : i32;
+extern "user32.dll" fn GetPropA(window : cptr, name : cstr) : cptr;
+extern "user32.dll" fn RemovePropA(window : cptr, name : cstr) : cptr;
+extern "user32.dll" fn SetCapture(window : cptr) : cptr;
+extern "user32.dll" fn GetCapture() : cptr;
+extern "user32.dll" fn ReleaseCapture() : i32;
+extern "user32.dll" fn GetKeyState(key : i32) : i16;
+extern "user32.dll" fn GetDoubleClickTime() : u32;
+extern "user32.dll" fn MsgWaitForMultipleObjectsEx(count : u32, handles : cptr, milliseconds : u32, mask : u32, flags : u32) : u32;
 extern "user32.dll" fn LoadImageA(instance : cptr, name : cptr, kind : u32, width : i32, height : i32, flags : u32) : cptr;
 extern "user32.dll" fn GetSystemMetrics(index : i32) : i32;
 extern "kernel32.dll" fn EnumResourceNamesA(module : cptr, kind : cptr, callback : cptr, param : cptr) : i32;
@@ -246,6 +258,7 @@ def WM_DESTROY = 0x0002;
 def WM_SIZE = 0x0005;
 def WM_PAINT = 0x000F;
 def WM_CLOSE = 0x0010;
+def WM_SETCURSOR = 0x0020;
 def WM_KEYDOWN = 0x0100;
 def WM_KEYUP = 0x0101;
 def WM_CHAR = 0x0102;
@@ -267,6 +280,10 @@ def MEM_RELEASE = 0x8000;
 def PAGE_NOACCESS = 0x01;
 def PAGE_READWRITE = 0x04;
 def PAGE_EXECUTE_READ = 0x20;
+
+def HTCLIENT = 1;
+def QS_ALLINPUT = 0x04FF;
+def MWMO_INPUTAVAILABLE = 0x0004;
 
 def QUEUE_SIZE = 256;
 
@@ -321,8 +338,18 @@ export fn evox_os_window_proc(window : cptr, message : u32, wparam : u64, lparam
 		push(os.Event { window, os.Close {} });
 		return 0;
 	}
+	// the system puts the pointer of the class back at every move, unless this says otherwise
+	if message == WM_SETCURSOR and (lparam & 0xffff) == HTCLIENT {
+		const shape = GetPropA(window, "evox.pointer") as u64;
+		if shape != 0 {
+			show_pointer((shape - 1) as os.PointerShape);
+			return 1;
+		}
+	}
 	match message {
-		case WM_DESTROY: if g_windows > 0 { g_windows -= 1; }
+		case WM_DESTROY:
+			_ = RemovePropA(window, "evox.pointer");
+			if g_windows > 0 { g_windows -= 1; }
 		// DefWindowProcA below clears the window, what is drawn after the event stays
 		case WM_PAINT: push(os.Event { window, os.Paint {} });
 		case WM_SIZE:
@@ -413,6 +440,54 @@ pub fn open_window(title : []const u8, width : i32, height : i32, window_style :
 pub fn close_window(window : cptr) : void { _ = DestroyWindow(window); }
 
 pub fn is_minimized(window : cptr) : bool { return IsIconic(window) != 0; }
+
+pub fn set_title(window : cptr, title : []const u8) : void {
+	var name : [1024]u8 = zero;
+	const length = title.length < 1023 ? title.length : 1023;
+	for i in 0..length { name[i] = title[i]; }
+	_ = SetWindowTextA(window, (&name[0]) as cptr);
+}
+
+pub fn window_exists(window : cptr) : bool { return IsWindow(window) != 0; }
+
+fn show_pointer(shape : os.PointerShape) : void {
+	// the system's cursors, in the order of PointerShape
+	const ids : [5]u64 = [32512, 32513, 32644, 32645, 32646];
+	_ = SetCursor(LoadCursorA(null, ids[shape as isize] as cptr));
+}
+
+// the window property "evox.pointer" holds the shape plus one, it is unset for the arrow of the class
+pub fn set_pointer(window : cptr, shape : os.PointerShape) : void {
+	_ = SetPropA(window, "evox.pointer", (shape as u64 + 1) as cptr);
+	// WM_SETCURSOR comes only with the next move, and not at all while the mouse is captured
+	show_pointer(shape);
+}
+
+pub fn capture_mouse(window : cptr) : void { _ = SetCapture(window); }
+pub fn mouse_captured(window : cptr) : bool { return window != null and GetCapture() == window; }
+pub fn release_mouse() : void { _ = ReleaseCapture(); }
+
+pub fn is_key_down(key : os.Key) : bool { return GetKeyState(key as i32) < 0; }
+
+pub fn is_mouse_down(button : os.MouseButton) : bool {
+	const codes : [3]i32 = [1, 2, 4]; // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON
+	return GetKeyState(codes[button as isize]) < 0;
+}
+
+pub fn double_click_ms() : u32 { return GetDoubleClickTime(); }
+
+pub fn wait_for_events(milliseconds : u32, thread : ?os.Thread) : void {
+	if g_count > 0 { return; }
+	var handle : cptr = null;
+	var count : u32 = 0;
+	if const waited = thread {
+		handle = waited.handle;
+		count = 1;
+	}
+	_ = MsgWaitForMultipleObjectsEx(count, (&handle) as cptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+}
+
+pub fn thread_finished(thread : Thread) : bool { return WaitForSingleObject(thread.handle, 0) == 0; }
 
 pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind) : void {
 	_ = show_message_box(null, title, text, kind == .Error ? .Error : .Info);
