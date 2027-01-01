@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+
+      # builds the compiler with bin\evoxc.exe, checks that it reproduces itself, builds the tests
+      - name: Build
+        run: .\build.bat tests
+
+      - name: Test
+        run: .\build\tests.exe
+
+      - name: Compile committed C bootstrap
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /c /Fobuild\committed.obj evox_bootstrap.c
+
+      # replaces bin\evoxc.exe and evox_bootstrap.c in the runner's checkout with ones built from src
+      - name: Build compiler and C bootstrap from sources
+        run: .\build.bat
+
+      - name: Check that the committed C bootstrap is up to date
+        run: git diff --exit-code --stat evox_bootstrap.c || (echo evox_bootstrap.c is out of date, run build.bat and commit it & exit /b 1)
+
+      - name: Compile generated C bootstrap
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /c /Fobuild\generated.obj evox_bootstrap.c
+
+      - name: Build samples
+        run: |
+          call samples\winapi\build.bat || exit /b 1
+          call samples\dx12\build.bat || exit /b 1
+          call samples\vulkan\build.bat || exit /b 1

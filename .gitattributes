@@ -1,0 +1,5 @@
+# std sources are embedded into the compiler byte for byte, so line endings must not vary
+*.evox           text eol=lf
+evox_bootstrap.c text eol=lf
+# cmd can misread labels in files with LF
+*.bat            text eol=crlf
