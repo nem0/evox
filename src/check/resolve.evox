@@ -961,21 +961,6 @@ fn check_unit_function_bodies(c : *Checker, unit : *Unit) : bool {
 	return ok;
 }
 
-struct LockedArena {
-	arena : ex_arena;
-	inner : *ex_arena;
-	lock : os.Mutex;
-	unit : *Unit;
-}
-
-export fn ex_self_locked_arena_alloc(user_data : cptr, size : u64, align : u64) : cptr {
-	const la = from_cptr(user_data, LockedArena);
-	os.lock(&la.lock);
-	const p = la.inner.allocate(la.inner.user_data, size, align);
-	os.unlock(&la.lock);
-	return p;
-}
-
 struct CheckParallelCtx {
 	units : **Unit;
 	workers : *Checker;
@@ -1050,13 +1035,11 @@ pub fn typecheck_units(c : *Checker) : bool {
 		c.defer_function_bodies = false;
 		if not phase2a_ok { return false; }
 
-		// Pre-build symbol and lookup tables so Phase 2b lookups are read-only. Give every unit a
-		// dedicated locked arena: other workers allocate in it too, when they instantiate its templates
-		// or check a body which they run at compile time.
+		// Pre-build symbol and lookup tables so Phase 2b lookups are read-only. Give every unit its own
+		// arena. Other workers allocate in it too, when they instantiate its templates or check a body
+		// which they run at compile time.
 		var parallel_units : Vec(*Unit) = undefined;
 		parallel_units.init_cap(c.module.arena, c.module.units.size);
-		var locked_arenas : Vec(*LockedArena) = undefined;
-		locked_arenas.init_cap(c.module.arena, 16);
 		const worker_count = host.max_workers > 32 ? 32 : host.max_workers;
 		c.module.worker_arenas.reserve(c.module.worker_arenas.size + c.module.units.size + (worker_count as i32));
 		for u in 0..c.module.units.size {
@@ -1065,15 +1048,7 @@ pub fn typecheck_units(c : *Checker) : bool {
 			ensure_lookup_table(unit);
 			var wa : ex_arena = undefined;
 			ex_default_arena_create(&wa);
-			const inner = c.module.worker_arenas.push(wa);
-			const la = alloc_zeroed(c.module.arena, LockedArena);
-			la.inner = inner;
-			la.unit = unit;
-			la.arena.allocate = (ex_self_locked_arena_alloc as cptr) as extern fn(cptr, u64, u64) : cptr;
-			la.arena.restore = null;
-			la.arena.user_data = la as cptr;
-			unit.arena = &la.arena;
-			_ = locked_arenas.push(la);
+			unit.arena = c.module.worker_arenas.push(wa);
 			_ = parallel_units.push(unit);
 		}
 
@@ -1118,10 +1093,6 @@ pub fn typecheck_units(c : *Checker) : bool {
 				from_cptr(aborted_mem, u8)
 			};
 			host.parallel_for(host.parallel_for_userdata, parallel_units.size as u32, ex_self_typecheck_unit_task as cptr, (&ctx) as cptr);
-			for li in 0..locked_arenas.size {
-				const la = locked_arenas.get(li);
-				la.unit.arena = la.inner;
-			}
 			for i in 0..parallel_units.size {
 				if raw_element_at(aborted_mem, i, u8).* != 0 { c.comptime_aborted = true; }
 				if raw_element_at(ok_mem, i, u8).* == 0 { return false; }

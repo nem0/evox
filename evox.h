@@ -273,6 +273,7 @@ typedef struct ex_host {
 	void* native_resolver_userdata;
 
 	// Optional parallel-for callback. If NULL (or max_workers <= 1), compilation runs sequentially.
+	// Otherwise `arena.allocate` must be safe to call from the workers at the same time.
 	ex_parallel_for_fn parallel_for;
 	void* parallel_for_userdata;
 	u32 max_workers;

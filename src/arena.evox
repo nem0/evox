@@ -1,7 +1,10 @@
 // Virtual-memory-backed bump arena. Its control block lives at the start of the reserved region,
 // so creating one needs no heap allocation.
+// Threads can allocate from one arena at the same time. Restoring and destroying it can not overlap
+// with allocations.
 
 import "std:os" as os
+import "std:atomic" as atomic
 import "capi_types"
 import "base"
 
@@ -41,19 +44,26 @@ export fn ex_default_arena_allocate(user_data : cptr, size : u64, align : u64) :
 
 	var arena : *ex_default_arena = from_cptr(user_data, ex_default_arena);
 	var base_addr : u64 = arena.base as u64;
-	var start : u64 = align_up_u64(base_addr + arena.cursor, a) - base_addr;
-	var end : u64 = start + size;
-	if end > arena.committed_size {
+	const cursor = from_cptr((&arena.cursor) as cptr, i64);
+	const committed = from_cptr((&arena.committed_size) as cptr, i64);
+	while true {
+		const old_cursor = atomic.load(cursor);
+		const start : u64 = align_up_u64(base_addr + old_cursor as u64, a) - base_addr;
+		const end : u64 = start + size;
 		if end < start or end > arena.reserve_size { return null; }
-		var committed_end : u64 = align_up_u64(end, DEFAULT_ARENA_COMMIT_GRANULARITY);
-		if committed_end > arena.reserve_size { committed_end = arena.reserve_size; }
-		var commit_base : cptr = (base_addr + arena.committed_size) as cptr;
-		var commit_size : u64 = committed_end - arena.committed_size;
-		if not os.commit(commit_base, commit_size) { return null; }
-		arena.committed_size = committed_end;
+		const old_committed = atomic.load(committed);
+		if end > old_committed as u64 {
+			var committed_end : u64 = align_up_u64(end, DEFAULT_ARENA_COMMIT_GRANULARITY);
+			if committed_end > arena.reserve_size { committed_end = arena.reserve_size; }
+			// threads may commit the same pages, which is harmless
+			if not os.commit((base_addr + old_committed as u64) as cptr, committed_end - old_committed as u64) { return null; }
+			_ = atomic.compare_exchange(committed, old_committed, committed_end as i64);
+			// start over, another thread may have changed the size or moved the cursor
+			continue;
+		}
+		if atomic.compare_exchange(cursor, old_cursor, end as i64) { return (base_addr + start) as cptr; }
 	}
-	arena.cursor = end;
-	return (base_addr + start) as cptr;
+	return null;
 }
 
 export fn ex_default_arena_restore(user_data : cptr, ptr : cptr) : void {
