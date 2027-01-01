@@ -591,6 +591,19 @@ fn b_suspend(b : *Builder, tok : Token, yield_val : ?*Expression) : void {
 	if b.yield_type.kind != .Void {
 		var yv = null_lit(b.arena, tok);
 		if const v = yield_val { yv = b_clone_expr(b, v); }
+		if b.yield_type.kind == .Nullable {
+			// Bind the payload before promoting it to the nullable resume result.
+			const tmp = new_statement_in(b.arena, VarDeclStatement, .VarDecl);
+			init_var_decl_types(tmp);
+			tmp.base.token = tok;
+			tmp.name = "__coro_yield";
+			tmp.name_token = make_tok(tok, .Identifier, tmp.name);
+			tmp.type_expr = type_expr(b.arena, tok, b.yield_type);
+			tmp.expression = yv;
+			tmp.is_immutable = true;
+			b_emit(b, cast(tmp, Statement));
+			yv = ident(b.arena, tok, tmp.name);
+		}
 		b_emit(b, return_stmt(b.arena, tok, yv));
 	} else if b.return_type.kind != .Void {
 		b_emit(b, return_stmt(b.arena, tok, null_lit(b.arena, tok)));

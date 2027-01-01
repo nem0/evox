@@ -72,6 +72,27 @@ pub struct Entry {
 	is_directory : bool;
 }
 
+pub struct DirectoryEntry {
+	name : []const u8;
+	is_directory : bool;
+	is_reparse_point : bool; // Windows filesystem metadata
+}
+
+pub enum DirectoryResult { Complete, Stopped, OpenFailed, ReadFailed }
+
+// The callback borrows the name until it returns. Return false to stop.
+pub fn for_each_entry(path : []const u8, visit : closure(entry : DirectoryEntry) : bool) : DirectoryResult {
+	var directory = open_directory(path) else return .OpenFailed;
+	defer close_directory(&directory);
+	var entry : DirectoryEntry = zero;
+	while true {
+		const found = platform.read_directory_entry(&directory, &entry) else return .ReadFailed;
+		if not found { return .Complete; }
+		if not visit(entry) { return .Stopped; }
+	}
+	return .Complete;
+}
+
 // An iteration over the entries of a directory:
 //   var directory = fs.open_directory("data") else return;
 //   defer fs.close_directory(&directory);
@@ -82,7 +103,14 @@ pub def Directory = platform.Directory;
 // An empty path is the current directory.
 pub def open_directory = platform.open_directory;
 
-// False when there are no more. "." and ".." are skipped. The name is valid until the next call.
-pub def next_entry = platform.next_entry;
+// False at end or on error. "." and ".." are skipped. The name is valid until the next call.
+pub fn next_entry(directory : *Directory, entry : *Entry) : bool {
+	var found : DirectoryEntry = zero;
+	const available = platform.read_directory_entry(directory, &found) else return false;
+	if not available { return false; }
+	entry.name = found.name;
+	entry.is_directory = found.is_directory;
+	return true;
+}
 
 pub def close_directory = platform.close_directory;

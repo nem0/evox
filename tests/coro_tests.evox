@@ -1,6 +1,25 @@
 import "../tests/harness"
 
 pub fn coro_tests() : void {
+	returns("CoroNullableYieldDistinguishesValueNullAndDone", "
+coro chunks() yields ?[]const u8 : void {
+	yield \"chunk\";
+	yield null;
+}
+
+fn main() : i32 {
+	var seen = 0;
+	for index, chunk in chunks() {
+		if index == 0 {
+			const bytes = chunk else return -1;
+			if bytes != \"chunk\" { return -2; }
+		} else if chunk != null { return -3; }
+		seen += 1;
+	}
+	return seen;
+}
+	", "main", 2);
+
 	returns("CoroBasicSuspendAndDone", "
 var steps : i32 = 0;
 

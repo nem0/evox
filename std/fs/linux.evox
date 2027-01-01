@@ -41,6 +41,7 @@ extern fn getcwd(buffer : *u8, size : u64) : cptr;
 extern fn chdir(path : *const u8) : i32;
 extern fn opendir(name : *const u8) : cptr;
 extern fn readdir(dir : cptr) : ?*Dirent;
+extern fn __errno_location() : *i32;
 extern fn closedir(dir : cptr) : i32;
 extern fn dirfd(dir : cptr) : i32;
 extern fn syscall(number : i64, a0 : i64, a1 : cptr, a2 : cptr, a3 : i32) : i64;
@@ -161,20 +162,27 @@ pub struct Directory {
 }
 
 pub fn open_directory(path : []const u8) : ?Directory {
+	if path.length >= PATH_MAX { return null; }
 	var name = path.length == 0 ? terminated(".") : terminated(path);
 	const handle = opendir(&name.data[0]);
 	if handle == null { return null; }
 	return Directory { handle };
 }
 
-pub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool {
+pub fn read_directory_entry(directory : *Directory, entry : *fs.DirectoryEntry) : ?bool {
+	const error = __errno_location();
 	while true {
-		const ent = readdir(directory.handle) else return false;
+		error.* = 0;
+		const ent = readdir(directory.handle) else {
+			if error.* == 0 { return false; }
+			return null;
+		};
 		var length : isize = 0;
 		while length < 256 and ent.d_name[length] != 0 { length += 1; }
 		const name : []const u8 = ent.d_name[0:length];
 		if name == "." or name == ".." { continue; }
 		entry.name = name;
+		entry.is_reparse_point = false;
 		if ent.d_type == DT_DIR {
 			entry.is_directory = true;
 		} else if ent.d_type == DT_UNKNOWN {

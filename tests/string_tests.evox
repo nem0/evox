@@ -189,6 +189,32 @@ fn main() : i32 {
 }
 	", "main", 0);
 
+	returns("StdStringsFormat", "
+import \"std:strings\" as strings
+
+fn main() : i32 {
+	var buffer : [128]u8 = zero;
+	const name : []const u8 = \"rock\";
+	if strings.format(buffer) != \"\" { return 1; }
+	if strings.format(buffer, `{name}.fbx`) != \"rock.fbx\" { return 2; }
+	const smallest : i64 = -9223372036854775807 - 1;
+	if strings.format(buffer, smallest) != \"-9223372036854775808\" { return 3; }
+	const largest : u64 = 18446744073709551615;
+	if strings.format(buffer, largest) != \"18446744073709551615\" { return 4; }
+	if strings.format(buffer, `{0} {-5} {true} {false}`) != \"0 -5 true false\" { return 5; }
+	const half : f32 = 1.5;
+	const large : f64 = 1.0e20;
+	const small : f64 = -2.5e-7;
+	if strings.format(buffer, `{half} {large} {small}`) != \"1.5 1e+20 -2.5e-07\" { return 6; }
+	var short : [6]u8 = zero;
+	if strings.format(short, `{name}{12345}`) != \"rock12\" { return 7; }
+	var length = strings.format(buffer, `a{1}`).length;
+	length += strings.format(buffer[length:buffer.length], `b{2}`).length;
+	if buffer[0:length] != \"a1b2\" { return 8; }
+	return 0;
+}
+	", "main", 0);
+
 	returns("StdStringsStartsWithEndsWith", "
 import \"std:strings\"
 

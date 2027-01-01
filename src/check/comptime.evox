@@ -143,7 +143,7 @@ pub fn comptime_value_matches_expected(c : *Checker, value : ComptimeValue, opti
 fn coerce_to_nullable(c : *Checker, value : ComptimeValue, target : *ResolvedType) : ComptimeValue {
 	const inner = cast(target, NullableResolvedType).inner;
 	var source = value;
-	if value.value_type.kind == .Nullable {
+	if value.value_type.kind == .Nullable and not types_equal(value.value_type, inner) {
 		if not types_equal(value.value_type, target) { return no_value(); }
 		if not nullable_has_value(inner, bytes_of(value)) {
 			var bytes = reserve_comptime_bytes(c, type_byte_size(target) as u64) else { return no_value(); };

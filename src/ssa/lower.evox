@@ -809,7 +809,7 @@ pub fn lower_implicit_conversion(l : *Lowerer, expr : *Expression, target_type :
 			}
 			return lower_implicit_conversion(l, expr, inner);
 		}
-		if expr.resolved_type.kind == .Nullable {
+		if expr.resolved_type.kind == .Nullable and not types_equal(expr.resolved_type, inner) {
 			return convert_scalar(l, lower_expr(l, expr, true), target_type);
 		}
 		if is_pointer_payload(inner) {

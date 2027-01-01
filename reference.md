@@ -3128,11 +3128,19 @@ import "std:strings"
 fn startsWith(text : []const u8, prefix : []const u8) : bool
 fn endsWith(text : []const u8, suffix : []const u8) : bool
 fn parseF32(text : []const u8) : ?f32
+fn format(out : []u8, values : ...any) : []u8
 ```
 
 - `startsWith` and `endsWith` compare bytes, so they are case sensitive. Every text starts and ends with `""`.
 - `parseF32(text)` accepts `[+-]digits[.digits][(e|E)[+-]digits]`, with a digit before or after the point. It returns `null` for anything else, including surrounding spaces, `inf` and `nan`, and for values too large for an `f32`.
 - The result can differ from the closest `f32` in the last bit.
+- `format(out, values)` writes the values into `out` one after another, formatted as by [`print`](#printing), and returns the part written. What does not fit is cut off, and no terminating zero is added. With an [interpolated string](#strings) it builds text in a buffer, and the returned length is where to continue:
+
+```cpp
+var line : [256]u8 = zero;
+var n = strings.format(line, `found {count} files`).length;
+n += strings.format(line[n:line.length], ` in {folder}`).length;
+```
 
 ## Atomics
 

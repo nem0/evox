@@ -107,6 +107,110 @@ extern "user32.dll" fn GetSystemMetrics(index : i32) : i32;
 extern "kernel32.dll" fn EnumResourceNamesA(module : cptr, kind : cptr, callback : cptr, param : cptr) : i32;
 extern "user32.dll" fn MessageBoxA(window : cptr, text : cptr, caption : cptr, flags : u32) : i32;
 
+extern "user32.dll" fn OpenClipboard(window : cptr) : i32;
+extern "user32.dll" fn CloseClipboard() : i32;
+extern "user32.dll" fn EmptyClipboard() : i32;
+extern "user32.dll" fn SetClipboardData(format : u32, memory : cptr) : cptr;
+extern "user32.dll" fn GetClipboardData(format : u32) : cptr;
+extern "kernel32.dll" fn GlobalAlloc(flags : u32, size : u64) : cptr;
+extern "kernel32.dll" fn GlobalFree(memory : cptr) : cptr;
+extern "kernel32.dll" fn GlobalLock(memory : cptr) : cptr;
+extern "kernel32.dll" fn GlobalUnlock(memory : cptr) : i32;
+extern "kernel32.dll" fn GlobalSize(memory : cptr) : u64;
+extern "kernel32.dll" fn MultiByteToWideChar(code_page : u32, flags : u32, text : cptr, length : i32, wide : cptr, capacity : i32) : i32;
+extern "kernel32.dll" fn WideCharToMultiByte(code_page : u32, flags : u32, wide : cptr, length : i32, text : cptr, capacity : i32, default_char : cptr, used_default : cptr) : i32;
+
+def CF_UNICODETEXT = 13;
+def GMEM_MOVEABLE = 2;
+def CP_UTF8 = 65001;
+def MB_ERR_INVALID_CHARS = 8;
+
+pub fn read_clipboard_text(out : *[]u8) : bool {
+	if OpenClipboard(null) == 0 { return false; }
+	defer _ = CloseClipboard();
+	const memory = GetClipboardData(CF_UNICODETEXT);
+	if memory == null { return false; }
+	const wide = GlobalLock(memory);
+	if wide == null { return false; }
+	defer _ = GlobalUnlock(memory);
+
+	const size = GlobalSize(memory);
+	if size < 2 or size / 2 > 2147483647 { return false; }
+	const units = mem.bytes_from_ptr(wide, size as i64) as []u16;
+	var count : isize = 0;
+	while count < units.length and units[count] != 0 { count += 1; }
+	if count == units.length { return false; }
+	if count == 0 {
+		out.* = null;
+		return true;
+	}
+
+	const length = WideCharToMultiByte(CP_UTF8, 0, wide, count as i32, null, 0, null, null);
+	if length <= 0 { return false; }
+	var text = mem.alloc(length as isize, 1) as []u8;
+	if text.length != length as isize { return false; }
+	if WideCharToMultiByte(CP_UTF8, 0, wide, count as i32, (&text[0]) as cptr, length, null, null) != length {
+		mem.free(text as []byte);
+		return false;
+	}
+	out.* = text;
+	return true;
+}
+
+pub fn write_clipboard_text(window : cptr, text : []const u8) : bool {
+	if window == null or text.length > 2147483647 { return false; }
+	var breaks : isize = 0;
+	for i in 0..text.length {
+		if text[i] == 0 { return false; }
+		if text[i] == '\n' and (i == 0 or text[i - 1] != '\r') { breaks += 1; }
+	}
+	if text.length + breaks > 2147483647 { return false; }
+
+	var source = text;
+	var crlf : []u8 = null;
+	defer { if crlf.length > 0 { mem.free(crlf as []byte); } }
+	if breaks > 0 {
+		crlf = mem.alloc(text.length + breaks, 1) as []u8;
+		if crlf.length != text.length + breaks { return false; }
+		var n : isize = 0;
+		for i in 0..text.length {
+			if text[i] == '\n' and (i == 0 or text[i - 1] != '\r') {
+				crlf[n] = '\r';
+				n += 1;
+			}
+			crlf[n] = text[i];
+			n += 1;
+		}
+		source = crlf;
+	}
+
+	var length : i32 = 0;
+	if source.length > 0 {
+		length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (&source[0]) as cptr, source.length as i32, null, 0);
+		if length <= 0 { return false; }
+	}
+
+	const size = (length as u64 + 1) * 2;
+	const memory = GlobalAlloc(GMEM_MOVEABLE, size);
+	if memory == null { return false; }
+	var transferred = false;
+	defer { if not transferred { _ = GlobalFree(memory); } }
+	const wide = GlobalLock(memory);
+	if wide == null { return false; }
+	var written : i32 = 0;
+	if length > 0 {
+		written = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (&source[0]) as cptr, source.length as i32, wide, length);
+	}
+	var units = mem.bytes_from_ptr(wide, size as i64) as []u16;
+	units[length as isize] = 0;
+	_ = GlobalUnlock(memory);
+	if written != length or OpenClipboard(window) == 0 { return false; }
+	defer _ = CloseClipboard();
+	if EmptyClipboard() == 0 { return false; }
+	transferred = SetClipboardData(CF_UNICODETEXT, memory) != null;
+	return transferred;
+}
+
 def STACK_SIZE_IS_RESERVATION = 0x10000;
 def INFINITE = 0xffffffff;
 def TLS_OUT_OF_INDEXES = 0xffffffff;

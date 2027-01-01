@@ -112,6 +112,11 @@ pub fn message_box(title : []const u8, text : []const u8, kind : os.MessageKind)
 	var nl : [1]u8 = ['\n'];
 	_ = write(2, &nl[0], 1);
 }
+// No system clipboard backend.
+pub fn read_clipboard_text(out : *[]u8) : bool { return false; }
+
+pub fn write_clipboard_text(window : cptr, text : []const u8) : bool { return false; }
+
 pub fn show_message_box(owner : ?os.Window, title : []const u8, text : []const u8, style : os.MessageBoxStyle) : os.MessageBoxResult {
 	message_box(title, text, .Info);
 	return .Unavailable;

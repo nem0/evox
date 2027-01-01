@@ -24,6 +24,29 @@ fn main() : ?i32 {
 }
 
 pub fn nullable_tests() : void {
+	returns("NestedNullablePromotion", "
+fn wrap(value : ?i32) : ? ?i32 { return value; }
+
+fn main() : i32 {
+	const present = wrap(42) else return -1;
+	const number = present else return -2;
+	const missing = wrap(null) else return -3;
+	if missing != null { return -4; }
+	return number;
+}
+	", "main", 42);
+
+	returns("ComptimeNestedNullablePromotion", "
+comptime value : ?i32 = 42;
+comptime wrapped : ? ?i32 = value;
+
+fn main() : i32 {
+	const inner = wrapped else return -1;
+	const number = inner else return -2;
+	return number;
+}
+	", "main", 42);
+
 	compiles("NullablePromotionTypechecks", "
 struct Vec3 {
 	x : f32;

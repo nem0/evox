@@ -39,8 +39,43 @@ fn t_FsReadWriteAndList() : void {
 	check(saw_dir, "directory listing missed subdir");
 }
 
+fn t_FsVisitDirectory() : void {
+	fs.create_directories("build/fs_test_tmp/visit/sub/");
+	check(fs.write_file("build/fs_test_tmp/visit/file.txt", "test"), "create test file");
+	var saw_file = false;
+	var saw_dir = false;
+	const complete = fs.for_each_entry("build/fs_test_tmp/visit") -> entry {
+		if entry.name == "file.txt" and not entry.is_directory { saw_file = true; }
+		if entry.name == "sub" and entry.is_directory { saw_dir = true; }
+		return true;
+	};
+	check(complete == .Complete and saw_file and saw_dir, "visit a file and directory to completion");
+
+	var visits : isize = 0;
+	const stopped = fs.for_each_entry("build/fs_test_tmp/visit") -> entry {
+		visits += 1;
+		return false;
+	};
+	check(stopped == .Stopped and visits == 1, "stop after the first callback");
+
+	const empty = fs.for_each_entry("build/fs_test_tmp/visit/sub") -> entry {
+		check(false, "empty directory called the visitor");
+		return false;
+	};
+	check(empty == .Complete, "an empty directory completes normally");
+
+	const failed = fs.for_each_entry("build/fs_test_tmp/visit/file.txt") -> entry {
+		check(false, "failed open called the visitor");
+		return false;
+	};
+	check(failed == .OpenFailed, "distinguish a failed open from completion");
+}
+
 pub fn fs_tests() : void {
 	begin("FsReadWriteAndList");
 	t_FsReadWriteAndList();
+	end();
+	begin("FsVisitDirectory");
+	t_FsVisitDirectory();
 	end();
 }

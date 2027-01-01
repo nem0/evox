@@ -27,5 +27,5 @@ pub struct Directory {
 }
 
 pub fn open_directory(path : []const u8) : ?Directory { return null; }
-pub fn next_entry(directory : *Directory, entry : *fs.Entry) : bool { return false; }
+pub fn read_directory_entry(directory : *Directory, entry : *fs.DirectoryEntry) : ?bool { return false; }
 pub fn close_directory(directory : *Directory) : void {}
