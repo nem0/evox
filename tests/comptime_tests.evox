@@ -41,6 +41,55 @@ fn main() : types.Int {
 pub fn comptime_tests() : void {
 	// An array given where a slice is expected has to become one at compile time too. Every `if`
 	// condition is tried at compile time, so a wrong value there silently drops a branch.
+	// `else` guards in functions evaluated at compile time, also when a call with constant arguments is folded
+	returns("ComptimeNullableElseGuard", "
+fn source(ok : bool) : ?u64 { if not ok { return null; } return 5; }
+fn narrow(ok : bool) : ?u32 { const r = source(ok) else return null; return r as u32; }
+fn value(ok : bool) : i32 { const r = source(ok) else return 100; return r as i32; }
+fn block(ok : bool) : i32 { const r = source(ok) else { const n = 200; return n; }; return r as i32; }
+comptime MISSING = value(false);
+comptime PRESENT = value(true);
+fn main() : i32 {
+	if narrow(false) != null { return 1; }
+	const n = narrow(true) else return 2;
+	if n != 5 { return 3; }
+	if MISSING != 100 { return 4; }
+	if PRESENT != 5 { return 5; }
+	if value(false) != 100 { return 6; }
+	if value(true) != 5 { return 7; }
+	if block(false) != 200 { return 8; }
+	if block(true) != 5 { return 9; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("ComptimeUnionElseGuard", "
+struct A { x : i32; }
+struct B { y : i32; }
+comptime U = union { A, B };
+fn source(ok : bool) : U { if ok { return A { 5 }; } return B { 7 }; }
+fn value(ok : bool) : i32 { const r : A = source(ok) else return 100; return r.x; }
+comptime MISSING = value(false);
+comptime PRESENT = value(true);
+fn main() : i32 {
+	if MISSING != 100 { return 1; }
+	if PRESENT != 5 { return 2; }
+	if value(false) != 100 { return 3; }
+	if value(true) != 5 { return 4; }
+	return 0;
+}
+	", "main", 0);
+
+	// a residual `else return;` is not folded, the call stays for runtime
+	returns("UnionResidualElseGuardNotFolded", "
+struct A { x : i32; }
+struct B { y : i32; }
+comptime U = union { A, B };
+fn source(ok : bool) : U { if ok { return A { 5 }; } return B { 7 }; }
+fn value(ok : bool) : B { const r : A = source(ok) else return; return B { r.x }; }
+fn main() : i32 { return value(true).y * 10 + value(false).y; }
+	", "main", 57);
+
 	returns("ComptimeArrayToSliceParam", "
 fn length_of(s : []u8) : isize { return s.length; }
 fn f() : isize { var a : [8]u8 = zero; const n = length_of(a); return n; }

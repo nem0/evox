@@ -452,6 +452,50 @@ fn eval_panic(c : *Checker, unit : *Unit, panic_expr : *PanicExpression, frame :
 	return no_value();
 }
 
+// `var x = nullable_or_union else guard;`. Binds the local, or evaluates the guard, whose result leaves
+// the function.
+fn eval_guarded_decl(c : *Checker, unit : *Unit, decl : *VarDeclStatement, frame : *ComptimeFrame) : ComptimeValue {
+	const guard = decl.else_guard else return void_value();
+	var source = evaluate(c, unit, decl.expression, frame);
+	if failed(source) { return source; }
+	// `null` and the like don't have the declared type of the initializer yet
+	source = coerce_comptime_value(c, source, decl.expression.resolved_type);
+	if failed(source) { return source; }
+
+	if source.value_type.kind == .Nullable {
+		const payload = cast(source.value_type, NullableResolvedType).inner;
+		if nullable_has_value(payload, bytes_of(source)) {
+			add_frame_local(frame, decl.name, value_of(payload, offset_of(bytes_of(source), nullable_payload_offset(payload) as u64)));
+			return void_value();
+		}
+	}
+	else if source.value_type.kind == .Union {
+		const union_type = cast(source.value_type, UnionResolvedType);
+		const tag = read_raw(bytes_of(source), 4) as i32;
+		if tag < 0 or tag >= union_type.members.size { return no_value(); }
+		const member = union_type.members.get(tag);
+		var selected = types_equal(member, decl.resolved_type);
+		if not selected and decl.resolved_type.kind == .Union {
+			const wanted = cast(decl.resolved_type, UnionResolvedType);
+			selected = contains_type(&wanted.members, member);
+		}
+		if selected {
+			const value = coerce_comptime_value(c, value_of(member, offset_of(bytes_of(source), 4)), decl.resolved_type);
+			if failed(value) { return value; }
+			add_frame_local(frame, decl.name, value);
+			return void_value();
+		}
+	}
+	else {
+		return interpret_error(c, decl.expression.token, "Comptime else guard requires a nullable or union value");
+	}
+
+	if is_residual_return_guard(decl) {
+		return interpret_error(c, guard.token, "Comptime evaluation of this statement kind is not implemented yet");
+	}
+	return eval_statement(c, unit, guard, frame);
+}
+
 pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame : *ComptimeFrame) : ComptimeValue {
 	match statement.kind {
 		case .For: return eval_for(c, unit, cast(statement, ForStatement), frame);
@@ -481,6 +525,7 @@ pub fn eval_statement(c : *Checker, unit : *Unit, statement : *Statement, frame 
 		case .If: return eval_if(c, unit, cast(statement, IfStatement), frame);
 		case .VarDecl:
 			const decl = cast(statement, VarDeclStatement);
+			if decl.else_guard != null { return eval_guarded_decl(c, unit, decl, frame); }
 			if decl.expression.kind == .Zero and is_resolved(decl.expression.resolved_type) {
 				const size = type_byte_size(decl.expression.resolved_type);
 				var bytes = reserve_comptime_bytes(c, size as u64) else { return no_value(); };

@@ -3165,6 +3165,10 @@ import "std:strings"
 fn startsWith(text : []const u8, prefix : []const u8) : bool
 fn endsWith(text : []const u8, suffix : []const u8) : bool
 fn parseF32(text : []const u8) : ?f32
+fn parseU32(text : []const u8) : ?u32
+fn parseU64(text : []const u8) : ?u64
+fn parseI32(text : []const u8) : ?i32
+fn parseI64(text : []const u8) : ?i64
 fn format(out : []u8, values : ...any) : []u8
 coro format_temp(values : ...any) yields []const u8 : void
 ```
@@ -3172,6 +3176,8 @@ coro format_temp(values : ...any) yields []const u8 : void
 - `startsWith` and `endsWith` compare bytes, so they are case sensitive. Every text starts and ends with `""`.
 - `parseF32(text)` accepts `[+-]digits[.digits][(e|E)[+-]digits]`, with a digit before or after the point. It returns `null` for anything else, including surrounding spaces, `inf` and `nan`, and for values too large for an `f32`.
 - The result can differ from the closest `f32` in the last bit.
+- `parseU32(text)` and `parseU64(text)` accept decimal digits only. They return `null` for an empty string, a sign, anything else, and values too large for the type.
+- `parseI32(text)` and `parseI64(text)` accept `[+-]digits`. They return `null` for anything else and for values outside the range of the type.
 - `format(out, values)` writes the values into `out` one after another, formatted as by [`print`](#printing), and returns the part written. What does not fit is cut off, and no terminating zero is added. With an [interpolated string](#strings) it builds text in a buffer, and the returned length is where to continue:
 
 ```cpp
@@ -3361,7 +3367,7 @@ export fn main() : i32 {
 }
 ```
 
-- `open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window` gives a visible window whose client area has that size. A title longer than 255 bytes is cut off. `window.handle` is the `HWND`, to render into. `style` is `.Resizable`, or `.Fixed` for a window that the user can't resize or maximize.
+- `open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window` gives a window whose client area has that size, visible unless `style` is `.Hidden`. A title longer than 255 bytes is cut off. `window.handle` is the `HWND`, to render into. `style` is `.Resizable`, `.Fixed` for a window that the user can't resize or maximize, or `.Hidden` for a window without a frame that is never shown, to render into in unattended runs.
 - `wait_event(event : *Event) : bool` waits for an event, and returns false once no window is open. `poll_event` returns false as soon as nothing is pending, for a loop that renders every frame. `for event in events()` iterates over the pending events the same way.
 - `Event.window` is the handle of the window the event belongs to. `Event.data` is a [tagged union](#tagged-unions) of `os.Close`, `os.Paint`, `os.Resize` (`width`, `height`), `os.KeyDown` and `os.KeyUp` (`key`), `os.MouseMove` (`x`, `y`), `os.MouseDown` and `os.MouseUp` (`button`, `x`, `y`), and `os.MouseWheel` (`delta`, `x`, `y`). `delta` is in notches of the wheel, positive away from the user, and can be a fraction. A window stays open after `Close` until `close_window` is called.
 - `key` is an `os.Key` (`.Escape`, `.A`, `.Num1`, `.Numpad1`, `.Comma`, `.F5`), `.None` for a key it does not list. Punctuation is named after the US layout. `button` is an `os.MouseButton`.

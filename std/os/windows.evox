@@ -231,6 +231,7 @@ def CS_VREDRAW = 0x0001;
 def CS_HREDRAW = 0x0002;
 def WS_OVERLAPPEDWINDOW = 0x00CF0000;
 def WS_FIXED_WINDOW = 0x00CA0000; // WS_OVERLAPPEDWINDOW without resizing
+def WS_POPUP : u32 = 0x80000000; // without a frame, so the client area is the whole window
 def CW_USEDEFAULT = -2147483648;
 def SW_SHOWDEFAULT = 10;
 def PM_REMOVE = 0x0001;
@@ -427,13 +428,13 @@ pub fn open_window(title : []const u8, width : i32, height : i32, window_style :
 
 	// the size asked for is that of the client area, without the frame
 	var rect = RECT { 0, 0, width, height };
-	const style : u32 = window_style == .Fixed ? WS_FIXED_WINDOW : WS_OVERLAPPEDWINDOW;
+	const style : u32 = window_style == .Hidden ? WS_POPUP : (window_style == .Fixed ? WS_FIXED_WINDOW : WS_OVERLAPPEDWINDOW);
 	_ = AdjustWindowRect(&rect, style, 0);
 	const window = CreateWindowExA(0, "evox.window", (&name[0]) as cptr, style,
 		CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, null, null, instance, null);
 	if window == null { return null; }
 	g_windows += 1;
-	_ = ShowWindow(window, SW_SHOWDEFAULT);
+	if window_style != .Hidden { _ = ShowWindow(window, SW_SHOWDEFAULT); }
 	return window;
 }
 

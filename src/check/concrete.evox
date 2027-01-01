@@ -141,6 +141,19 @@ pub fn can_make_concrete(c : *Checker, expr : *Expression, concrete : *ResolvedT
 		case .Identifier: return can_make_identifier_concrete(c, cast(expr, IdentifierExpression), concrete);
 		case .IntLiteral: return int_literal_fits_type(cast(expr, IntLiteralExpression).value, concrete.kind);
 		case .Sizeof: return int_literal_fits_type(cast(expr, SizeofExpression).value, concrete.kind);
+		case .TypeMember:
+			// a bound written directly, e.g. u32::max, must not be taken to fit in any type
+			const member = cast(expr, TypeMemberExpression);
+			const member_cv = expr_comptime_value(expr);
+			if member_cv.kind != .Value { return true; }
+			if is_kind(member_cv.value_type, .UntypedFloat) {
+				return is_float_type(concrete) and float_fits_type(comptime_to_f64(bytes_of(member_cv), .UntypedFloat), concrete.kind);
+			}
+			if not is_kind(member_cv.value_type, .UntypedInt) { return true; }
+			const member_value = comptime_to_i64(bytes_of(member_cv), .UntypedInt);
+			const reflected = member.reflected_type else return true;
+			if member.member == .Max and is_unsigned_kind(reflected.kind) { return int_literal_fits_type(member_value as u64, concrete.kind); }
+			return signed_value_fits_type(member_value, concrete.kind);
 		case .FloatLiteral: return is_float_type(concrete) and float_fits_type(cast(expr, FloatLiteralExpression).value, concrete.kind);
 		case .Unary:
 			const un = cast(expr, UnaryExpression);

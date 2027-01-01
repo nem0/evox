@@ -189,6 +189,106 @@ fn main() : i32 {
 }
 	", "main", 0);
 
+	returns("StdStringsParseU32", "
+import \"std:strings\"
+
+fn same(text : []const u8, expected : u32) : bool {
+	const value = parseU32(text) else return false;
+	return value == expected;
+}
+
+fn main() : i32 {
+	if not same(\"0\", 0) { return 1; }
+	if not same(\"300\", 300) { return 2; }
+	if not same(\"007\", 7) { return 3; }
+	if not same(\"4294967295\", 4294967295) { return 4; }
+	if parseU32(\"\") != null { return 100; }
+	if parseU32(\"-1\") != null { return 101; }
+	if parseU32(\"+1\") != null { return 102; }
+	if parseU32(\" 1\") != null { return 103; }
+	if parseU32(\"1 \") != null { return 104; }
+	if parseU32(\"12a\") != null { return 105; }
+	if parseU32(\"1.5\") != null { return 106; }
+	if parseU32(\"4294967296\") != null { return 107; }
+	if parseU32(\"99999999999999999999999\") != null { return 108; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("StdStringsParseU64", "
+import \"std:strings\"
+
+fn same(text : []const u8, expected : u64) : bool {
+	const value = parseU64(text) else return false;
+	return value == expected;
+}
+
+fn main() : i32 {
+	if not same(\"0\", 0) { return 1; }
+	if not same(\"4294967296\", 4294967296) { return 2; }
+	if not same(\"18446744073709551615\", u64::max) { return 3; }
+	if not same(\"000000000000000000000007\", 7) { return 4; }
+	if parseU64(\"\") != null { return 100; }
+	if parseU64(\"-1\") != null { return 101; }
+	if parseU64(\"+1\") != null { return 102; }
+	if parseU64(\"1 \") != null { return 103; }
+	if parseU64(\"18446744073709551616\") != null { return 104; }
+	if parseU64(\"18446744073709551620\") != null { return 105; }
+	if parseU64(\"99999999999999999999999\") != null { return 106; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("StdStringsParseI32", "
+import \"std:strings\"
+
+fn same(text : []const u8, expected : i32) : bool {
+	const value = parseI32(text) else return false;
+	return value == expected;
+}
+
+fn main() : i32 {
+	if not same(\"0\", 0) { return 1; }
+	if not same(\"-0\", 0) { return 2; }
+	if not same(\"+12\", 12) { return 3; }
+	if not same(\"-12\", -12) { return 4; }
+	if not same(\"2147483647\", i32::max) { return 5; }
+	if not same(\"-2147483648\", i32::min) { return 6; }
+	if parseI32(\"\") != null { return 100; }
+	if parseI32(\"-\") != null { return 101; }
+	if parseI32(\"+\") != null { return 102; }
+	if parseI32(\"--1\") != null { return 103; }
+	if parseI32(\"+-1\") != null { return 104; }
+	if parseI32(\" 1\") != null { return 105; }
+	if parseI32(\"1a\") != null { return 106; }
+	if parseI32(\"2147483648\") != null { return 107; }
+	if parseI32(\"-2147483649\") != null { return 108; }
+	return 0;
+}
+	", "main", 0);
+
+	returns("StdStringsParseI64", "
+import \"std:strings\"
+
+fn same(text : []const u8, expected : i64) : bool {
+	const value = parseI64(text) else return false;
+	return value == expected;
+}
+
+fn main() : i32 {
+	if not same(\"-1\", -1) { return 1; }
+	if not same(\"+2147483648\", 2147483648) { return 2; }
+	if not same(\"9223372036854775807\", i64::max) { return 3; }
+	if not same(\"-9223372036854775808\", i64::min) { return 4; }
+	if parseI64(\"\") != null { return 100; }
+	if parseI64(\"-\") != null { return 101; }
+	if parseI64(\"9223372036854775808\") != null { return 102; }
+	if parseI64(\"-9223372036854775809\") != null { return 103; }
+	if parseI64(\"18446744073709551616\") != null { return 104; }
+	return 0;
+}
+	", "main", 0);
+
 	returns("StdStringsFormat", "
 import \"std:strings\" as strings
 

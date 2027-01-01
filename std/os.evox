@@ -9,7 +9,8 @@ def platform = target.os == .Linux ? import("std:os/linux") : (target.os == .Was
 
 pub enum WindowStyle {
 	Resizable,
-	Fixed // the user can't resize or maximize it
+	Fixed, // the user can't resize or maximize it
+	Hidden // never shown and without a frame, to render into in unattended runs
 }
 
 pub enum MessageKind {
@@ -101,7 +102,8 @@ pub coro environment_variable(name : cstr) yields []const u8 : void {
 	yield value[0:copied];
 }
 
-// Opens a visible window with a client area of the given size. Null if the system refuses.
+// Opens a window with a client area of the given size, visible unless `style` is .Hidden. Null if the
+// system refuses.
 pub fn open_window(title : []const u8, width : i32, height : i32, style : WindowStyle) : ?Window {
 	const handle = platform.open_window(title, width, height, style);
 	if handle == null { return null; }
