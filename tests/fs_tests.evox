@@ -71,7 +71,37 @@ fn t_FsVisitDirectory() : void {
 	check(failed == .OpenFailed, "distinguish a failed open from completion");
 }
 
+// past MAX_PATH, which is 260
+fn t_FsLongPaths() : void {
+	// four names of 78 characters
+	def DIRECTORY = "build/fs_test_tmp/long/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon";
+	def FILE = "build/fs_test_tmp/long/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/file.txt";
+	fs.create_directories("build/fs_test_tmp/long/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/");
+	check(fs.is_directory(DIRECTORY), "create long directories");
+	check(fs.write_file(FILE, "long"), "write_file to a long path");
+	check(fs.file_exists(FILE), "file_exists for a long path");
+
+	const data = fs.read_file(FILE);
+	defer if data.length > 0 { mem.free(data); }
+	check((data as []const u8) == "long", "read_file of a long path");
+
+	var seen = false;
+	const complete = fs.for_each_entry(DIRECTORY) -> entry {
+		if entry.name == "file.txt" { seen = true; }
+		return true;
+	};
+	check(complete == .Complete and seen, "list a long directory");
+
+	with full = fs.absolute_path(FILE) else { check(false, "absolute_path of a long path"); return; };
+	check(full.length > FILE.length, "the absolute path is longer");
+	check(fs.file_exists(full), "open a long absolute path");
+	check(not fs.file_exists("build/fs_test_tmp/long/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/a_directory_name_which_is_long_enough_to_pass_the_old_limit_of_the_system_soon/missing.txt"), "a missing file at a long path");
+}
+
 pub fn fs_tests() : void {
+	begin("FsLongPaths");
+	t_FsLongPaths();
+	end();
 	begin("FsReadWriteAndList");
 	t_FsReadWriteAndList();
 	end();
