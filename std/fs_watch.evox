@@ -1,0 +1,25 @@
+// Reports changes in a directory and everything below it. Nothing waits and there is no thread:
+// poll() takes what the system collected since the last call.
+//   const watcher = fs_watch.open("assets") else return;
+//   defer watcher.close();
+//   // every now and then
+//   const complete = watcher.poll() -> path { ... };
+// Only Windows can watch, open() returns null elsewhere.
+
+import "std:target" as target
+def platform = target.os == .Windows ? import("std:fs_watch/windows") : import("std:fs_watch/none");
+
+pub def Watcher = platform.Watcher;
+
+// Null if the directory can't be watched. An empty path is not the current directory, use ".".
+pub def open = platform.open;
+
+pub def close = platform.close;
+
+// Calls `visit` with the path of every file and directory which was created, removed, renamed or
+// written, relative to the watched directory and with '/'. The path is valid until `visit` returns.
+// The same path can be reported more than once. False if there were too many changes to report all.
+pub def poll = platform.poll;
+
+// False once the system stops reporting, e.g. the directory was removed.
+pub def is_active = platform.is_active;

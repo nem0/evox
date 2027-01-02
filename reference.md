@@ -3270,6 +3270,20 @@ fn copy_all(from : []const u8, to : []const u8) : void {
 * `write_file(path, data)` creates or overwrites a file.
 * `open_file`, `file_size`, `read_at` and `close_file` read parts of a file.
 * `file_exists`, `create_directory`, `create_directories` and `set_current_directory`.
+* `file_info(path)` returns the size and write time of a file or a directory, null if there is none.
+
+`std:fs_watch` reports changes in a directory and everything below it, without blocking or a thread. Only Windows can watch, `open` returns null elsewhere.
+
+```cpp
+import "std:fs_watch" as fs_watch
+
+const watcher = fs_watch.open("assets") else return;
+defer watcher.close();
+// every now and then; false if there were too many changes to report all
+const complete = watcher.poll() -> path {
+	// relative to "assets", with '/', valid until the closure returns
+};
+```
 
 ## Thread-local storage
 

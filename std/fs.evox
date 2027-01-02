@@ -41,6 +41,15 @@ pub def file_exists = platform.file_exists;
 
 pub def is_directory = platform.is_directory;
 
+pub struct FileInfo {
+	size : u64;
+	write_time : u64; // nanoseconds since 1970, UTC
+	is_directory : bool;
+}
+
+// Of a file or a directory. Null if there is none.
+pub def file_info = platform.file_info;
+
 // Writes a zero-terminated absolute path, even if the entry does not exist.
 // Returns its length without the terminator, or 0 on failure or if it does not fit.
 pub def absolute_path_into = platform.absolute_path;

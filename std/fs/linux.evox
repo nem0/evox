@@ -120,6 +120,18 @@ pub fn file_exists(path : []const u8) : bool {
 	return (st.st_mode & S_IFMT) != S_IFDIR;
 }
 
+pub fn file_info(path : []const u8) : ?fs.FileInfo {
+	if path.length >= PATH_MAX { return null; }
+	var name = terminated(path);
+	var st : Stat = zero;
+	if syscall(SYS_NEWFSTATAT, AT_FDCWD, (&name.data[0]) as cptr, (&st) as cptr, 0) != 0 { return null; }
+	return fs.FileInfo {
+		st.st_size as u64,
+		st.st_mtime as u64 * 1000000000 + st.st_mtime_nsec as u64,
+		(st.st_mode & S_IFMT) == S_IFDIR
+	};
+}
+
 pub fn is_directory(path : []const u8) : bool {
 	if path.length >= PATH_MAX { return false; }
 	var name = terminated(path);

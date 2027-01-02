@@ -1,5 +1,8 @@
 import "../tests/harness"
 import "std:fs" as fs
+import "std:fs_watch" as fs_watch
+import "std:os" as os
+import "std:target" as target
 import "std:mem" as mem
 
 fn t_FsReadWriteAndList() : void {
@@ -37,6 +40,42 @@ fn t_FsReadWriteAndList() : void {
 	}
 	check(saw_file, "directory listing missed file");
 	check(saw_dir, "directory listing missed subdir");
+}
+
+fn t_FsFileInfo() : void {
+	fs.create_directories("build/fs_test_tmp/info/");
+	check(fs.write_file("build/fs_test_tmp/info/a.txt", "abc"), "create test file");
+	if const info = fs.file_info("build/fs_test_tmp/info/a.txt") {
+		check(info.size == 3 and not info.is_directory, "file_info of a file");
+		// after 2020
+		check(info.write_time > 1577836800000000000, "file_info write_time");
+	} else {
+		check(false, "file_info failed");
+	}
+	if const info = fs.file_info("build/fs_test_tmp/info") { check(info.is_directory, "file_info of a directory"); }
+	else { check(false, "file_info of a directory failed"); }
+	check(fs.file_info("build/fs_test_tmp/info/missing") == null, "file_info of a missing file");
+}
+
+fn t_FsWatch() : void {
+	fs.create_directories("build/fs_test_tmp/watch/sub/");
+	check(fs_watch.open("build/fs_test_tmp/missing_directory") == null, "watch a missing directory");
+	const watcher = fs_watch.open("build/fs_test_tmp/watch") else {
+		// only Windows can
+		check(target.os != .Windows, "fs_watch.open failed");
+		return;
+	};
+	defer watcher.close();
+	var count = 0;
+	check(watcher.poll() -> path { count += 1; } and count == 0, "no changes yet");
+	check(fs.write_file("build/fs_test_tmp/watch/sub/a.txt", "abc"), "create test file");
+	var seen = false;
+	for i in 0..100 {
+		_ = watcher.poll() -> path { if path == "sub/a.txt" { seen = true; } };
+		if seen { break; }
+		os.sleep(10);
+	}
+	check(seen and watcher.is_active(), "change in a subdirectory");
 }
 
 fn t_FsVisitDirectory() : void {
@@ -104,6 +143,12 @@ pub fn fs_tests() : void {
 	end();
 	begin("FsReadWriteAndList");
 	t_FsReadWriteAndList();
+	end();
+	begin("FsFileInfo");
+	t_FsFileInfo();
+	end();
+	begin("FsWatch");
+	t_FsWatch();
 	end();
 	begin("FsVisitDirectory");
 	t_FsVisitDirectory();

@@ -491,6 +491,9 @@ fn builtin_source(target : TargetOS, path : []const u8) : []const u8 {
 	if path == "std:fs/windows" { return embed("../../std/fs/windows.evox"); }
 	if path == "std:fs/linux" { return embed("../../std/fs/linux.evox"); }
 	if path == "std:fs/wasm" { return embed("../../std/fs/wasm.evox"); }
+	if path == "std:fs_watch" { return embed("../../std/fs_watch.evox"); }
+	if path == "std:fs_watch/windows" { return embed("../../std/fs_watch/windows.evox"); }
+	if path == "std:fs_watch/none" { return embed("../../std/fs_watch/none.evox"); }
 	return "";
 }
 

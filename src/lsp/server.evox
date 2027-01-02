@@ -1,10 +1,11 @@
 // The language server behind `evoxc lsp`: diagnostics, go to definition, formatting,
-// autocomplete and signature help.
+// autocomplete, signature help and the symbols of the workspace.
 //
 // It talks JSON-RPC over stdin and stdout. Every request compiles from scratch, with the text
 // of open documents taking precedence over the files on disk. Paths are kept absolute, with
 // '/' as the separator.
 
+import "std:fs" as fs
 import "std:mem" as mem
 import "std:target" as tgt
 import "../base"
@@ -849,6 +850,103 @@ fn formatting(server : *LspServer, id : []const u8, params : ?*Json) : void {
 	respond(server, id, buf_text(&result));
 }
 
+def MAX_SYMBOL_DEPTH = 16;
+
+// SymbolKind of the protocol, 0 for a token which does not start a declaration.
+fn symbol_kind(token : TokenType) : i64 {
+	match token {
+		case .Struct: return 23;
+		case .Enum: return 10;
+		case .Interface: return 11;
+		case .Fn: return 12;
+		case .Def, .Const: return 14;
+		case .Var: return 13;
+		case: return 0;
+	}
+}
+
+// Appends the top level declarations of a file to `out`. Only tokens are looked at, so that code
+// which does not compile is listed too.
+pub fn add_symbols(out : *Buffer, uri : []const u8, source : []const u8) : void {
+	var tokenizer : Tokenizer = zero;
+	ex_tok_init(&tokenizer, source, 0);
+	var depth : i32 = 0;
+	var kind : i64 = 0; // of the declaration whose name is next
+	// where `line` starts, tokens come in order so it only moves forward
+	var line : i64 = 1;
+	var line_start : isize = 0;
+	while true {
+		const token = next(&tokenizer);
+		if token.type == .EndOfFile or token.type == .Error { break; }
+		if token.type == .LeftBrace { depth += 1; }
+		else if token.type == .RightBrace { depth -= 1; }
+		if depth == 0 and kind != 0 and token.type == .Identifier and token.src_loc != EX_INVALID_SOURCE_LOC {
+			const at = (token.src_loc >> 12) as i64;
+			while line < at and line_start < source.length {
+				if source[line_start] == '\n' { line += 1; }
+				line_start += 1;
+			}
+			const span = make_span(source[line_start:source.length], 0 as i64, (token.src_loc & 0xfff) as i64 - 1, token.value.length as i64);
+			if out.size > 1 { buf_add_char(out, ','); }
+			buf_add(out, "{\"name\":");
+			buf_add_quoted(out, token.value);
+			buf_add(out, ",\"kind\":");
+			buf_add_int(out, kind);
+			buf_add(out, ",\"location\":{\"uri\":");
+			buf_add_quoted(out, uri);
+			buf_add(out, ",\"range\":");
+			add_range(out, Span { at - 1, span.start, span.end });
+			buf_add(out, "}}");
+		}
+		kind = depth == 0 ? symbol_kind(token.type) : 0 as i64;
+	}
+}
+
+fn add_file_symbols(server : *LspServer, out : *Buffer, path : []const u8) : void {
+	// the text being edited rather than the one on disk
+	if const document = find_document_by_path(server, path) {
+		add_symbols(out, buf_text(&document.uri), buf_text(&document.text));
+		return;
+	}
+	var line : Line = zero;
+	add(&line, path);
+	const contents = read_file(terminate(&line)) else return;
+	var uri : Buffer = zero;
+	defer buf_free(&uri);
+	add_uri(&uri, path);
+	add_symbols(out, buf_text(&uri), string_from_view(contents));
+	if contents.begin as cptr != null { mem.free(mem.bytes_from_ptr(contents.begin as cptr, 0)); }
+}
+
+fn add_directory_symbols(server : *LspServer, out : *Buffer, directory : []const u8, depth : i32) : void {
+	_ = fs.for_each_entry(directory) -> entry {
+		// links can form cycles, hidden directories hold no sources of the project
+		if entry.is_reparse_point or entry.name[0] == '.' { return true; }
+		var path : Buffer = zero;
+		defer buf_free(&path);
+		buf_add(&path, directory);
+		buf_add(&path, "/");
+		buf_add(&path, entry.name);
+		const name = entry.name;
+		if entry.is_directory {
+			if depth < MAX_SYMBOL_DEPTH { add_directory_symbols(server, out, buf_text(&path), depth + 1); }
+		} else if name.length > 5 and same_text_no_case(name[name.length - 5:name.length], ".evox") {
+			add_file_symbols(server, out, buf_text(&path));
+		}
+		return true;
+	};
+}
+
+// All the symbols of the .evox files below the root, clients do the filtering.
+fn workspace_symbols(server : *LspServer, id : []const u8) : void {
+	var result : Buffer = zero;
+	defer buf_free(&result);
+	buf_add_char(&result, '[');
+	if server.workspace.size > 0 { add_directory_symbols(server, &result, buf_text(&server.workspace), 0); }
+	buf_add_char(&result, ']');
+	respond(server, id, buf_text(&result));
+}
+
 fn set_directory(server : *LspServer, out : *Buffer, value : ?*Json) : void {
 	const text = json_string(value);
 	out.size = 0;
@@ -901,7 +999,7 @@ fn initialize(server : *LspServer, id : []const u8, params : ?*Json) : void {
 		add(&directory, "../std");
 		add_absolute_path(&server.std_directory, line_text(&directory));
 	}
-	respond(server, id, "{\"capabilities\":{\"positionEncoding\":\"utf-16\",\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":true},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}},\"serverInfo\":{\"name\":\"evoxc\"}}");
+	respond(server, id, "{\"capabilities\":{\"positionEncoding\":\"utf-16\",\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":true},\"definitionProvider\":true,\"workspaceSymbolProvider\":true,\"documentFormattingProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}},\"serverInfo\":{\"name\":\"evoxc\"}}");
 }
 
 fn mark_all_dirty(server : *LspServer) : void {
@@ -966,6 +1064,7 @@ pub fn lsp_handle(server : *LspServer, message : []const u8) : void {
 		close_document(server, document);
 	}
 	else if method == "textDocument/definition" { definition(server, id, params); }
+	else if method == "workspace/symbol" { workspace_symbols(server, id); }
 	else if method == "textDocument/formatting" { formatting(server, id, params); }
 	else if method == "textDocument/completion" { assist(server, id, params, false); }
 	else if method == "textDocument/signatureHelp" { assist(server, id, params, true); }

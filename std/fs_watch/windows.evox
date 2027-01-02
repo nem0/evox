@@ -1,0 +1,114 @@
+// Win32 implementation of std:fs_watch.
+
+import "std:mem" as mem
+import "std:fs/windows" as fs_windows
+
+extern "kernel32.dll" fn CreateFileW(name : *const u16, access : u32, share : u32, security : cptr, disposition : u32, flags : u32, template : cptr) : cptr;
+extern "kernel32.dll" fn CloseHandle(handle : cptr) : i32;
+extern "kernel32.dll" fn ReadDirectoryChangesW(directory : cptr, buffer : cptr, length : u32, subtree : i32, filter : u32, returned : ?*u32, overlapped : *Overlapped, completion : cptr) : i32;
+extern "kernel32.dll" fn GetOverlappedResult(file : cptr, overlapped : *Overlapped, transferred : *u32, wait : i32) : i32;
+extern "kernel32.dll" fn CancelIo(file : cptr) : i32;
+extern "kernel32.dll" fn GetLastError() : u32;
+extern "kernel32.dll" fn WideCharToMultiByte(code_page : u32, flags : u32, text : *const u16, length : i32, out : *u8, capacity : i32, fallback : cptr, used_fallback : cptr) : i32;
+
+extern struct Overlapped {
+	internal : u64;
+	internal_high : u64;
+	offset : u32;
+	offset_high : u32;
+	event : cptr;
+}
+
+def CP_ACP = 0;
+def FILE_LIST_DIRECTORY = 1;
+def FILE_SHARE_ALL = 7;
+def OPEN_EXISTING = 3;
+def FILE_FLAG_BACKUP_SEMANTICS_OVERLAPPED : u32 = 0x42000000;
+// names of files and directories, sizes and write times
+def NOTIFY_FILTER = 0x1B;
+def ERROR_IO_INCOMPLETE = 996;
+def INVALID_HANDLE_VALUE : u64 = 0xffffffffffffffff;
+def BUFFER_WORDS = 16384; // 64 KB, the most a network share takes
+def BUFFER_SIZE = 65536;
+
+// Stays where it is, the system writes to it.
+pub struct Watcher {
+	directory : cptr;
+	overlapped : Overlapped;
+	reading : bool;
+	buffer : [BUFFER_WORDS]u32;
+}
+
+fn read(watcher : *Watcher) : void {
+	watcher.overlapped = zero;
+	watcher.reading = ReadDirectoryChangesW(watcher.directory, (&watcher.buffer[0]) as cptr, BUFFER_SIZE, 1, NOTIFY_FILTER, null, &watcher.overlapped, null) != 0;
+}
+
+pub fn open(path : []const u8) : ?*Watcher {
+	if path.length == 0 { return null; }
+	with name = fs_windows.wide_path(path) else return null;
+	const handle = CreateFileW(&name[0], FILE_LIST_DIRECTORY, FILE_SHARE_ALL, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS_OVERLAPPED, null);
+	if handle as u64 == INVALID_HANDLE_VALUE { return null; }
+	const memory = mem.alloc(sizeof(Watcher), alignof(Watcher));
+	if memory.length == 0 {
+		_ = CloseHandle(handle);
+		return null;
+	}
+	const watcher = ((&memory[0]) as cptr as ?*Watcher) else return null;
+	watcher.directory = handle;
+	watcher.read();
+	// not a directory
+	if not watcher.reading {
+		watcher.close();
+		return null;
+	}
+	return watcher;
+}
+
+pub fn close(watcher : *Watcher) : void {
+	if watcher.reading {
+		// the system writes to the buffer until the read ends
+		_ = CancelIo(watcher.directory);
+		var transferred : u32 = 0;
+		_ = GetOverlappedResult(watcher.directory, &watcher.overlapped, &transferred, 1);
+	}
+	_ = CloseHandle(watcher.directory);
+	mem.free(mem.bytes_from_ptr(watcher as cptr, sizeof(Watcher)));
+}
+
+pub fn is_active(watcher : *const Watcher) : bool { return watcher.reading; }
+
+pub fn poll(watcher : *Watcher, visit : closure(path : []const u8) : void) : bool {
+	var complete = true;
+	while watcher.reading {
+		var transferred : u32 = 0;
+		if GetOverlappedResult(watcher.directory, &watcher.overlapped, &transferred, 0) == 0 {
+			if GetLastError() == ERROR_IO_INCOMPLETE { return complete; }
+			transferred = 0;
+		}
+		if transferred == 0 { complete = false; }
+
+		// records of FILE_NOTIFY_INFORMATION: next, action, length of the name, the name
+		var at : isize = 0;
+		while transferred > 0 {
+			const next = watcher.buffer[at];
+			const count = watcher.buffer[at + 2] as i32 / 2;
+			const wide = ((&watcher.buffer[at + 3]) as cptr as ?*const u16) else break;
+			var name : [1024]u8 = undefined;
+			const length = WideCharToMultiByte(CP_ACP, 0, wide, count, &name[0], name.length as i32, null, null) as isize;
+			if length > 0 {
+				for i in 0..length {
+					if name[i] == '\\' { name[i] = '/'; }
+				}
+				visit(name[0:length]);
+			} else {
+				complete = false;
+			}
+			if next == 0 { break; }
+			at += next as isize / 4;
+		}
+		watcher.read();
+		if transferred == 0 { break; }
+	}
+	return complete;
+}

@@ -256,6 +256,18 @@ pub fn lsp_tests() : void {
 	lsp_request(&server, "textDocument/formatting", main, "");
 	lsp_said(&server, "LspFormattingClosure", "run() -> val {");
 
+	// of the open document, there is no workspace on disk here
+	lsp_change(&server, main, "// struct Comment\npub extern struct Foo { a : i32; }\nenum Color { Red }\nfn f() : void { var local = `{1}`; }\n  struct Later {}\n");
+	var symbols : Buffer = zero;
+	defer buf_free(&symbols);
+	add_symbols(&symbols, main, "// struct Comment\npub extern struct Foo { a : i32; }\nfn f() : void { var local = `{1}`; }\n  struct Later {}\n");
+	server.output.size = 0;
+	buf_add(&server.output, buf_text(&symbols));
+	lsp_said(&server, "LspSymbolStruct", "\"name\":\"Foo\",\"kind\":23");
+	lsp_said(&server, "LspSymbolAfterFunction", "\"name\":\"Later\",\"kind\":23,\"location\":{\"uri\":\"file:///c%3A/evox_lsp_test/main.evox\",\"range\":{\"start\":{\"line\":3,\"character\":9},\"end\":{\"line\":3,\"character\":14}}}}");
+	lsp_silent(&server, "LspSymbolNoLocals", "\"local\"");
+	lsp_silent(&server, "LspSymbolNoComments", "Comment");
+
 	lsp_request(&server, "textDocument/nothing", main, "");
 	lsp_said(&server, "LspUnknownRequest", "-32601");
 

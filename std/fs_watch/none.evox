@@ -1,0 +1,10 @@
+// std:fs_watch where directories can't be watched.
+
+pub struct Watcher {
+	unused : i32;
+}
+
+pub fn open(path : []const u8) : ?*Watcher { return null; }
+pub fn close(watcher : *Watcher) : void {}
+pub fn poll(watcher : *Watcher, visit : closure(path : []const u8) : void) : bool { return true; }
+pub fn is_active(watcher : *const Watcher) : bool { return false; }
